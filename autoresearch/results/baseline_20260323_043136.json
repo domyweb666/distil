@@ -1,0 +1,78 @@
+{
+  "composite_score": 51.5,
+  "analysis": {
+    "analysis_quality": 86.7,
+    "title_score": 80.0,
+    "concept_score": 100.0,
+    "summary_score": 80.0,
+    "avg_time_seconds": 4.37,
+    "total_input_chars": 360,
+    "details": [
+      {
+        "note_id": "test-1",
+        "title": "認知偏誤源於過度依賴直覺思維系統",
+        "title_relevant": true,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": true,
+        "time_seconds": 4.54
+      },
+      {
+        "note_id": "test-2",
+        "title": "UI 設計透過認知捷徑引導用戶自動化反應",
+        "title_relevant": true,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": true,
+        "time_seconds": 4.62
+      },
+      {
+        "note_id": "test-3",
+        "title": "投資虧損回本的數學不對稱性原理",
+        "title_relevant": true,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": true,
+        "time_seconds": 5.41
+      },
+      {
+        "note_id": "test-4",
+        "title": "損失趨避效應使人對虧損的反應比獲利強烈2.5倍",
+        "title_relevant": true,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": true,
+        "time_seconds": 4.63
+      },
+      {
+        "note_id": "test-5",
+        "title": "",
+        "title_relevant": false,
+        "concept_count": 0,
+        "concept_count_accurate": true,
+        "summary_quality": false,
+        "time_seconds": 2.67
+      }
+    ]
+  },
+  "connections": {
+    "connection_precision": 0,
+    "connection_recall": 0.0,
+    "threshold_used": 0.72,
+    "true_positives": 0,
+    "false_positives": 0,
+    "false_negatives": 3,
+    "true_negatives": 2
+  },
+  "draft": {
+    "draft_coherence": 85.0,
+    "has_title": true,
+    "title": "從認知心理到投資決策：理解人類思維的盲點",
+    "has_sections": true,
+    "content_length": 460,
+    "content_preservation_rate": 100.0,
+    "is_chinese": true,
+    "time_seconds": 6.42
+  },
+  "total_time_seconds": 29.77
+}

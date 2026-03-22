@@ -78,7 +78,7 @@ async def detect_connections(db: AsyncSession, note: Note):
         try:
             prompt = VERIFY_PROMPT.replace("{note_a}", note_text).replace("{note_b}", other_text)
             message = client.messages.create(
-                model="claude-sonnet-4-5",
+                model="claude-3-5-haiku-20241022",
                 max_tokens=256,
                 messages=[{"role": "user", "content": prompt}],
             )
