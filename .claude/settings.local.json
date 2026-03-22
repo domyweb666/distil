@@ -56,7 +56,10 @@
       "Bash(backend.venvScriptspython.exe autoresearch/run.py --max-iterations 1)",
       "Bash(\"backend/.venv/Scripts/python.exe\" autoresearch/run.py --max-iterations 1)",
       "Bash(\"backend/.venv/Scripts/python.exe\" -c \":*)",
-      "Bash(\"../backend/.venv/Scripts/python.exe\" -m uvicorn app.main:app --reload --port 8000)"
+      "Bash(\"../backend/.venv/Scripts/python.exe\" -m uvicorn app.main:app --reload --port 8000)",
+      "Bash(backend.venvScriptspython.exe -c \"import py_compile; py_compile.compile\\(''autoresearch/run.py'', doraise=True\\); print\\(''OK: run.py syntax valid''\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/autoresearch/run.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''OK: syntax valid''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/autoresearch/run.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''OK: syntax valid''\\)\")"
     ]
   }
 }

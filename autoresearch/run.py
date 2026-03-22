@@ -10,8 +10,8 @@ Inspired by Karpathy's autoresearch pattern:
   6. Repeat
 
 Usage:
-  cd "E:\AI NOTE"
-  python autoresearch/run.py [--max-iterations 10] [--min-improvement 0.5]
+  cd "E:\\AI NOTE"
+  backend\\.venv\\Scripts\\python.exe autoresearch/run.py [--max-iterations 30]
 
 Requirements:
   - Backend must NOT be running (benchmark runs its own async loop)
@@ -21,6 +21,7 @@ Requirements:
 import asyncio
 import json
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -31,10 +32,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent))
 
+# Fix Windows console encoding — must be before any logging
+if sys.platform == "win32":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
     datefmt="%H:%M:%S",
+    handlers=[logging.StreamHandler(stream=sys.stdout)],
 )
 logger = logging.getLogger("autoresearch")
 
@@ -69,16 +77,20 @@ EXPERIMENT_LOG = Path(__file__).parent / "experiment_log.jsonl"
 # ─────────────────────────────────────────
 
 def git(cmd: str) -> str:
-    result = subprocess.run(
-        f"git {cmd}",
-        cwd=str(REPO_ROOT),
-        shell=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    return (result.stdout or "").strip()
+    """Run a git command and return stdout. Safe on Windows."""
+    try:
+        result = subprocess.run(
+            ["git"] + cmd.split(),
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        return (result.stdout or "").strip()
+    except Exception as exc:
+        logger.warning(f"git command failed: git {cmd} -> {exc}")
+        return ""
 
 
 def git_is_clean() -> bool:
@@ -86,10 +98,24 @@ def git_is_clean() -> bool:
 
 
 def git_commit(message: str):
-    # Remove quotes/special chars from message to avoid shell issues
-    safe_msg = message.replace('"', "'").replace("\n", " ")[:80]
+    """Commit all changes with a safe message."""
+    # Sanitize message for command line safety
+    safe_msg = "".join(
+        c for c in message if c.isalnum() or c in " .,;:!?-_()/'="
+    )[:80] or "autoresearch change"
     git("add -A")
-    git(f'commit -m "{safe_msg}"')
+    # Use subprocess directly to avoid shell escaping issues
+    try:
+        subprocess.run(
+            ["git", "commit", "-m", safe_msg],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except Exception as exc:
+        logger.warning(f"git commit failed: {exc}")
 
 
 def git_revert_last():
@@ -97,7 +123,7 @@ def git_revert_last():
 
 
 def git_current_hash() -> str:
-    return git("rev-parse --short HEAD")
+    return git("rev-parse --short HEAD") or "unknown"
 
 
 # ─────────────────────────────────────────
@@ -136,9 +162,10 @@ async def propose_change(
         history_text = "\n\n## Previous Experiments\n"
         for h in history[-10:]:  # Last 10 experiments
             status = "KEPT" if h.get("kept") else "REVERTED"
-            delta = h.get('delta')
+            delta = h.get("delta")
             delta_str = f"{delta:+.1f}" if isinstance(delta, (int, float)) else "?"
-            history_text += f"- [{status}] {h['hypothesis']} → score {h.get('score', '?')} (delta {delta_str})\n"
+            score = h.get("score", "?")
+            history_text += f"- [{status}] {h.get('hypothesis', '?')} -> score {score} (delta {delta_str})\n"
 
     prompt = f"""You are an autoresearch agent optimizing the AI NOTE application.
 
@@ -169,7 +196,7 @@ Rules:
 - old_code must be an EXACT substring of the current file
 - Keep changes small and testable
 - Prefer prompt improvements over code logic changes
-- All text output must be in Traditional Chinese (繁體中文)
+- All text output must be in Traditional Chinese
 - If you can't think of a good change, return {{"skip": true, "reason": "..."}}
 
 Respond with ONLY the JSON object."""
@@ -201,25 +228,26 @@ Respond with ONLY the JSON object."""
 
 def apply_change(change: dict) -> bool:
     """Apply the proposed change to the codebase."""
-    file_path = REPO_ROOT / change["file"]
+    file_rel = change.get("file", "")
+    file_path = REPO_ROOT / file_rel
     if not file_path.exists():
-        logger.error(f"File not found: {change['file']}")
+        logger.error(f"File not found: {file_rel}")
         return False
 
     # Security check: only allow modifiable files
-    if change["file"] not in MODIFIABLE_FILES:
-        logger.error(f"File not in modifiable list: {change['file']}")
+    if file_rel not in MODIFIABLE_FILES:
+        logger.error(f"File not in modifiable list: {file_rel}")
         return False
 
     content = file_path.read_text(encoding="utf-8")
-    old_code = change["old_code"]
+    old_code = change.get("old_code", "")
 
-    if old_code not in content:
-        logger.error(f"old_code not found in {change['file']}")
+    if not old_code or old_code not in content:
+        logger.error(f"old_code not found in {file_rel}")
         logger.debug(f"Looking for: {old_code[:100]}...")
         return False
 
-    new_content = content.replace(old_code, change["new_code"], 1)
+    new_content = content.replace(old_code, change.get("new_code", ""), 1)
     file_path.write_text(new_content, encoding="utf-8")
     return True
 
@@ -228,7 +256,7 @@ def apply_change(change: dict) -> bool:
 # Main Loop
 # ─────────────────────────────────────────
 
-async def run_experiment_loop(max_iterations: int = 10, min_improvement: float = 0.5):
+async def run_experiment_loop(max_iterations: int = 30, min_improvement: float = 0.5):
     """Run the autoresearch loop."""
     from benchmark import run_full_benchmark
 
@@ -237,12 +265,15 @@ async def run_experiment_loop(max_iterations: int = 10, min_improvement: float =
 
     # Load existing history
     if EXPERIMENT_LOG.exists():
-        for line in EXPERIMENT_LOG.read_text(encoding="utf-8").strip().split("\n"):
-            if line.strip():
-                try:
-                    history.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
+        text = EXPERIMENT_LOG.read_text(encoding="utf-8").strip()
+        if text:
+            for line in text.split("\n"):
+                line = line.strip()
+                if line:
+                    try:
+                        history.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        pass
 
     # Step 1: Establish baseline
     logger.info("=" * 60)
@@ -264,100 +295,108 @@ async def run_experiment_loop(max_iterations: int = 10, min_improvement: float =
         logger.info(f"Current baseline: {baseline_score:.1f}/100")
         logger.info("=" * 60)
 
-        # Step 2: Read current code
-        code = read_modifiable_files()
-
-        # Step 3: Ask agent for a proposal
-        logger.info("Asking agent for proposal...")
-        change = await propose_change(program, code, history, baseline_score)
-
-        if not change:
-            logger.warning("Agent returned no proposal, skipping...")
-            continue
-
-        if change.get("skip"):
-            logger.info(f"Agent skipped: {change.get('reason', 'no reason')}")
-            break
-
-        hypothesis = change.get("hypothesis", "unknown")
-        logger.info(f"Hypothesis: {hypothesis}")
-        logger.info(f"File: {change.get('file')}")
-
-        # Step 4: Apply change
-        if not apply_change(change):
-            logger.warning("Failed to apply change, skipping...")
-            history.append({
-                "iteration": iteration,
-                "hypothesis": hypothesis,
-                "kept": False,
-                "error": "apply_failed",
-                "timestamp": datetime.utcnow().isoformat(),
-            })
-            continue
-
-        # Step 5: Commit
-        commit_hash_before = git_current_hash()
-        git_commit(f"autoresearch: {hypothesis}")
-        logger.info(f"Committed: {git_current_hash()}")
-
-        # Step 6: Benchmark
-        logger.info("Running benchmark...")
         try:
-            result = await run_full_benchmark()
-            new_score = result["composite_score"]
-        except Exception as exc:
-            logger.error(f"Benchmark failed: {exc}")
-            git_revert_last()
-            logger.info("Reverted due to benchmark failure")
-            history.append({
+            # Step 2: Read current code
+            code = read_modifiable_files()
+
+            # Step 3: Ask agent for a proposal
+            logger.info("Asking agent for proposal...")
+            change = await propose_change(program, code, history, baseline_score)
+
+            if not change:
+                logger.warning("Agent returned no proposal, skipping...")
+                continue
+
+            if change.get("skip"):
+                logger.info(f"Agent skipped: {change.get('reason', 'no reason')}")
+                break
+
+            hypothesis = change.get("hypothesis", "unknown")
+            logger.info(f"Hypothesis: {hypothesis}")
+            logger.info(f"File: {change.get('file')}")
+
+            # Step 4: Apply change
+            if not apply_change(change):
+                logger.warning("Failed to apply change, skipping...")
+                history.append({
+                    "iteration": iteration,
+                    "hypothesis": hypothesis,
+                    "kept": False,
+                    "error": "apply_failed",
+                    "timestamp": datetime.utcnow().isoformat(),
+                })
+                continue
+
+            # Step 5: Commit
+            git_commit(f"autoresearch: {hypothesis}")
+            logger.info(f"Committed: {git_current_hash()}")
+
+            # Step 6: Benchmark
+            logger.info("Running benchmark...")
+            try:
+                result = await run_full_benchmark()
+                new_score = result["composite_score"]
+            except Exception as exc:
+                logger.error(f"Benchmark failed: {exc}")
+                git_revert_last()
+                logger.info("Reverted due to benchmark failure")
+                history.append({
+                    "iteration": iteration,
+                    "hypothesis": hypothesis,
+                    "kept": False,
+                    "error": str(exc)[:200],
+                    "timestamp": datetime.utcnow().isoformat(),
+                })
+                continue
+
+            delta = new_score - baseline_score
+
+            # Step 7: Keep or revert
+            entry = {
                 "iteration": iteration,
                 "hypothesis": hypothesis,
-                "kept": False,
-                "error": str(exc),
+                "file": change.get("file"),
+                "score": round(new_score, 1),
+                "baseline": round(baseline_score, 1),
+                "delta": round(delta, 1),
+                "details": {
+                    "analysis": result["analysis"]["analysis_quality"],
+                    "precision": result["connections"].get("connection_precision", 0),
+                    "recall": result["connections"].get("connection_recall", 0),
+                    "draft": result["draft"]["draft_coherence"],
+                },
                 "timestamp": datetime.utcnow().isoformat(),
-            })
+            }
+
+            if delta >= min_improvement:
+                logger.info(f"IMPROVEMENT: {baseline_score:.1f} -> {new_score:.1f} (+{delta:.1f})")
+                logger.info(f"KEEPING change: {hypothesis}")
+                baseline_score = new_score
+                entry["kept"] = True
+                improvements += 1
+            else:
+                logger.info(f"NO IMPROVEMENT: {baseline_score:.1f} -> {new_score:.1f} (delta {delta:+.1f})")
+                logger.info(f"REVERTING change: {hypothesis}")
+                git_revert_last()
+                entry["kept"] = False
+
+            history.append(entry)
+
+            # Append to log
+            with open(EXPERIMENT_LOG, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+            # Save detailed result
+            result_file = RESULTS_DIR / f"exp_{iteration:03d}_{time.strftime('%H%M%S')}.json"
+            result_file.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        except Exception as exc:
+            # Catch-all: don't let one bad iteration kill the whole loop
+            logger.error(f"EXPERIMENT {iteration} crashed: {type(exc).__name__}: {exc}")
+            # Try to revert any partial changes
+            if not git_is_clean():
+                git("checkout -- .")
             continue
-
-        delta = new_score - baseline_score
-
-        # Step 7: Keep or revert
-        entry = {
-            "iteration": iteration,
-            "hypothesis": hypothesis,
-            "file": change.get("file"),
-            "score": new_score,
-            "baseline": baseline_score,
-            "delta": round(delta, 1),
-            "details": {
-                "analysis": result["analysis"]["analysis_quality"],
-                "precision": result["connections"].get("connection_precision", 0),
-                "recall": result["connections"].get("connection_recall", 0),
-                "draft": result["draft"]["draft_coherence"],
-            },
-            "timestamp": datetime.utcnow().isoformat(),
-        }
-
-        if delta >= min_improvement:
-            logger.info(f"IMPROVEMENT: {baseline_score:.1f} → {new_score:.1f} (+{delta:.1f})")
-            logger.info(f"KEEPING change: {hypothesis}")
-            baseline_score = new_score
-            entry["kept"] = True
-            improvements += 1
-        else:
-            logger.info(f"NO IMPROVEMENT: {baseline_score:.1f} → {new_score:.1f} ({delta:+.1f})")
-            logger.info(f"REVERTING change: {hypothesis}")
-            git_revert_last()
-            entry["kept"] = False
-
-        history.append(entry)
-
-        # Append to log
-        with open(EXPERIMENT_LOG, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-
-        # Save detailed result
-        result_file = RESULTS_DIR / f"exp_{iteration:03d}_{time.strftime('%H%M%S')}.json"
-        result_file.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
 
     # Summary
     logger.info("")
