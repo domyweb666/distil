@@ -375,9 +375,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if not git_is_clean():
-        print("ERROR: Git working directory is not clean. Commit or stash changes first.")
-        print("Run: git add -A && git commit -m 'pre-autoresearch snapshot'")
-        sys.exit(1)
+        print("Auto-committing uncommitted changes...")
+        git_commit("pre-autoresearch snapshot")
+        print("Done.\n")
 
     asyncio.run(run_experiment_loop(
         max_iterations=args.max_iterations,
