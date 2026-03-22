@@ -27,8 +27,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# Add backend to path
+# Add backend and autoresearch to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
+sys.path.insert(0, str(Path(__file__).parent))
 
 logging.basicConfig(
     level=logging.INFO,

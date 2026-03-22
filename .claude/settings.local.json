@@ -50,7 +50,8 @@
       "WebFetch(domain:www.news.aakashg.com)",
       "WebFetch(domain:www.analyticsvidhya.com)",
       "Bash(where python:*)",
-      "Bash(python -c \"from pathlib import Path; import sys; sys.path.insert\\(0, str\\(Path\\(''backend''\\)\\)\\); from app.config import settings; print\\(''anthropic_api_key:'', ''SET'' if settings.anthropic_api_key else ''MISSING''\\); print\\(''openai_api_key:'', ''SET'' if settings.openai_api_key else ''MISSING''\\)\")"
+      "Bash(python -c \"from pathlib import Path; import sys; sys.path.insert\\(0, str\\(Path\\(''backend''\\)\\)\\); from app.config import settings; print\\(''anthropic_api_key:'', ''SET'' if settings.anthropic_api_key else ''MISSING''\\); print\\(''openai_api_key:'', ''SET'' if settings.openai_api_key else ''MISSING''\\)\")",
+      "Bash(python -c \"import sys; from pathlib import Path; sys.path.insert\\(0, str\\(Path\\(''backend''\\)\\)\\); from app.services.ai.analyzer import analyze_note; from app.services.ai.embedder import generate_embedding; from app.services.ai.draft_generator import generate_draft; print\\(''All imports OK''\\)\")"
     ]
   }
 }
