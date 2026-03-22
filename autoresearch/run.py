@@ -75,8 +75,10 @@ def git(cmd: str) -> str:
         shell=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
-    return result.stdout.strip()
+    return (result.stdout or "").strip()
 
 
 def git_is_clean() -> bool:
@@ -84,8 +86,10 @@ def git_is_clean() -> bool:
 
 
 def git_commit(message: str):
+    # Remove quotes/special chars from message to avoid shell issues
+    safe_msg = message.replace('"', "'").replace("\n", " ")[:80]
     git("add -A")
-    git(f'commit -m "{message}"')
+    git(f'commit -m "{safe_msg}"')
 
 
 def git_revert_last():
