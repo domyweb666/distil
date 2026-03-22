@@ -98,14 +98,13 @@ async def analyze_note(text: str) -> dict:
         }
     except Exception as exc:
         logger.error(f"[analyze_note] Exception: {type(exc).__name__}: {exc}")
-        return _fallback_analysis(text)
+        return _fallback_analysis(text, error=str(exc))
 
 
-def _fallback_analysis(text: str) -> dict:
+def _fallback_analysis(text: str, error: str = "") -> dict:
     import re
     chinese = len(re.findall(r'[\u4e00-\u9fff]', text))
     total_words = chinese + len(re.findall(r'\b[a-zA-Z]+\b', text))
-    # 取前 60 個字作為摘要預覽
     preview = text[:120].strip() + ("…" if len(text) > 120 else "")
     return {
         "is_junk": False,
@@ -114,4 +113,6 @@ def _fallback_analysis(text: str) -> dict:
         "concept_count": max(1, total_words // 50),
         "abstract_weight": 0.5,
         "summary": preview,
+        "api_failed": True,
+        "api_error": error,
     }

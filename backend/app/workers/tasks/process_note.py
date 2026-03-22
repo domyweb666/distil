@@ -114,7 +114,7 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
             note.status = "error"
             note.error_message = str(exc)
             await db.commit()
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "error", "step": "error", "step_label": "處理失敗"})
+            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "error", "step": "error", "step_label": _error_label(exc)})
             raise
 
 
@@ -162,7 +162,7 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
             note.status = "error"
             note.error_message = str(exc)
             await db.commit()
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "error", "step": "error", "step_label": "處理失敗"})
+            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "error", "step": "error", "step_label": _error_label(exc)})
             raise
 
 
@@ -254,10 +254,17 @@ async def _ingest(note, content, filename, content_type) -> str:
 
 
 async def _run_analysis(db, note, text: str) -> bool:
-    """回傳 True 代表是垃圾內容，應跳過後續處理"""
+    """回傳 True 代表是垃圾內容或 API 失敗，應跳過後續處理。
+    API 失敗時會拋出 RuntimeError，讓上層設 status='error'。"""
     from app.services.ai.analyzer import analyze_note
 
     result = await analyze_note(text)
+
+    # API 失敗 → 不要假裝分析成功
+    if result.get("api_failed"):
+        error_msg = result.get("api_error", "AI API unavailable")
+        logger.warning(f"Analysis API failed for note {note.id[:8]}: {error_msg}")
+        raise RuntimeError(f"AI 分析失敗：{error_msg}")
 
     # 垃圾偵測
     if result.get("is_junk"):
@@ -299,6 +306,18 @@ async def _run_cluster_and_threshold(db, note):
     from app.services.ai.threshold import assign_cluster_and_check_threshold
 
     await assign_cluster_and_check_threshold(db, note)
+
+
+def _error_label(exc: Exception) -> str:
+    """根據錯誤類型回傳使用者看得懂的提示"""
+    err = str(exc)
+    if "credit balance" in err or "too low" in err:
+        return "API 額度不足，請至 Anthropic 加值"
+    if "api_key" in err.lower() or "authentication" in err.lower() or "401" in err:
+        return "API 金鑰無效，請至設定頁更新"
+    if "rate_limit" in err.lower() or "429" in err:
+        return "API 請求過於頻繁，稍後自動重試"
+    return "AI 分析失敗"
 
 
 def _count_words(text: str) -> int:
