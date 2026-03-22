@@ -132,7 +132,9 @@ async def propose_change(
         history_text = "\n\n## Previous Experiments\n"
         for h in history[-10:]:  # Last 10 experiments
             status = "KEPT" if h.get("kept") else "REVERTED"
-            history_text += f"- [{status}] {h['hypothesis']} → score {h.get('score', '?')} (delta {h.get('delta', '?'):+.1f})\n"
+            delta = h.get('delta')
+            delta_str = f"{delta:+.1f}" if isinstance(delta, (int, float)) else "?"
+            history_text += f"- [{status}] {h['hypothesis']} → score {h.get('score', '?')} (delta {delta_str})\n"
 
     prompt = f"""You are an autoresearch agent optimizing the AI NOTE application.
 
