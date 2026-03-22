@@ -370,7 +370,7 @@ async def run_experiment_loop(max_iterations: int = 10, min_improvement: float =
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="AI NOTE Autoresearch")
-    parser.add_argument("--max-iterations", type=int, default=10, help="Max experiment iterations")
+    parser.add_argument("--max-iterations", type=int, default=30, help="Max experiment iterations")
     parser.add_argument("--min-improvement", type=float, default=0.5, help="Min score improvement to keep a change")
     args = parser.parse_args()
 

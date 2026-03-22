@@ -7,6 +7,8 @@ class DraftOut(BaseModel):
     title: str | None
     content: str | None
     status: str
+    note_count: int = 0
+    concept_score: float = 0.0
     created_at: str
     updated_at: str
 

@@ -16,8 +16,8 @@ if errorlevel 1 (
     echo.
 )
 
-REM 預設跑 10 輪，最低改善 0.5 分才保留
-set MAX_ITER=10
+REM 預設跑 30 輪（整晚），最低改善 0.5 分才保留
+set MAX_ITER=30
 set MIN_IMPROVE=0.5
 
 REM 支援命令列參數覆蓋

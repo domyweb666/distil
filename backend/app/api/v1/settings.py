@@ -1,7 +1,10 @@
+import logging
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.config import load_config, save_config, settings
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
