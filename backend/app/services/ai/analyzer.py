@@ -58,7 +58,7 @@ async def analyze_note(text: str, token_stats: dict | None = None) -> dict:
     try:
         client = _get_client()
         # 用 replace 而非 .format()，避免 prompt 中的 JSON 大括號被誤判為 format 佔位符
-        prompt = ANALYSIS_PROMPT.replace("{text}", text[:4000])
+        prompt = ANALYSIS_PROMPT.replace("{text}", text[:3000])
         logger.info("[analyze_note] Calling Claude API...")
         message = await client.messages.create(
             model=settings.analyzer_model,
