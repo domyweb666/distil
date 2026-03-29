@@ -64,41 +64,34 @@ def _apply_list_filters(
 
 @router.post("", response_model=NoteOut, status_code=201)
 async def create_note(payload: NoteCreate, db: AsyncSession = Depends(get_db)):
+    """建立筆記：先以與「清理文字」相同的規則正規化（去 HTML/CSS、簡轉繁等），
+    僅將整理後的正文寫入資料庫並標記 text_cleaned，再交由背景 worker 做 Stage 1。"""
+    from app.services.ingestion.text_cleaner import clean_text
+
     raw_text = payload.raw_content.strip()
 
-    # Rule 1: Skip if it's strictly a single URL
     if raw_text.startswith("http") and " " not in raw_text:
         raise HTTPException(status_code=400, detail="系統判斷這只是單一網址，已擋截儲存")
 
-    import zhconv
-    from bs4 import BeautifulSoup
+    cleaned = clean_text(raw_text)
+    if not cleaned or not cleaned.strip():
+        raise HTTPException(status_code=400, detail="清理後正文為空，請輸入有效內容")
 
-    # Rule 2: CSS / HTML stripper
-    if "<" in raw_text and ">" in raw_text:
-        raw_text = BeautifulSoup(raw_text, "html.parser").get_text(separator=" ", strip=True)
-
-    # Rule 3: Simplified to Traditional Chinese
-    raw_text = zhconv.convert(raw_text, 'zh-tw')
-
-    # Rule 4: Hard Duplicate blocker checks against PostgreSQL
-    existing = await db.execute(select(Note).where(Note.raw_content == raw_text).limit(1))
+    existing = await db.execute(select(Note).where(Note.raw_content == cleaned).limit(1))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="資料庫內已存在完全相同的文字 (自動去重)")
 
     note = Note(
-        raw_content=raw_text,
+        raw_content=cleaned,
         source_type=payload.source_type,
         source_url=payload.source_url,
+        text_cleaned=True,
+        word_count=len(cleaned),
     )
     db.add(note)
     await db.commit()
     await db.refresh(note)
 
-    # 交給佇列管理器處理（限制並發，避免 API 過載）
-    from app.workers.queue_manager import enqueue
-    await enqueue(str(note.id))
-
-    # Reload
     result = await db.execute(select(Note).where(Note.id == note.id))
     return _to_note_out(result.scalar_one())
 
@@ -185,12 +178,32 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         ).scalar_one()
         counts[status] = count
 
+    pending_awaits_clean = (
+        await db.execute(
+            select(func.count()).select_from(Note).where(
+                Note.status == "pending",
+                Note.text_cleaned.is_(False),
+            )
+        )
+    ).scalar_one()
+    pending_ready_analysis = (
+        await db.execute(
+            select(func.count()).select_from(Note).where(
+                Note.status == "pending",
+                Note.text_cleaned.is_(True),
+            )
+        )
+    ).scalar_one()
+
     queued = counts["pending"] + counts["processing"]
+    queued_for_analysis = pending_ready_analysis + counts["processing"]
     from app.workers.queue_manager import ANALYSIS_CONCURRENCY
     from app.workers import analysis_circuit
     # 單筆 Stage 1 粗估 ~30s；並行數見 ANALYSIS_CONCURRENCY（仍受 API 限速、熔斷影響）
     estimated_seconds = (
-        math.ceil(queued * 30 / max(1, ANALYSIS_CONCURRENCY)) if queued else 0
+        math.ceil(queued_for_analysis * 30 / max(1, ANALYSIS_CONCURRENCY))
+        if queued_for_analysis
+        else 0
     )
 
     # 語意連結統計
@@ -213,6 +226,8 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
 
     return {
         "pending": counts["pending"],
+        "pending_awaits_text_clean": pending_awaits_clean,
+        "pending_ready_for_analysis": pending_ready_analysis,
         "processing": counts["processing"],
         "ready": counts["ready"],
         "error": counts["error"],
@@ -251,8 +266,9 @@ async def normalize_text_bulk(body: NormalizeTextBulkBody, db: AsyncSession = De
             note.word_count = len(new_text)
             note.updated_at = datetime.utcnow().isoformat()
             updated += 1
+        note.text_cleaned = True
     await db.commit()
-    return {"updated": updated, "scanned": len(notes)}
+    return {"updated": updated, "scanned": len(notes), "marked_text_cleaned": len(notes)}
 
 
 @router.post("/reanalyze-bulk", response_model=ReanalyzeBulkResponse, status_code=200)
@@ -276,6 +292,15 @@ async def reanalyze_notes_bulk(body: ReanalyzeBulkBody, db: AsyncSession = Depen
         target_ids = [str(r[0]) for r in rows.all()]
 
     analysis_queued = app_settings.anthropic_configured
+    if not target_ids:
+        return ReanalyzeBulkResponse(reset=0, queued=0, analysis_queued=analysis_queued)
+
+    eligible = (
+        await db.execute(
+            select(Note.id).where(Note.id.in_(target_ids)).where(Note.text_cleaned.is_(True))
+        )
+    ).scalars().all()
+    target_ids = [str(x) for x in eligible]
     if not target_ids:
         return ReanalyzeBulkResponse(reset=0, queued=0, analysis_queued=analysis_queued)
 
@@ -348,7 +373,8 @@ async def normalize_note_text(note_id: str, db: AsyncSession = Depends(get_db)):
         note.raw_content = new_text
         note.word_count = len(new_text)
         note.updated_at = datetime.utcnow().isoformat()
-        await db.commit()
+    note.text_cleaned = True
+    await db.commit()
     result2 = await db.execute(select(Note).where(Note.id == note_id))
     return _to_note_out(result2.scalar_one())
 
@@ -360,6 +386,11 @@ async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
     note = result.scalar_one_or_none()
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
+    if not note.text_cleaned:
+        raise HTTPException(
+            status_code=400,
+            detail="請先使用「清理文字」處理正文後，才能重新進行 AI 分析。",
+        )
     # 只清除 Stage 1 分析結果（保留 embedding 和連結，不需重花 OpenAI 費用）
     note.status = "pending"
     note.title = None
@@ -494,6 +525,7 @@ def _to_note_out(
         has_embedding=note.embedding is not None,
         connection_count=connection_count,
         error_message=note.error_message,
+        text_cleaned=bool(note.text_cleaned),
         created_at=note.created_at,
         updated_at=note.updated_at,
         tag_names=tag_names,

@@ -55,6 +55,7 @@ async def bulk_import(file: UploadFile = File(...)):
                 raw_content=text,
                 source_type="text",
                 status="pending",
+                text_cleaned=True,
             )
             db.add(note)
             await db.flush()

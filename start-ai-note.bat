@@ -58,8 +58,8 @@ timeout /t 8 /nobreak >nul
 start "" "http://localhost:3000"
 
 echo.
-echo Backend: http://127.0.0.1:8000 - frontend default http://localhost:8000 ^(same PC^).
-echo If settings save hangs: copy frontend\.env.example to frontend\.env.local , set NEXT_PUBLIC_API_URL , restart npm run dev.
+echo Backend: http://127.0.0.1:8000 ^(IPv4 only^). Frontend default is same ^(127.0.0.1:8000^).
+echo If connection fails: use 127.0.0.1 not localhost in frontend\.env.local NEXT_PUBLIC_API_URL , then restart npm run dev.
 echo.
 echo API docs: http://127.0.0.1:8000/docs
 echo Stop DB: docker compose -f docker\docker-compose.yml stop

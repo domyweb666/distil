@@ -15,7 +15,7 @@ Stage 2 (cross-note, OpenAI + Claude connector):
   8. Threshold   — check if cluster is article-ready → auto-generate draft
   → Result: note has embedding + connections + cluster membership
 
-Stage 1 runs immediately on note creation or "reanalyze".
+Stage 1 runs when note is pending 且 text_cleaned=True（手動新建已於 API 內先 clean 入庫；reanalyze 須已清理）。
 Stage 2 runs automatically: Stage 1 完成後會立刻排入該筆，並由背景 worker 依序處理其餘 ready 且無向量者。
 """
 import asyncio
@@ -79,6 +79,22 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
         result = await db.execute(select(Note).where(Note.id == note_id))
         note = result.scalar_one_or_none()
         if not note:
+            return
+
+        if not note.text_cleaned:
+            if note.status == "processing":
+                note.status = "pending"
+                note.error_message = "請先於筆記列表執行「清理文字」，再進行 AI 分析。"
+                await db.commit()
+                await _notify(
+                    {
+                        "type": "note_status_changed",
+                        "note_id": str(note_id),
+                        "status": "pending",
+                        "step": "awaiting_text_clean",
+                        "step_label": note.error_message or "待清理文字",
+                    }
+                )
             return
 
         try:
@@ -186,6 +202,7 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
             from app.services.ingestion.text_cleaner import clean_text
             text = clean_text(text)
             note.raw_content = text
+            note.text_cleaned = True
             await db.commit()
             await db.refresh(note)
 

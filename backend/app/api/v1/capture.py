@@ -1,5 +1,4 @@
 import logging
-import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
@@ -27,6 +26,7 @@ def _note_to_out(note: Note) -> NoteOut:
         has_embedding=note.embedding is not None,
         connection_count=0,
         error_message=note.error_message,
+        text_cleaned=bool(note.text_cleaned),
         created_at=note.created_at,
         updated_at=note.updated_at,
     )
@@ -90,11 +90,10 @@ async def universal_capture_webhook(
         extracted_text = str(payload.get("data", ""))
 
     extracted_text = extracted_text.strip()
-    
+
     if not extracted_text:
         return {"status": "ignored", "reason": "Extracted content is empty"}
 
-    # Special logic: convert purely URL strings to "url" types automatically
     if extracted_text.startswith("http://") or extracted_text.startswith("https://"):
         if not source_url and len(extracted_text.split()) == 1:
             source_url = extracted_text
@@ -102,20 +101,22 @@ async def universal_capture_webhook(
 
     logger.info(f"Capture API received: type={source_type}, text_len={len(extracted_text)}")
 
-    # 3. Create Note record
+    # 與「清理文字」API 一致：伺服器端先做 clean_text 並標記已清理，再交背景 worker 做 Stage 1（不繞過 text_cleaned 閘門）
+    from app.services.ingestion.text_cleaner import clean_text
+
+    cleaned = clean_text(extracted_text)
+
     note = Note(
-        raw_content=extracted_text,
+        raw_content=cleaned,
         source_type=source_type,
         source_url=source_url,
         status="pending",
+        text_cleaned=True,
+        word_count=len(cleaned),
     )
     db.add(note)
     await db.commit()
     await db.refresh(note)
-
-    # 4. Trigger processing queue in background
-    from app.workers.tasks.process_note import process_upload
-    asyncio.create_task(process_upload(note.id, None, None, None))
     
     return {
         "status": "success",

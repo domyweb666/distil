@@ -90,6 +90,7 @@ def _note_to_out(note: Note) -> NoteOut:
         has_embedding=note.embedding is not None,
         connection_count=0,
         error_message=note.error_message,
+        text_cleaned=bool(note.text_cleaned),
         created_at=note.created_at,
         updated_at=note.updated_at,
     )

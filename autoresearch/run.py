@@ -11,11 +11,14 @@ Inspired by Karpathy's autoresearch pattern:
 
 Usage:
   cd "E:\\AI NOTE"
-  backend\\.venv\\Scripts\\python.exe autoresearch/run.py [--max-iterations 30]
+  python autoresearch/run.py [--max-iterations 30]
+
+  **全真 benchmark（會呼叫 Anthropic／OpenAI，與 production 一致）：** 請勿加 `--theory`。
+  **理論 benchmark（僅 proxy 字元、不扣外部 API）：** 加 `--theory`。
 
 Requirements:
   - Backend must NOT be running (benchmark runs its own async loop)
-  - Anthropic + OpenAI API keys must be set in ~/.ainote/config.json（理論模式 benchmark 不扣款，見 --theory）
+  - Anthropic + OpenAI API keys must be set in ~/.ainote/config.json
   - 啟動時會建立 Git 分支 backup/autoresearch-<時間戳>（僅備份最後一次 commit）；未提交變更會先自動 commit
 """
 import asyncio

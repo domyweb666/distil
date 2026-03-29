@@ -1,7 +1,7 @@
 import uuid
 import json
 from datetime import datetime
-from sqlalchemy import String, Text, Integer, Float, DateTime, Enum as SAEnum
+from sqlalchemy import String, Text, Integer, Float, DateTime, Boolean, Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
 from app.db.session import Base
@@ -42,6 +42,8 @@ class Note(Base):
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)   # AI 自動生成的標題
     status: Mapped[str] = mapped_column(String(20), default="pending")
+    # 手動新建會先 clean 再入庫即為 True；另含「清理文字」、Capture、匯入等；Stage 1 僅處理 True
+    text_cleaned: Mapped[bool] = mapped_column(Boolean, default=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
     updated_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())

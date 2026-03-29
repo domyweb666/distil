@@ -76,8 +76,9 @@ async def init_db():
 
     # Step 2: add new columns in separate connections (each ALTER TABLE is its own tx)
     new_columns = [
-        ("notes", "title",         "TEXT"),
+        ("notes", "title", "TEXT"),
         ("notes", "error_message", "TEXT"),
+        ("notes", "text_cleaned", "BOOLEAN"),
     ]
     for table, column, col_type in new_columns:
         try:
@@ -85,6 +86,13 @@ async def init_db():
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
         except Exception:
             pass  # 欄位已存在，正常跳過
+
+    # 做法 A（全真）：NULL 視為「尚未經清理文字流程」— 須跑清理／正規化後才會進 Stage 1
+    try:
+        async with _engine.begin() as conn:
+            await conn.execute(text("UPDATE notes SET text_cleaned = false WHERE text_cleaned IS NULL"))
+    except Exception:
+        pass
 
     # Step 3: 建立索引，加速刪除和查詢
     indexes = [

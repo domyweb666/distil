@@ -23,22 +23,36 @@ ALLOWED_DRAFT_STATUSES = frozenset(
 
 # ── helpers ──────────────────────────────────────────────
 
-async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
-    """將 Draft ORM 轉成含 note_count / concept_score 的 dict"""
+async def _cluster_stats_map(db: AsyncSession, cluster_ids: list[str]) -> dict[str, tuple[int, float]]:
+    """cluster_id -> (note_count, concept_score)；固定 2 次查詢，供 list_drafts 批次使用。"""
+    uniq = list(dict.fromkeys(cid for cid in cluster_ids if cid))
+    if not uniq:
+        return {}
+    counts: dict[str, int] = {}
+    count_rows = await db.execute(
+        select(TopicClusterNote.cluster_id, func.count())
+        .where(TopicClusterNote.cluster_id.in_(uniq))
+        .group_by(TopicClusterNote.cluster_id)
+    )
+    for cid, cnt in count_rows.all():
+        counts[str(cid)] = int(cnt or 0)
+    scores: dict[str, float] = {}
+    score_rows = await db.execute(
+        select(TopicCluster.id, TopicCluster.concept_score).where(TopicCluster.id.in_(uniq))
+    )
+    for cid, cs in score_rows.all():
+        scores[str(cid)] = float(cs or 0.0)
+    return {cid: (counts.get(cid, 0), scores.get(cid, 0.0)) for cid in uniq}
+
+
+def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | None) -> dict:
     note_count = 0
     concept_score = 0.0
     if draft.cluster_id:
-        count_result = await db.execute(
-            select(func.count()).select_from(TopicClusterNote)
-            .where(TopicClusterNote.cluster_id == draft.cluster_id)
-        )
-        note_count = count_result.scalar() or 0
-        cluster_result = await db.execute(
-            select(TopicCluster.concept_score)
-            .where(TopicCluster.id == draft.cluster_id)
-        )
-        concept_score = cluster_result.scalar() or 0.0
-
+        if stats is not None:
+            note_count, concept_score = stats.get(draft.cluster_id, (0, 0.0))
+        else:
+            note_count, concept_score = 0, 0.0
     return {
         "id": draft.id,
         "cluster_id": draft.cluster_id,
@@ -50,6 +64,14 @@ async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
         "created_at": draft.created_at,
         "updated_at": draft.updated_at,
     }
+
+
+async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
+    """將 Draft ORM 轉成含 note_count / concept_score 的 dict（單筆：最多 2 次查詢）。"""
+    if not draft.cluster_id:
+        return _draft_dict_from_row(draft, {})
+    stats = await _cluster_stats_map(db, [draft.cluster_id])
+    return _draft_dict_from_row(draft, stats)
 
 
 async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "auto"):
@@ -74,7 +96,9 @@ async def list_drafts(db: AsyncSession = Depends(get_db)):
         .order_by(Draft.created_at.desc())
     )
     drafts = result.scalars().all()
-    return [await _draft_to_out(d, db) for d in drafts]
+    cluster_ids = [d.cluster_id for d in drafts if d.cluster_id]
+    stats = await _cluster_stats_map(db, cluster_ids)
+    return [_draft_dict_from_row(d, stats) for d in drafts]
 
 
 @router.get("/{draft_id}", response_model=DraftOut)

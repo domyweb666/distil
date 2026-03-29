@@ -69,6 +69,7 @@ async def hybrid_search(
             has_embedding=n.embedding is not None,
             connection_count=0,
             error_message=n.error_message,
+            text_cleaned=bool(n.text_cleaned),
             created_at=n.created_at,
             updated_at=n.updated_at,
         )

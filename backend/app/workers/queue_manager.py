@@ -129,7 +129,10 @@ async def _pick_one_pending() -> str | None:
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(
-            select(Note.id).where(Note.status == "pending").limit(1)
+            select(Note.id)
+            .where(Note.status == "pending")
+            .where(Note.text_cleaned.is_(True))
+            .limit(1)
         )
         row = result.first()
         if not row:

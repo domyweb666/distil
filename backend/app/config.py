@@ -34,10 +34,11 @@ def get_setting(key: str, default: str = "") -> str:
     return load_config().get(key, default)
 
 
-# Anthropic Messages API：舊版 claude-3-* 型號常回 404，統一導向仍廣泛可用的 3.5
-_DEFAULT_ANALYZER_MODEL = "claude-3-5-haiku-20241022"
-_DEFAULT_CONNECTOR_MODEL = "claude-3-5-haiku-20241022"
-_DEFAULT_DRAFT_MODEL = "claude-3-5-sonnet-20241022"
+# Anthropic Messages API：3.5 Haiku/Sonnet 20241022 等已自 API 下架（404 not_found_error），
+# 預設改為官方文件中的現行 ID（見 https://docs.anthropic.com/en/docs/about-claude/models ）
+_DEFAULT_ANALYZER_MODEL = "claude-haiku-4-5-20251001"
+_DEFAULT_CONNECTOR_MODEL = "claude-haiku-4-5-20251001"
+_DEFAULT_DRAFT_MODEL = "claude-sonnet-4-6"
 
 # 若設定檔仍為已下架 ID，改寫為上列預設（不需使用者手動刪 config）
 _LEGACY_MODEL_MARKERS = (
@@ -45,6 +46,9 @@ _LEGACY_MODEL_MARKERS = (
     "claude-3-sonnet-202402",
     "claude-3-haiku-202403",
     "claude-3-5-sonnet-202406",
+    # 以下曾為預設，現回 404：
+    "claude-3-5-haiku-20241022",
+    "claude-3-5-sonnet-20241022",
 )
 
 
