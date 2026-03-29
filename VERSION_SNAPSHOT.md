@@ -11,37 +11,41 @@
 - **前端**：`NEXT_PUBLIC_API_URL` 預設 `127.0.0.1:8000`、連線錯誤提示、草稿頁逾時與重試、字型與筆記狀態 UI；側欄／卡片按壓縮放特效已移除。
 - **啟動**：`start-ai-note.bat` 提示與 API 位址說明更新。
 
-## 上傳到 GitHub（請在本機執行）
+## GitHub 連結（已設定 `origin`）
 
-根目錄與 `frontend` 為**兩個 Git 儲存區**（子模組）。若只有一個 GitHub 倉庫，通常將**根目錄**推上去即可；子模組需一併提交後再推送根目錄。
+本機已設定遠端（依 `git config user.name` 推斷為 `domyweb666`，若錯誤請 `git remote set-url origin <正確 URL>`）：
 
-### 1. 在 GitHub 網頁建立空倉庫（不要勾選自動建立 README，若你要保留目前歷史）
+| 目錄 | `origin` |
+|------|----------|
+| 專案根 `E:\AI NOTE` | `https://github.com/domyweb666/ainote.git` |
+| 子模組 `frontend` | `https://github.com/domyweb666/ainote-frontend.git` |
 
-### 2. 根目錄（主專案）
+根目錄已含 `.gitmodules`，指向上述 frontend 倉庫。
 
-```powershell
-cd "E:\AI NOTE"
-git remote add origin https://github.com/<你的帳號>/<倉庫名稱>.git
-git branch -M main
-git push -u origin main
-```
+### 你還要在 GitHub 網頁做的兩件事
 
-若你原本分支是 `master`，可改為：`git push -u origin master`
+1. 建立**空倉庫** `domyweb666/ainote-frontend`（不要勾 README / .gitignore，避免衝突）。  
+2. 建立**空倉庫** `domyweb666/ainote`。
 
-### 3. 若 `frontend` 要推到**另一個**倉庫（子模組）
+### 推送順序（HTTPS 需 Personal Access Token 當密碼）
 
 ```powershell
 cd "E:\AI NOTE\frontend"
-git remote add origin https://github.com/<你的帳號>/<frontend-倉庫>.git
-git push -u origin main
+git push -u origin master
+
 cd "E:\AI NOTE"
-git push -u origin main
+git push -u origin master
 ```
 
-### 4. 若希望**單一倉庫**含前端原始碼（不用子模組）
+若 GitHub 預設分支是 `main`，可先：`git branch -M main` 再 `git push -u origin main`（根目錄與 frontend 各做一次）。
 
-需先調整 Git 結構（例如移除 submodule、改為一般目錄），此快照檔不涵蓋該遷移步驟；可另開議題處理。
+### 若 GitHub 帳號不是 domyweb666
 
----
+```powershell
+cd "E:\AI NOTE"
+git remote set-url origin https://github.com/<帳號>/ainote.git
+cd frontend
+git remote set-url origin https://github.com/<帳號>/ainote-frontend.git
+```
 
-認證請使用 **GitHub Personal Access Token**（HTTPS）或 **SSH 金鑰**；詳見 GitHub 文件「Adding locally hosted code to GitHub」。
+並編輯根目錄 `.gitmodules` 內的 `url` 為同一帳號下的 `ainote-frontend` 網址，再 `git add .gitmodules && git commit --amend` 或新提交後推送。
