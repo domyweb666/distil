@@ -489,6 +489,9 @@ if __name__ == "__main__":
             "若只要量測 baseline 可搭配 --max-iterations 0；"
             "迭代時 propose_change 仍可能產生費用。"
         )
+    else:
+        # 避免 shell／IDE 殘留的理論模式變數讓 benchmark 永遠用 proxy、token 不變而無法保留實驗
+        os.environ.pop("AUTORESEARCH_THEORY_MODE", None)
 
     backup = git_create_backup_branch()
     logger.info(
