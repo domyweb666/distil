@@ -15,16 +15,16 @@ Analyze the following note content and return a JSON object with exactly these f
   "concept_count": <integer, number of distinct substantive concepts>,
   "abstract_weight": <float 0.0-1.0, how abstract and article-worthy these concepts are>,
   "summary": "<1-2 sentences of GENUINE INSIGHT — synthesize the key idea in your own words, do NOT copy or paraphrase the opening sentences; null if is_junk>",
-  "tags": ["<2 to 8 short topical tags, each 2-8 characters preferred, ALL in Traditional Chinese (繁體中文) only; nouns or short phrases; no punctuation; empty array if is_junk>"]
+  "tags": ["<2 to 8 short topical tags, each 2-8 characters preferred; nouns or short phrases; no punctuation; empty array if is_junk>"]
 }
 
 Rules:
 - is_junk = true when content is: raw HTML/CSS code, timestamps with no text, repeated symbols, encoding errors, less than 10 meaningful words, a single URL with no surrounding explanation, or social media share links with no readable content
-- title: concise, no quotes, captures the single most important takeaway. ALWAYS use Traditional Chinese (繁體中文). Example: "辨識文風的關鍵在於大量閱讀", "謠言傳播速度遠超真相的科學證據"
+- title: concise, no quotes, captures the single most important takeaway (繁體中文). Example: "辨識文風的關鍵在於大量閱讀"
 - concept_count: 0 if is_junk
 - abstract_weight: 0.0 if is_junk
-- summary: Write a genuine 1-2 sentence synthesis that captures WHY this note matters or what insight it contains. Never start with the same words as the note. ALWAYS respond in Traditional Chinese (繁體中文).
-- tags: Specific topics/themes for this note (e.g. 行銷、認知心理、產品策略). MUST be Traditional Chinese only. No English. Max 8 tags. Use [] if is_junk.
+- summary: Write a genuine 1-2 sentence synthesis that captures WHY this note matters or what insight it contains. Never start with the same words as the note (繁體中文).
+- tags: Specific topics/themes (e.g. 行銷、認知心理、產品策略). Max 8 tags. Use [] if is_junk.
 
 Note content:
 ---
