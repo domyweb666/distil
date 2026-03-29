@@ -1,0 +1,92 @@
+{
+  "composite_score": 56.4,
+  "quality_score": 35.9,
+  "theory_mode": false,
+  "tokens": {
+    "api_in": 2364,
+    "api_out": 2367,
+    "proxy_chars": 1069,
+    "total_units": 4731,
+    "token_score": 100.0
+  },
+  "analysis": {
+    "analysis_quality": 33.3,
+    "title_score": 0.0,
+    "concept_score": 100.0,
+    "summary_score": 0.0,
+    "avg_time_seconds": 0.0,
+    "total_input_chars": 360,
+    "details": [
+      {
+        "note_id": "test-1",
+        "title": "",
+        "summary": "丹尼爾·康納曼在《快思慢想》中提出系統一和系統二的思維模式。系統一是快速、直覺、自動化的思考，而系統二是緩慢、深思熟慮的分析。大多數認知偏誤來自於我們過度依賴系",
+        "title_relevant": false,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": false,
+        "time_seconds": 0.0
+      },
+      {
+        "note_id": "test-2",
+        "title": "",
+        "summary": "設計師在做 UI 設計時，會利用人類的認知捷徑（heuristics）來引導用戶行為。例如，把重要按鈕放在右下角，因為人們習慣從左上到右下閱讀。這本質上是在利用",
+        "title_relevant": false,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": false,
+        "time_seconds": 0.0
+      },
+      {
+        "note_id": "test-3",
+        "title": "",
+        "summary": "巴菲特說投資最重要的是「不要虧錢」。這看似簡單，但背後的邏輯是：虧損50%需要100%的漲幅才能回本。數學上的不對稱性使得防守比進攻更重要。",
+        "title_relevant": false,
+        "concept_count": 2,
+        "concept_count_accurate": true,
+        "summary_quality": false,
+        "time_seconds": 0.0
+      },
+      {
+        "note_id": "test-4",
+        "title": "",
+        "summary": "行為經濟學發現，人們對損失的敏感度大約是獲利的2.5倍，這叫做「損失趨避」(loss aversion)。這解釋了為什麼投資人往往在該賣的時候不賣，在該買的時候",
+        "title_relevant": false,
+        "concept_count": 3,
+        "concept_count_accurate": true,
+        "summary_quality": false,
+        "time_seconds": 0.0
+      },
+      {
+        "note_id": "test-5",
+        "title": "",
+        "summary": "今天天氣很好，我去公園跑步了。跑了三公里，感覺不錯。晚餐吃了牛肉麵。",
+        "title_relevant": false,
+        "concept_count": 1,
+        "concept_count_accurate": true,
+        "summary_quality": false,
+        "time_seconds": 0.0
+      }
+    ]
+  },
+  "connections": {
+    "connection_precision": 0,
+    "connection_recall": 0.0,
+    "threshold_used": 0.72,
+    "true_positives": 0,
+    "false_positives": 0,
+    "false_negatives": 3,
+    "true_negatives": 2
+  },
+  "draft": {
+    "draft_coherence": 70.0,
+    "has_title": true,
+    "title": "大腦的直覺陷阱：從認知偏誤到投資決策",
+    "has_sections": true,
+    "content_length": 1475,
+    "content_preservation_rate": 0.0,
+    "is_chinese": true,
+    "time_seconds": 30.88
+  },
+  "total_time_seconds": 40.78
+}
