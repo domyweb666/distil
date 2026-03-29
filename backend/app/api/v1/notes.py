@@ -1,3 +1,4 @@
+import math
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -5,17 +6,87 @@ from sqlalchemy import select, func
 
 from app.db.session import get_db
 from app.models.note import Note
-from app.schemas.note import NoteCreate, NoteOut, NoteList, NoteUpdate
+from app.models.tag import NoteTag, Tag
+from app.schemas.note import (
+    NoteCreate,
+    NoteOut,
+    NoteList,
+    NoteUpdate,
+    ReanalyzeBulkBody,
+    ReanalyzeBulkResponse,
+    NormalizeTextBulkBody,
+    ReanalyzeNoteResponse,
+)
+from app.config import settings as app_settings
 import asyncio
+from datetime import datetime
 from app.workers.tasks.process_note import process_note
 
 router = APIRouter()
 
 
+async def _tag_names_for_note_ids(db: AsyncSession, note_ids: list) -> dict[str, list[str]]:
+    if not note_ids:
+        return {}
+    result = await db.execute(
+        select(NoteTag.note_id, Tag.name)
+        .join(Tag, NoteTag.tag_id == Tag.id)
+        .where(NoteTag.note_id.in_(note_ids))
+        .order_by(Tag.name)
+    )
+    out: dict[str, list[str]] = {}
+    for nid, name in result.all():
+        out.setdefault(str(nid), []).append(name)
+    return out
+
+
+def _apply_list_filters(
+    q,
+    status: str | None,
+    tag_name: str | None,
+    tag_id: str | None,
+    exclude_status: str | None = None,
+):
+    if status:
+        q = q.where(Note.status == status)
+    if exclude_status and str(exclude_status).strip():
+        q = q.where(Note.status != str(exclude_status).strip())
+    if tag_id and str(tag_id).strip():
+        tid = str(tag_id).strip()
+        tagged = select(NoteTag.note_id).where(NoteTag.tag_id == tid)
+        q = q.where(Note.id.in_(tagged))
+    elif tag_name and tag_name.strip():
+        tn = tag_name.strip()
+        tagged = select(NoteTag.note_id).join(Tag, NoteTag.tag_id == Tag.id).where(Tag.name == tn)
+        q = q.where(Note.id.in_(tagged))
+    return q
+
+
 @router.post("", response_model=NoteOut, status_code=201)
 async def create_note(payload: NoteCreate, db: AsyncSession = Depends(get_db)):
+    raw_text = payload.raw_content.strip()
+
+    # Rule 1: Skip if it's strictly a single URL
+    if raw_text.startswith("http") and " " not in raw_text:
+        raise HTTPException(status_code=400, detail="系統判斷這只是單一網址，已擋截儲存")
+
+    import zhconv
+    from bs4 import BeautifulSoup
+
+    # Rule 2: CSS / HTML stripper
+    if "<" in raw_text and ">" in raw_text:
+        raw_text = BeautifulSoup(raw_text, "html.parser").get_text(separator=" ", strip=True)
+
+    # Rule 3: Simplified to Traditional Chinese
+    raw_text = zhconv.convert(raw_text, 'zh-tw')
+
+    # Rule 4: Hard Duplicate blocker checks against PostgreSQL
+    existing = await db.execute(select(Note).where(Note.raw_content == raw_text).limit(1))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="資料庫內已存在完全相同的文字 (自動去重)")
+
     note = Note(
-        raw_content=payload.raw_content,
+        raw_content=raw_text,
         source_type=payload.source_type,
         source_url=payload.source_url,
     )
@@ -37,13 +108,18 @@ async def list_notes(
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=500),
     status: str | None = Query(None),  # pending | processing | ready | error
+    tag: str | None = Query(None, description="依標籤名稱篩選（精確比對）"),
+    tag_id: str | None = Query(None, description="依標籤 ID 篩選（優先於 tag 名稱）"),
+    exclude_status: str | None = Query(
+        None,
+        description="排除此狀態（例如 error＝不列出分析失敗），與 status 並用時兩者皆生效",
+    ),
+    include_tags: bool = Query(False, description="是否一併回傳每筆筆記的標籤名稱列表"),
     db: AsyncSession = Depends(get_db),
 ):
     offset = (page - 1) * size
     q = select(Note)
-
-    if status:
-        q = q.where(Note.status == status)
+    q = _apply_list_filters(q, status, tag, tag_id, exclude_status)
 
     total_q = select(func.count()).select_from(q.subquery())
     total = (await db.execute(total_q)).scalar_one()
@@ -62,8 +138,19 @@ async def list_notes(
             )
             conn_counts[nid] = (await db.execute(count_q)).scalar_one()
 
+    tag_map: dict[str, list[str]] = {}
+    if include_tags and note_ids:
+        tag_map = await _tag_names_for_note_ids(db, note_ids)
+
     return NoteList(
-        items=[_to_note_out(n, conn_counts.get(n.id, 0)) for n in notes],
+        items=[
+            _to_note_out(
+                n,
+                conn_counts.get(n.id, 0),
+                tag_names=tag_map.get(str(n.id)) if include_tags else None,
+            )
+            for n in notes
+        ],
         total=total,
         page=page,
         size=size,
@@ -73,12 +160,14 @@ async def list_notes(
 @router.get("/ids")
 async def list_note_ids(
     status: str | None = Query(None),
+    tag: str | None = Query(None),
+    tag_id: str | None = Query(None),
+    exclude_status: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
     """回傳符合篩選條件的所有筆記 ID（用於跨頁全選）"""
     q = select(Note.id)
-    if status:
-        q = q.where(Note.status == status)
+    q = _apply_list_filters(q, status, tag, tag_id, exclude_status)
     q = q.order_by(Note.created_at.desc())
     result = await db.execute(q)
     return {"ids": [str(row) for row in result.scalars().all()]}
@@ -97,20 +186,30 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         counts[status] = count
 
     queued = counts["pending"] + counts["processing"]
-    estimated_seconds = queued * 30  # ~30s per note
+    from app.workers.queue_manager import ANALYSIS_CONCURRENCY
+    from app.workers import analysis_circuit
+    # 單筆 Stage 1 粗估 ~30s；並行數見 ANALYSIS_CONCURRENCY（仍受 API 限速、熔斷影響）
+    estimated_seconds = (
+        math.ceil(queued * 30 / max(1, ANALYSIS_CONCURRENCY)) if queued else 0
+    )
 
     # 語意連結統計
     ready_unlinked = (await db.execute(
         select(func.count()).select_from(Note)
         .where(Note.status == "ready")
-        .where(Note.embedding_json.is_(None))
+        .where(Note.embedding.is_(None))
     )).scalar_one()
 
     ready_linked = (await db.execute(
         select(func.count()).select_from(Note)
         .where(Note.status == "ready")
-        .where(Note.embedding_json.isnot(None))
+        .where(Note.embedding.isnot(None))
     )).scalar_one()
+
+    from app.services.ai import embedder
+
+    emb_paused = embedder.embedding_service_paused()
+    emb_reason = embedder.embedding_pause_reason() if emb_paused else ""
 
     return {
         "pending": counts["pending"],
@@ -120,9 +219,82 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         "junk": counts["junk"],
         "total": sum(counts.values()),
         "estimated_seconds": estimated_seconds,
+        "analysis_parallelism": ANALYSIS_CONCURRENCY,
+        "analysis_circuit_open": analysis_circuit.is_open(),
+        "analysis_circuit_seconds_remaining": int(analysis_circuit.seconds_remaining()),
+        "openai_embedding_paused": emb_paused,
+        "openai_embedding_pause_reason": emb_reason or None,
         "ready_unlinked": ready_unlinked,
         "ready_linked": ready_linked,
     }
+
+
+@router.post("/normalize-text-bulk", status_code=200)
+async def normalize_text_bulk(body: NormalizeTextBulkBody, db: AsyncSession = Depends(get_db)):
+    """批量清理正文：HTML/CSS 實體與樣式、簡轉繁。純本地運算，不計 AI 費用。"""
+    from app.services.ingestion.text_cleaner import clean_text
+
+    lim = max(1, min(body.limit, 10_000))
+    q = select(Note)
+    if body.note_ids:
+        q = q.where(Note.id.in_(body.note_ids))
+    elif body.only_status is not None:
+        q = q.where(Note.status == body.only_status)
+    q = q.limit(lim)
+    result = await db.execute(q)
+    notes = result.scalars().all()
+    updated = 0
+    for note in notes:
+        new_text = clean_text(note.raw_content)
+        if new_text != note.raw_content:
+            note.raw_content = new_text
+            note.word_count = len(new_text)
+            note.updated_at = datetime.utcnow().isoformat()
+            updated += 1
+    await db.commit()
+    return {"updated": updated, "scanned": len(notes)}
+
+
+@router.post("/reanalyze-bulk", response_model=ReanalyzeBulkResponse, status_code=200)
+async def reanalyze_notes_bulk(body: ReanalyzeBulkBody, db: AsyncSession = Depends(get_db)):
+    """批量重置並重新排入 AI 分析佇列。預設只含待重跑狀態，不含已完成／廢棄。"""
+    from sqlalchemy import update
+
+    if body.note_ids:
+        target_ids = list(body.note_ids)
+    elif body.scope == "all":
+        rows = await db.execute(select(Note.id))
+        target_ids = [str(r[0]) for r in rows.all()]
+    elif body.scope == "non_pending":
+        rows = await db.execute(select(Note.id).where(Note.status != "pending"))
+        target_ids = [str(r[0]) for r in rows.all()]
+    else:
+        # retry_eligible（預設）與未知 scope：僅未處理、分析失敗、處理中
+        rows = await db.execute(
+            select(Note.id).where(Note.status.in_(("pending", "error", "processing")))
+        )
+        target_ids = [str(r[0]) for r in rows.all()]
+
+    analysis_queued = app_settings.anthropic_configured
+    if not target_ids:
+        return ReanalyzeBulkResponse(reset=0, queued=0, analysis_queued=analysis_queued)
+
+    await db.execute(
+        update(Note).where(Note.id.in_(target_ids)).values(
+            status="pending",
+            title=None,
+            summary=None,
+            processed_text=None,
+            concept_count=0,
+            abstract_weight=0.0,
+            error_message=None,
+        )
+    )
+    await db.commit()
+    n = len(target_ids)
+    # 不再對每筆 asyncio.create_task(enqueue)：改由背景 worker 依序從 pending 取件，
+    # 避免模型／金鑰錯誤時瞬間建立上萬並行任務、筆筆標成 error。
+    return ReanalyzeBulkResponse(reset=n, queued=n if analysis_queued else 0, analysis_queued=analysis_queued)
 
 
 @router.get("/{note_id}", response_model=NoteOut)
@@ -149,8 +321,8 @@ async def update_note(note_id: str, payload: NoteUpdate, db: AsyncSession = Depe
         note.updated_at = datetime.utcnow().isoformat()
 
         # 內容有變更 → 清除舊 embedding，背景 worker 會自動重新連結
-        if content_changed and note.embedding_json is not None:
-            note.embedding_json = None
+        if content_changed and note.embedding is not None:
+            note.embedding = None
             from sqlalchemy import delete as sql_delete
             from app.models.connection import Connection
             await db.execute(sql_delete(Connection).where(
@@ -162,7 +334,26 @@ async def update_note(note_id: str, payload: NoteUpdate, db: AsyncSession = Depe
     return _to_note_out(result2.scalar_one())
 
 
-@router.post("/{note_id}/reanalyze", response_model=NoteOut)
+@router.post("/{note_id}/normalize-text", response_model=NoteOut)
+async def normalize_note_text(note_id: str, db: AsyncSession = Depends(get_db)):
+    """單筆清理正文（免費、無 LLM）。"""
+    from app.services.ingestion.text_cleaner import clean_text
+
+    result = await db.execute(select(Note).where(Note.id == note_id))
+    note = result.scalar_one_or_none()
+    if not note:
+        raise HTTPException(status_code=404, detail="Note not found")
+    new_text = clean_text(note.raw_content)
+    if new_text != note.raw_content:
+        note.raw_content = new_text
+        note.word_count = len(new_text)
+        note.updated_at = datetime.utcnow().isoformat()
+        await db.commit()
+    result2 = await db.execute(select(Note).where(Note.id == note_id))
+    return _to_note_out(result2.scalar_one())
+
+
+@router.post("/{note_id}/reanalyze", response_model=ReanalyzeNoteResponse)
 async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
     """重置單筆筆記為 pending，立刻通知佇列重新分析"""
     result = await db.execute(select(Note).where(Note.id == note_id))
@@ -178,11 +369,13 @@ async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
     note.abstract_weight = 0.0
     note.error_message = None
     await db.commit()
-    # 立刻加入佇列（不等 polling）
-    from app.workers.queue_manager import enqueue
-    await enqueue(str(note.id))
+    analysis_queued = app_settings.anthropic_configured
+    if analysis_queued:
+        from app.workers.queue_manager import enqueue
+        await enqueue(str(note.id))
     result2 = await db.execute(select(Note).where(Note.id == note.id))
-    return _to_note_out(result2.scalar_one())
+    base = _to_note_out(result2.scalar_one())
+    return ReanalyzeNoteResponse(**base.model_dump(), analysis_queued=analysis_queued)
 
 
 @router.post("/{note_id}/relink")
@@ -199,7 +392,7 @@ async def relink_note(note_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail="只有分析完成的筆記才能重新連結")
 
     # 清除舊的 embedding 和連結
-    note.embedding_json = None
+    note.embedding = None
     await db.execute(sql_delete(Connection).where(
         (Connection.source_note_id == note.id) | (Connection.target_note_id == note.id)
     ))
@@ -211,38 +404,6 @@ async def relink_note(note_id: str, db: AsyncSession = Depends(get_db)):
     await enqueue_linking(str(note.id))
 
     return {"status": "queued", "note_id": note_id}
-
-
-@router.post("/reanalyze-bulk", status_code=200)
-async def reanalyze_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_db)):
-    """批量重置多筆筆記為 pending（傳空陣列代表重置全部非 pending 筆記）"""
-    from sqlalchemy import update
-
-    if note_ids:
-        target_ids = note_ids
-    else:
-        rows = await db.execute(
-            select(Note.id).where(Note.status != "pending")
-        )
-        target_ids = [str(r[0]) for r in rows.all()]
-
-    if not target_ids:
-        return {"reset": 0}
-
-    await db.execute(
-        update(Note).where(Note.id.in_(target_ids)).values(
-            status="pending",
-            title=None,
-            summary=None,
-            processed_text=None,
-            # 保留 embedding_json — 不需重花 OpenAI 費用
-            concept_count=0,
-            abstract_weight=0.0,
-            error_message=None,
-        )
-    )
-    await db.commit()
-    return {"reset": len(target_ids)}
 
 
 @router.delete("/{note_id}", status_code=204)
@@ -314,7 +475,11 @@ async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_
     await db.commit()
 
 
-def _to_note_out(note: Note, connection_count: int = 0) -> NoteOut:
+def _to_note_out(
+    note: Note,
+    connection_count: int = 0,
+    tag_names: list[str] | None = None,
+) -> NoteOut:
     return NoteOut(
         id=note.id,
         raw_content=note.raw_content,
@@ -326,8 +491,10 @@ def _to_note_out(note: Note, connection_count: int = 0) -> NoteOut:
         concept_count=note.concept_count,
         word_count=note.word_count,
         status=note.status,
-        has_embedding=note.embedding_json is not None,
+        has_embedding=note.embedding is not None,
         connection_count=connection_count,
+        error_message=note.error_message,
         created_at=note.created_at,
         updated_at=note.updated_at,
+        tag_names=tag_names,
     )

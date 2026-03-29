@@ -11,7 +11,6 @@ def _make_engine():
     return create_async_engine(
         settings.database_url,
         echo=False,
-        connect_args={"check_same_thread": False, "timeout": 30},
     )
 
 
@@ -42,11 +41,9 @@ async def init_db():
     """Create all tables on startup, and migrate new columns if needed."""
     from sqlalchemy import text
 
-    # 啟用 WAL 模式 — 大幅減少 "database is locked" 問題
+    # 建立 pgvector extension
     async with _engine.begin() as conn:
-        await conn.execute(text("PRAGMA journal_mode=WAL"))
-        await conn.execute(text("PRAGMA busy_timeout=15000"))
-        await conn.execute(text("PRAGMA synchronous=NORMAL"))
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
     # Step 0: migrate drafts table to allow nullable cluster_id (must happen BEFORE create_all)
     try:
@@ -97,7 +94,7 @@ async def init_db():
         "CREATE INDEX IF NOT EXISTS idx_cluster_notes_cluster ON topic_cluster_notes(cluster_id)",
         "CREATE INDEX IF NOT EXISTS idx_note_tags_note ON note_tags(note_id)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status)",
-        "CREATE INDEX IF NOT EXISTS idx_notes_embedding ON notes(status) WHERE embedding_json IS NULL",
+        "CREATE INDEX IF NOT EXISTS idx_notes_embedding ON notes(status) WHERE embedding IS NULL",
     ]
     async with _engine.begin() as conn:
         for idx_sql in indexes:

@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from sqlalchemy import String, Text, Integer, Float, DateTime, Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from pgvector.sqlalchemy import Vector
 from app.db.session import Base
 import enum
 
@@ -34,8 +35,8 @@ class Note(Base):
     source_type: Mapped[str] = mapped_column(String(20), default="text")
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     file_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
-    # Embedding stored as JSON text: "[0.1, 0.2, ...]"
-    embedding_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Embedding stored via pgvector
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
     concept_count: Mapped[int] = mapped_column(Integer, default=0)
     abstract_weight: Mapped[float] = mapped_column(Float, default=0.0)
     word_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -50,12 +51,4 @@ class Note(Base):
     target_connections: Mapped[list["Connection"]] = relationship("Connection", foreign_keys="Connection.target_note_id", back_populates="target_note")
     cluster_memberships: Mapped[list["TopicClusterNote"]] = relationship("TopicClusterNote", back_populates="note", cascade="all, delete-orphan")
 
-    @property
-    def embedding(self) -> list[float] | None:
-        if self.embedding_json:
-            return json.loads(self.embedding_json)
-        return None
 
-    @embedding.setter
-    def embedding(self, value: list[float] | None):
-        self.embedding_json = json.dumps(value) if value is not None else None

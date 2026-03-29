@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.db.session import init_db
-from app.api.v1 import notes, uploads, drafts, graph, notifications, search, settings as settings_router, import_notes, dedup
+from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, dedup, export, tags, capture
 
 # 讓 app 所有模組的 log 都能顯示在 uvicorn 的 console
 logging.basicConfig(
@@ -38,6 +38,8 @@ app = FastAPI(title="AI NOTE", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    # Next.js 在 3000 被占用時會改用 3001、3002…；開發階段允許本機任意埠
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,12 +48,14 @@ app.add_middleware(
 app.include_router(notes.router,                  prefix="/api/v1/notes",         tags=["notes"])
 app.include_router(uploads.router,                prefix="/api/v1/uploads",        tags=["uploads"])
 app.include_router(drafts.router,                 prefix="/api/v1/drafts",         tags=["drafts"])
-app.include_router(graph.router,                  prefix="/api/v1/graph",          tags=["graph"])
 app.include_router(notifications.router,          prefix="/api/v1/notifications",  tags=["notifications"])
 app.include_router(search.router,                 prefix="/api/v1/search",         tags=["search"])
 app.include_router(settings_router.router,        prefix="/api/v1/settings",       tags=["settings"])
 app.include_router(import_notes.router,           prefix="/api/v1/import",         tags=["import"])
 app.include_router(dedup.router,                  prefix="/api/v1/dedup",          tags=["dedup"])
+app.include_router(export.router,                 prefix="/api/v1/drafts",         tags=["export"])
+app.include_router(tags.router,                   prefix="/api/v1/tags",           tags=["tags"])
+app.include_router(capture.router,                prefix="/api/v1/capture",        tags=["capture"])
 
 
 @app.get("/health")

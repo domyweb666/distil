@@ -10,47 +10,73 @@ AI NOTE is a note-taking app where users passively accumulate notes, and AI auto
 4. Clusters notes by topic → tracks concept_score
 5. Auto-generates article drafts when a cluster reaches the threshold
 
+### 本輪優先目標（token 與草稿品質）
+
+在 **草稿連貫性（draft_coherence）** 與 **分析品質（analysis_quality）** 相對 baseline **跌幅不超過約 5 分** 的前提下，盡量 **降低 benchmark 量到的 token units**（精簡 prompt、合理下調 `max_tokens`、刪減冗長規則等）。
+
 ## What You Can Modify
 
 You may ONLY modify these files (the "dials" you can turn):
 
 ### Prompt Engineering (highest impact)
-- `backend/app/services/ai/analyzer.py` — Claude analysis prompt
-- `backend/app/services/ai/connector.py` — Connection verification prompt
-- `backend/app/services/ai/draft_generator.py` — Draft generation prompt
+- `backend/app/services/ai/llm_prompts.py` — 分析／連結驗證／草稿之提示詞本體（優先於此修改字串）
+- `backend/app/services/ai/analyzer.py` — 分析流程與 API 呼叫
+- `backend/app/services/ai/connector.py` — 連結偵測流程
+- `backend/app/services/ai/draft_generator.py` — 草稿生成流程與 API 呼叫
 
 ### Threshold Tuning
-- `backend/app/config.py` — Default thresholds:
-  - `connection_similarity_threshold` (0.72) — cosine similarity cutoff for candidate connections
-  - `cluster_assignment_threshold` (0.65) — distance to assign note to existing cluster
-  - `article_threshold` (50) — concept_score needed to trigger draft generation
+- `backend/app/config.py` — thresholds (e.g. `connection_similarity_threshold`, `max_connections_per_note`, `skip_connector_llm_verification`, `draft_max_chars_per_note`, `cluster_assignment_threshold`, `article_threshold`)
 
 ### Pipeline Logic
 - `backend/app/workers/tasks/process_note.py` — Processing pipeline
 - `backend/app/services/ai/threshold.py` — Cluster scoring formula
 
 ## What You CANNOT Modify
-- `autoresearch/benchmark.py` — Evaluation harness (prevents gaming metrics)
-- `autoresearch/program.md` — This file
+
+- `autoresearch/benchmark.py` — Evaluation harness (agent must not change metrics)
 - Database schema / migration files
 - Frontend code (UI is not part of this optimization)
 
-## Evaluation Metrics (lower is better unless noted)
+（`program.md` 可由維護者更新；代理不應修改 `benchmark.py`。）
 
-1. **analysis_quality** (0-100, higher is better): Are titles accurate? Are summaries insightful?
-2. **connection_precision** (0-100, higher is better): Are detected connections genuinely meaningful?
-3. **connection_recall** (0-100, higher is better): Are obvious connections being found?
-4. **draft_coherence** (0-100, higher is better): Is the draft well-organized with original notes preserved?
-5. **processing_cost** (USD per note, lower is better): Total API token cost per note
-6. **processing_time** (seconds, lower is better): Wall-clock time per note
+### 理論模式（不扣外部 API 額度）
 
-## Optimization Priorities
-1. Connection quality (precision > recall) — bad connections are worse than missing ones
-2. Analysis quality — title and summary should be genuinely useful
-3. Cost efficiency — reduce unnecessary API calls and token usage
-4. Draft coherence — drafts should be well-organized compilations of original notes
+- 指令：`python autoresearch/benchmark.py --theory` 或 `AUTORESEARCH_THEORY_MODE=1`；`run.py --theory` 僅讓 **benchmark** 走理論路徑，`propose_change` 仍可能呼叫 Claude。
+- 量到的是依 **目前程式內 prompt 字元 + 估計輸出長度** 的 proxy；連結 precision／recall 在理論模式下為 **內建配對表**，與真實 embedding 無關；分析／草稿分數為 **mock／規則分**，**不可與真實 benchmark 分數直接對照**，僅適合驗證「改短 prompt 後 proxy units 是否下降」。
+
+## Evaluation Metrics（見 `autoresearch/benchmark.py`）
+
+### 品質（越高越好）
+
+1. **analysis_quality** (0–100)
+2. **connection_precision** / **connection_recall** (0–100)
+3. **draft_coherence** (0–100)
+
+**quality_score** 加權：analysis **0.28**、precision **0.18**、recall **0.16**、draft **0.38**（草稿權重較高）。
+
+### Token（越低越好；合成時轉成 token_score）
+
+- **api_in** / **api_out**：Anthropic Messages API 回傳的 usage（若有）
+- **proxy_chars**：無 usage 時以字元累計；**total_units** = `api_in+api_out`（若 >0）否則 `proxy//3`
+- **token_score** = `min(100, 100 * baseline_token_units / total_units)`（第一次 baseline 時 token_score 固定 100）
+- **composite_score** = **0.68 × quality_score + 0.32 × token_score**
+
+### Autoresearch 保留變更條件（`run.py`）
+
+同時滿足：
+
+- `draft_coherence >= baseline_draft - 5`
+- `analysis_quality >= baseline_analysis - 5`
+- 且 **（composite 較目前 baseline 提升 ≥ min_improvement）** 或 **（total_units ≤ best_units×0.98 且 composite ≥ baseline − 0.25）**
+
+## Optimization Priorities（本輪）
+
+1. 在草稿／分析不跌破地板的前提下，**盡量降低 total_units**
+2. Connection quality（precision 仍重要；bad connections hurt UX）
+3. 精簡 prompt 與輸出上限，避免無謂重試與過長 JSON 說明
 
 ## Constraints
+
 - Each experiment must complete in under 5 minutes
 - Only ONE change per experiment (isolate variables)
 - Changes must be backward-compatible (no breaking schema changes)
@@ -59,32 +85,17 @@ You may ONLY modify these files (the "dials" you can turn):
 
 ## Research Ideas to Explore
 
-### A. Prompt 精簡與品質提升（高優先）
-- 縮短 analyzer prompt（目前約 400 字），測試能否用 200 字達到相同品質
-- 改用 few-shot 範例取代長指令，看品質是否更穩定
-- 測試 summary prompt 加上「必須提出一個反直覺的洞見」是否提升摘要品質
-- 測試 title prompt 加上「用動詞開頭」是否讓標題更吸引人（例：「揭露認知偏誤如何影響投資決策」）
+### A. Prompt 精簡（最高 ROI）
+- 縮短 `ANALYSIS_PROMPT`、`VERIFY_PROMPT`、`DRAFT_GENERATION_PROMPT`
+- 合併重複規則；刪除非必要 few-shot
+- 在連結驗證維持 JSON 結構下縮短欄位說明
 
-### B. 連結偵測品質（核心差異化功能）
-- 調整 connection_similarity_threshold：0.65 vs 0.72 vs 0.80，找最佳平衡點
-- 測試 connector verification prompt 只問「這兩篇筆記的抽象共通點是什麼？如果沒有，回答 null」（更簡潔）
-- 測試移除 connection_type 分類（semantic/conceptual/causal 等），只保留 strength + explanation，簡化 prompt
-- 測試將 connector 的 max_tokens 從 1024 降到 256（連結解釋不需要太長）
+### B. max_tokens 與輸出
+- analyzer / connector 在品質不降的前提下略降 `max_tokens`
+- 草稿在結構仍完整時略降草稿 `max_tokens`（與 `draft_max_chars_per_note` 設定一致思考）
 
-### C. 成本優化（省錢）
-- 測試 analyzer 改用 claude-haiku（便宜 10 倍），看品質下降多少
-- 測試 connector 改用 claude-haiku（連結驗證可能不需要最聰明的模型）
-- 測試減少 connector 候選數量：top-10 → top-5，省一半 Claude 呼叫
-- 測試 embedding input 截斷：5000 字 → 2000 字，看連結品質是否下降
+### C. 與設定檔一致
+- `max_connections_per_note`、`skip_connector_llm_verification` 會影響真實費用；benchmark 已含 3 次 connector 呼叫樣本，修改 connector prompt 仍會反映在 units 上
 
-### D. 叢集與門檻公式（影響草稿觸發時機）
-- 測試 concept_score 改為 SUM(concept_count) 不乘 abstract_weight（更簡單）
-- 測試 cluster centroid alpha 從 0.1 改成 0.2（新筆記影響力更大，叢集更動態）
-- 測試加入 cluster 最小筆記數門檻（例如：concept_score >= 50 AND note_count >= 5）
-- 測試 cluster_assignment_threshold 從 0.65 改成 0.55（更容易歸類到現有叢集）
-
-### E. 草稿生成品質
-- 測試在 draft prompt 加上「每個小節結尾加一句啟發性問題」
-- 測試在 draft prompt 加上「開頭用一個引人入勝的場景或問題破題」
-- 測試 max_tokens 從 8192 降到 4096（強迫更精簡的草稿）
-- 測試加上「用 bullet points 列出關鍵要點」在每個小節
+### D. 叢集與門檻（次要於 token）
+- `threshold.py` / `article_threshold` 等僅在不犧牲草稿觸發品質時微調

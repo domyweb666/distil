@@ -2,9 +2,42 @@
 Draft generation task — only creates Draft record AFTER successful AI generation.
 No more empty "pending" drafts cluttering the UI.
 """
+import html
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _build_source_section(notes_data: list[dict]) -> str:
+    """產生來源筆記區塊（Markdown），附在草稿最後面。
+    每篇筆記有編號錨點，讓前端可以做注腳跳轉。"""
+    lines = [
+        "---",
+        "",
+        "## 來源筆記",
+        "",
+    ]
+    for i, n in enumerate(notes_data, 1):
+        note_id = n.get("id", "")
+        title = n.get("title") or f"筆記 {i}"
+        # 取前 120 字作為預覽
+        raw = n.get("processed_text") or n.get("raw_content") or n.get("summary") or ""
+        preview = raw.replace("\n", " ").strip()[:120]
+        if len(raw) > 120:
+            preview += "…"
+
+        # 結構化 HTML，供前端解析為卡片；內容 escape 避免破版
+        lines.append(
+            f'<div id="source-ref-{i}" data-note-id="{html.escape(note_id, quote=True)}" class="source-note-item">'
+        )
+        lines.append(
+            f'<p class="source-note-head"><strong>來源 {i}</strong>｜{html.escape(title)}</p>'
+        )
+        lines.append(f'<blockquote class="source-note-preview">{html.escape(preview)}</blockquote>')
+        lines.append("</div>")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 async def generate_draft_for_cluster(cluster_id: str):
@@ -21,7 +54,7 @@ async def _generate_from_cluster(cluster_id: str):
     from app.models.draft import Draft
     from app.models.cluster import TopicCluster, TopicClusterNote
     from app.models.note import Note
-    from app.services.ai.draft_generator import generate_draft as ai_generate
+    from app.services.ai.draft_generator import MAX_NOTES_IN_PROMPT, generate_draft as ai_generate
     from app.services.notifications import notification_manager
     from sqlalchemy import select
     from datetime import datetime
@@ -41,26 +74,51 @@ async def _generate_from_cluster(cluster_id: str):
             return
 
         notes_data = [
-            {"summary": n.summary, "processed_text": n.processed_text, "raw_content": n.raw_content}
+            {
+                "id": str(n.id),
+                "title": n.title or "",
+                "summary": n.summary,
+                "processed_text": n.processed_text,
+                "raw_content": n.raw_content,
+            }
             for n in notes
         ]
 
+    # 與 draft_generator 使用相同切片，注腳 [n] 與「來源筆記」編號一致
+    notes_for_ai = notes_data[: min(len(notes_data), MAX_NOTES_IN_PROMPT)]
+
     # AI 生成（在 db session 外面跑，不佔 SQLite 鎖）
-    generated = await ai_generate(notes_data)
+    generated = await ai_generate(notes_for_ai)
 
     if not generated:
         logger.warning(f"AI draft generation returned None for cluster {cluster_id[:8]}")
         return
 
+    # 附加來源筆記區塊（由後端產生，確保資料正確）
+    source_section = _build_source_section(notes_for_ai)
+    full_content = generated["content"] + "\n\n" + source_section
+
     # 生成成功 → 才建立 Draft 記錄
+    from app.models.draft_version import DraftVersion
+
     async with AsyncSessionLocal() as db:
         draft = Draft(
             cluster_id=cluster_id,
             title=generated["title"],
-            content=generated["content"],
+            content=full_content,
             status="generated",
         )
         db.add(draft)
+        await db.flush()  # 取得 draft.id
+
+        # 存 AI 生成版本
+        version = DraftVersion(
+            draft_id=draft.id,
+            title=draft.title,
+            content=draft.content,
+            version_type="ai_generated",
+        )
+        db.add(version)
 
         # 更新叢集狀態
         cluster_result = await db.execute(select(TopicCluster).where(TopicCluster.id == cluster_id))
@@ -76,5 +134,5 @@ async def _generate_from_cluster(cluster_id: str):
             "type": "article_ready",
             "draft_id": str(draft.id),
             "title": draft.title,
-            "note_count": len(notes_data),
+            "note_count": len(notes_for_ai),
         })

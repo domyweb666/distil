@@ -27,11 +27,18 @@ class NoteOut(BaseModel):
     status: NoteStatus
     has_embedding: bool = False       # 是否已完成語意向量（Stage 2）
     connection_count: int = 0         # 與其他筆記的連結數
+    error_message: str | None = None   # 錯誤摘要；status=error 或 pending（擱置／額度）時可能出現
     created_at: datetime
     updated_at: datetime
+    tag_names: list[str] | None = None  # 僅在 list_notes(include_tags=True) 等情境填入
 
     class Config:
         from_attributes = True
+
+
+class ReanalyzeNoteResponse(NoteOut):
+    """POST /notes/{id}/reanalyze：是否已排入 Stage 1（未設定金鑰時為 False，筆記維持 pending）。"""
+    analysis_queued: bool = True
 
 
 class NoteList(BaseModel):
@@ -39,3 +46,23 @@ class NoteList(BaseModel):
     total: int
     page: int
     size: int
+
+
+class ReanalyzeBulkBody(BaseModel):
+    """scope: retry_eligible = 僅未處理／分析失敗／處理中（預設）；all = 全部狀態；non_pending = 舊版相容（非 pending 者）。"""
+    note_ids: list[str] | None = None
+    scope: str = "retry_eligible"
+
+
+class ReanalyzeBulkResponse(BaseModel):
+    """reset = 已重設為 pending 並清除欄位的筆數；queued = 實際排入 Stage 1 的筆數（無金鑰時為 0）。"""
+    reset: int
+    queued: int
+    analysis_queued: bool
+
+
+class NormalizeTextBulkBody(BaseModel):
+    """僅本地 clean_text（簡轉繁、去 HTML/CSS），不呼叫 LLM。"""
+    note_ids: list[str] | None = None
+    only_status: str | None = "pending"
+    limit: int = 5000

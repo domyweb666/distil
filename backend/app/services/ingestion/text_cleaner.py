@@ -75,11 +75,23 @@ def _strip_raw_css_blocks(text: str) -> str:
     Handles both multi-line CSS and single-line collapsed CSS
     (e.g. "body { } hr { } .note { }" all on one line).
     """
-    css_signals = ['font-family', 'font-size', 'background-color',
-                   'border-radius', 'padding:', 'margin:', 'display:',
-                   'background-image', 'url(data:image']
-    if sum(1 for kw in css_signals if kw in text) < 2:
-        return text  # No significant CSS, skip
+    css_signals = [
+        'font-family', 'font-size', 'background-color', 'border-radius',
+        'padding:', 'margin:', 'display:', 'background-image', 'url(data:image',
+        'line-height', 'text-align:', 'max-width:', 'color:', '-webkit-',
+        'box-shadow', 'border:', 'overflow:', 'position:', 'white-space:',
+    ]
+    css_hits = sum(1 for kw in css_signals if kw in text)
+    braces = text.count('{')
+    semis = text.count(';')
+    # 舊版門檻為 2 個關鍵字，Evernote / 部分 HTML 匯出只會命中 1 個，導致整段裸 CSS 沒被剥
+    looks_like_css = (
+        css_hits >= 2
+        or (css_hits >= 1 and braces >= 2 and semis >= 5)
+        or (braces >= 4 and semis >= 8)
+    )
+    if not looks_like_css:
+        return text
 
     # Remove CSS block comments: /* ... */
     text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.DOTALL)

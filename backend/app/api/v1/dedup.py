@@ -127,13 +127,17 @@ async def _find_similar_duplicates(
     exact_groups: list[DuplicateGroup],
 ) -> list[DuplicateGroup]:
     """Find near-duplicate notes using cosine similarity (threshold 0.97)."""
-    import json
-    import numpy as np
-    from app.services.vector_search import cosine_similarity
+    import math
+
+    def cosine_similarity(a: list[float], b: list[float]) -> float:
+        dot = sum(x * y for x, y in zip(a, b))
+        norm_a = math.sqrt(sum(x * x for x in a))
+        norm_b = math.sqrt(sum(x * x for x in b))
+        return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
 
     # Skip notes that are already in exact duplicate groups
     exact_ids = {nid for g in exact_groups for nid in [g.keep_id] + g.duplicate_ids}
-    candidates = [n for n in notes if n.id not in exact_ids and n.embedding_json]
+    candidates = [n for n in notes if n.id not in exact_ids and n.embedding is not None]
 
     THRESHOLD = 0.97
     groups: list[DuplicateGroup] = []
@@ -143,13 +147,13 @@ async def _find_similar_duplicates(
         if note_a.id in processed:
             continue
 
-        emb_a = json.loads(note_a.embedding_json)
+        emb_a = note_a.embedding
         similar = []
 
         for note_b in candidates[i + 1:]:
             if note_b.id in processed:
                 continue
-            emb_b = json.loads(note_b.embedding_json)
+            emb_b = note_b.embedding
             sim = cosine_similarity(emb_a, emb_b)
             if sim >= THRESHOLD:
                 similar.append((note_b, sim))

@@ -16,12 +16,16 @@ Stage 2 (cross-note, OpenAI + Claude connector):
   → Result: note has embedding + connections + cluster membership
 
 Stage 1 runs immediately on note creation or "reanalyze".
-Stage 2 runs automatically in the background for all "ready" notes without embeddings.
+Stage 2 runs automatically: Stage 1 完成後會立刻排入該筆，並由背景 worker 依序處理其餘 ready 且無向量者。
 """
 import asyncio
 import logging
 
 logger = logging.getLogger(__name__)
+
+# 同一筆記避免並行 Stage 2（enqueue_linking 與 background worker 同時挑到）
+_stage2_locks: dict[str, asyncio.Lock] = {}
+_stage2_locks_registry = asyncio.Lock()
 
 
 # ═══════════════════════════════════════════════════
@@ -46,11 +50,17 @@ async def process_upload(note_id: str, content: bytes | None, filename: str | No
 
 async def process_linking(note_id: str):
     """Stage 2 only — embedding + connections + clustering.
-    Called by background linker worker."""
-    try:
-        await _process_stage2(note_id)
-    except Exception as exc:
-        logger.error(f"process_linking (stage2) failed for {note_id}: {exc}")
+    Called by background linker worker 或 Stage 1 完成後的 enqueue_linking。"""
+    nid = str(note_id)
+    async with _stage2_locks_registry:
+        if nid not in _stage2_locks:
+            _stage2_locks[nid] = asyncio.Lock()
+        lk = _stage2_locks[nid]
+    async with lk:
+        try:
+            await _process_stage2(nid)
+        except Exception as exc:
+            logger.error(f"process_linking (stage2) failed for {nid}: {exc}")
 
 
 # ═══════════════════════════════════════════════════
@@ -61,6 +71,7 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
     """Clean → Filter → Claude Analysis → status='ready'"""
     from app.db.session import AsyncSessionLocal
     from app.models.note import Note
+    from app.config import settings
     from sqlalchemy import select
     from datetime import datetime
 
@@ -71,17 +82,13 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
             return
 
         try:
-            if not skip_status_set:
-                note.status = "processing"
-                await db.commit()
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "processing", "step": "analyzing", "step_label": "AI 分析標籤與摘要中"})
-
-            # Step 1: 清理 HTML/CSS、簡轉繁
+            # 先本地清理與垃圾篩選（不需 API）；未設定金鑰時仍應寫回乾淨正文
             from app.services.ingestion.text_cleaner import clean_text, is_garbage
             text = clean_text(note.raw_content)
             note.raw_content = text
+            await db.commit()
+            await db.refresh(note)
 
-            # Step 2: 本地快速篩選垃圾
             garbage, reason = is_garbage(text)
             if garbage:
                 note.processed_text = text
@@ -92,7 +99,17 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
                 await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "junk", "step": "junk", "step_label": "已移至廢棄區"})
                 return
 
-            # Step 3: Claude AI 分析（標題、摘要、標籤、概念數）
+            if not settings.anthropic_configured:
+                note.status = "pending"
+                note.error_message = None
+                await db.commit()
+                return
+
+            if not skip_status_set:
+                note.status = "processing"
+                await db.commit()
+            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "processing", "step": "analyzing", "step_label": "AI 分析標籤與摘要中"})
+
             is_junk = await _run_analysis(db, note, text)
 
             if is_junk:
@@ -104,17 +121,45 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
 
             # Stage 1 完成 → 標記為 ready
             note.status = "ready"
+            note.error_message = None
             note.updated_at = datetime.utcnow().isoformat()
             await db.commit()
 
             await _notify({"type": "processing_complete", "note_id": str(note_id), "summary": note.summary})
             await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "analysis_done", "step_label": "分析完成，等待語意連結"})
 
+            from app.workers.queue_manager import enqueue_linking
+
+            await enqueue_linking(str(note_id))
+
         except Exception as exc:
-            note.status = "error"
-            note.error_message = str(exc)
-            await db.commit()
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "error", "step": "error", "step_label": _error_label(exc)})
+            msg = str(exc)
+            if _is_quota_or_billing_error(msg):
+                note.status = "pending"
+                note.error_message = _quota_shelved_user_message(msg)
+                await db.commit()
+                await _notify(
+                    {
+                        "type": "note_status_changed",
+                        "note_id": str(note_id),
+                        "status": "pending",
+                        "step": "shelved_quota",
+                        "step_label": note.error_message or "API 額度不足，已擱置為未處理",
+                    }
+                )
+            else:
+                note.status = "error"
+                note.error_message = msg
+                await db.commit()
+                await _notify(
+                    {
+                        "type": "note_status_changed",
+                        "note_id": str(note_id),
+                        "status": "error",
+                        "step": "error",
+                        "step_label": _error_label(exc),
+                    }
+                )
             raise
 
 
@@ -122,6 +167,7 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
     """File/URL upload → ingest → Stage 1 analysis."""
     from app.db.session import AsyncSessionLocal
     from app.models.note import Note
+    from app.config import settings
     from sqlalchemy import select
     from datetime import datetime
 
@@ -140,6 +186,15 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
             from app.services.ingestion.text_cleaner import clean_text
             text = clean_text(text)
             note.raw_content = text
+            await db.commit()
+            await db.refresh(note)
+
+            if not settings.anthropic_configured:
+                note.status = "pending"
+                note.error_message = None
+                await db.commit()
+                return
+
             await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "processing", "step": "analyzing", "step_label": "AI 分析標籤與摘要中"})
 
             is_junk = await _run_analysis(db, note, text)
@@ -152,17 +207,45 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
                 return
 
             note.status = "ready"
+            note.error_message = None
             note.updated_at = datetime.utcnow().isoformat()
             await db.commit()
 
             await _notify({"type": "processing_complete", "note_id": str(note_id), "summary": note.summary})
             await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "analysis_done", "step_label": "分析完成，等待語意連結"})
 
+            from app.workers.queue_manager import enqueue_linking
+
+            await enqueue_linking(str(note_id))
+
         except Exception as exc:
-            note.status = "error"
-            note.error_message = str(exc)
-            await db.commit()
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "error", "step": "error", "step_label": _error_label(exc)})
+            msg = str(exc)
+            if _is_quota_or_billing_error(msg):
+                note.status = "pending"
+                note.error_message = _quota_shelved_user_message(msg)
+                await db.commit()
+                await _notify(
+                    {
+                        "type": "note_status_changed",
+                        "note_id": str(note_id),
+                        "status": "pending",
+                        "step": "shelved_quota",
+                        "step_label": note.error_message or "API 額度不足，已擱置為未處理",
+                    }
+                )
+            else:
+                note.status = "error"
+                note.error_message = msg
+                await db.commit()
+                await _notify(
+                    {
+                        "type": "note_status_changed",
+                        "note_id": str(note_id),
+                        "status": "error",
+                        "step": "error",
+                        "step_label": _error_label(exc),
+                    }
+                )
             raise
 
 
@@ -282,13 +365,32 @@ async def _run_analysis(db, note, text: str) -> bool:
     note.word_count = _count_words(text)
 
     await db.flush()
+
+    tag_names = result.get("tags") if isinstance(result.get("tags"), list) else []
+    if tag_names:
+        from app.services.note_tag_assign import assign_tag_names_to_note
+        await assign_tag_names_to_note(db, str(note.id), tag_names)
+
     return False
 
 
 async def _run_embedding(db, note):
     from app.services.ai.embedder import generate_embedding
 
-    embedding = await generate_embedding(note.processed_text or note.raw_content)
+    if note.embedding is not None:
+        return
+
+    # 用 AI 分析結果增強 embedding：標題+摘要+原文
+    # 讓語意向量更精準地反映筆記的核心概念
+    parts = []
+    if note.title:
+        parts.append(note.title)
+    if note.summary:
+        parts.append(note.summary)
+    parts.append(note.processed_text or note.raw_content)
+    enriched_text = "\n".join(parts)
+
+    embedding = await generate_embedding(enriched_text)
     if embedding:
         note.embedding = embedding
     await db.flush()
@@ -308,6 +410,41 @@ async def _run_cluster_and_threshold(db, note):
     await assign_cluster_and_check_threshold(db, note)
 
 
+def _is_quota_or_billing_error(message: str) -> bool:
+    """Anthropic / OpenAI 帳務、餘額、額度類錯誤（非內容問題）— 應擱置為 pending 而非 error。"""
+    m = message.lower()
+    if "429" in m or "rate_limit" in m:
+        return False
+    if "402" in m or "payment required" in m:
+        return True
+    if "credit balance" in m or "too low" in m:
+        return True
+    if "insufficient_quota" in m or "insufficient funds" in m:
+        return True
+    if "billing_hard_limit" in m or "exceeded your current quota" in m:
+        return True
+    if "overdue" in m and "invoice" in m:
+        return True
+    return False
+
+
+def _quota_shelved_user_message(exc_str: str) -> str:
+    low = exc_str.lower()
+    if "insufficient_quota" in low or (
+        "openai" in low and ("quota" in low or "billing" in low or "insufficient" in low)
+    ):
+        return "OpenAI API 額度或帳單不足，已將此筆擱置為「未處理」。請至 OpenAI 帳戶加值或檢查方案後，再按重新分析。"
+    if (
+        "anthropic" in low
+        or "claude" in low
+        or "credit balance" in low
+        or "too low" in low
+        or "402" in exc_str
+    ):
+        return "Anthropic（Claude）API 額度或帳戶餘額不足，已將此筆擱置為「未處理」。請至 Anthropic 控制台加值後，再按重新分析。"
+    return "API 額度或帳單不足，已將此筆擱置為「未處理」。請至相關服務商加值後，再按重新分析。"
+
+
 def _error_label(exc: Exception) -> str:
     """根據錯誤類型回傳使用者看得懂的提示"""
     err = str(exc)
@@ -317,6 +454,8 @@ def _error_label(exc: Exception) -> str:
         return "API 金鑰無效，請至設定頁更新"
     if "rate_limit" in err.lower() or "429" in err:
         return "API 請求過於頻繁，稍後自動重試"
+    if "404" in err and ("not_found" in err.lower() or "model" in err.lower()):
+        return "指定的 Claude 模型已下架或無權限；請刪除 ~/.ainote/config.json 內舊的 analyzer_model／draft_model 或改為官方目前型號（如 claude-haiku-4-5-20251001）"
     return "AI 分析失敗"
 
 

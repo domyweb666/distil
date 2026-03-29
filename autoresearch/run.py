@@ -15,8 +15,8 @@ Usage:
 
 Requirements:
   - Backend must NOT be running (benchmark runs its own async loop)
-  - Git repo must be clean (no uncommitted changes)
-  - Anthropic + OpenAI API keys must be set in ~/.ainote/config.json
+  - Anthropic + OpenAI API keys must be set in ~/.ainote/config.json（理論模式 benchmark 不扣款，見 --theory）
+  - 啟動時會建立 Git 分支 backup/autoresearch-<時間戳>（僅備份最後一次 commit）；未提交變更會先自動 commit
 """
 import asyncio
 import json
@@ -61,6 +61,7 @@ RESULTS_DIR.mkdir(exist_ok=True)
 
 # Files the agent is allowed to modify
 MODIFIABLE_FILES = [
+    "backend/app/services/ai/llm_prompts.py",
     "backend/app/services/ai/analyzer.py",
     "backend/app/services/ai/connector.py",
     "backend/app/services/ai/draft_generator.py",
@@ -126,6 +127,14 @@ def git_current_hash() -> str:
     return git("rev-parse --short HEAD") or "unknown"
 
 
+def git_create_backup_branch() -> str:
+    """在 Autoresearch 開始前建立備份分支（指向目前 HEAD 最後一次 commit）。"""
+    ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+    name = f"backup/autoresearch-{ts}"
+    git(f"branch {name} HEAD")
+    return name
+
+
 # ─────────────────────────────────────────
 # Read Modifiable Files
 # ─────────────────────────────────────────
@@ -150,8 +159,11 @@ async def propose_change(
     code: str,
     history: list[dict],
     baseline_score: float,
+    baseline_token_units: int,
+    baseline_draft: float,
+    baseline_analysis: float,
 ) -> dict | None:
-    """Ask Claude to propose ONE change to improve the system."""
+    """Ask Claude to propose ONE change to improve the system (品質 + 降 token)。"""
     import anthropic
     from app.config import settings
 
@@ -172,14 +184,18 @@ async def propose_change(
 ## Program (Your Goals)
 {program}
 
-## Current Baseline Score: {baseline_score:.1f}/100
+## Current Baselines (benchmark)
+- Composite score: {baseline_score:.1f}/100
+- Token units (lower is better): {baseline_token_units}
+- Draft coherence (do NOT drop more than ~5 vs this): {baseline_draft:.1f}/100
+- Analysis quality (do NOT drop more than ~5 vs this): {baseline_analysis:.1f}/100
 
 ## Current Code
 {code}
 {history_text}
 
 ## Your Task
-Propose exactly ONE small, targeted change to improve the system.
+Propose exactly ONE small, targeted change. **Primary goal:** reduce total token units (shorter prompts, lower max_tokens where safe, fewer redundant instructions) **without** hurting draft coherence or analysis quality beyond the floors above.
 
 Respond with a JSON object:
 {{
@@ -187,7 +203,7 @@ Respond with a JSON object:
   "file": "<relative path of the file to modify>",
   "old_code": "<exact string to find and replace — must match the file exactly>",
   "new_code": "<replacement string>",
-  "expected_impact": "<which metric should improve and why>"
+  "expected_impact": "<e.g. fewer input tokens on analyzer / connector / draft; which metric>"
 }}
 
 Rules:
@@ -195,7 +211,7 @@ Rules:
 - Make ONE change at a time (isolate variables)
 - old_code must be an EXACT substring of the current file
 - Keep changes small and testable
-- Prefer prompt improvements over code logic changes
+- Prefer prompt / max_tokens tightening over heavy logic changes
 - All text output must be in Traditional Chinese
 - If you can't think of a good change, return {{"skip": true, "reason": "..."}}
 
@@ -260,6 +276,11 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
     """Run the autoresearch loop."""
     from benchmark import run_full_benchmark
 
+    DRAFT_FLOOR = 5.0
+    ANALYSIS_FLOOR = 5.0
+    COMPOSITE_SLACK = 0.25
+    TOKEN_IMPROVE_RATIO = 0.98
+
     program = PROGRAM_FILE.read_text(encoding="utf-8")
     history: list[dict] = []
 
@@ -275,13 +296,18 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
                     except json.JSONDecodeError:
                         pass
 
-    # Step 1: Establish baseline
+    # Step 1: Establish baseline (baseline_token_units=None → token 分數固定 100)
     logger.info("=" * 60)
     logger.info("ESTABLISHING BASELINE...")
     logger.info("=" * 60)
-    baseline = await run_full_benchmark()
+    baseline = await run_full_benchmark(baseline_token_units=None)
     baseline_score = baseline["composite_score"]
-    logger.info(f"Baseline composite score: {baseline_score}/100")
+    token_baseline = int(baseline["tokens"]["total_units"])
+    baseline_draft = float(baseline["draft"]["draft_coherence"])
+    baseline_analysis = float(baseline["analysis"]["analysis_quality"])
+    best_units = token_baseline
+    logger.info(f"Baseline composite: {baseline_score}/100 | token units: {token_baseline}")
+    logger.info(f"Baseline draft: {baseline_draft:.1f} | analysis: {baseline_analysis:.1f}")
 
     # Save baseline
     baseline_file = RESULTS_DIR / f"baseline_{time.strftime('%Y%m%d_%H%M%S')}.json"
@@ -292,7 +318,7 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
         logger.info("")
         logger.info("=" * 60)
         logger.info(f"EXPERIMENT {iteration}/{max_iterations}")
-        logger.info(f"Current baseline: {baseline_score:.1f}/100")
+        logger.info(f"Current baseline: {baseline_score:.1f}/100 | best token units: {best_units}")
         logger.info("=" * 60)
 
         try:
@@ -301,7 +327,15 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
 
             # Step 3: Ask agent for a proposal
             logger.info("Asking agent for proposal...")
-            change = await propose_change(program, code, history, baseline_score)
+            change = await propose_change(
+                program,
+                code,
+                history,
+                baseline_score,
+                token_baseline,
+                baseline_draft,
+                baseline_analysis,
+            )
 
             if not change:
                 logger.warning("Agent returned no proposal, skipping...")
@@ -331,10 +365,10 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
             git_commit(f"autoresearch: {hypothesis}")
             logger.info(f"Committed: {git_current_hash()}")
 
-            # Step 6: Benchmark
+            # Step 6: Benchmark（與第一次 baseline 的 token 總量對照）
             logger.info("Running benchmark...")
             try:
-                result = await run_full_benchmark()
+                result = await run_full_benchmark(baseline_token_units=token_baseline)
                 new_score = result["composite_score"]
             except Exception as exc:
                 logger.error(f"Benchmark failed: {exc}")
@@ -350,6 +384,15 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
                 continue
 
             delta = new_score - baseline_score
+            new_units = int(result["tokens"]["total_units"])
+            dq = float(result["draft"]["draft_coherence"])
+            aq = float(result["analysis"]["analysis_quality"])
+            draft_ok = dq >= baseline_draft - DRAFT_FLOOR
+            analysis_ok = aq >= baseline_analysis - ANALYSIS_FLOOR
+            strong_composite = new_score >= baseline_score + min_improvement
+            token_better = new_units <= best_units * TOKEN_IMPROVE_RATIO
+            acceptable_composite = new_score >= baseline_score - COMPOSITE_SLACK
+            keep = draft_ok and analysis_ok and (strong_composite or (token_better and acceptable_composite))
 
             # Step 7: Keep or revert
             entry = {
@@ -359,24 +402,34 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
                 "score": round(new_score, 1),
                 "baseline": round(baseline_score, 1),
                 "delta": round(delta, 1),
+                "total_units": new_units,
+                "draft_ok": draft_ok,
+                "analysis_ok": analysis_ok,
                 "details": {
                     "analysis": result["analysis"]["analysis_quality"],
                     "precision": result["connections"].get("connection_precision", 0),
                     "recall": result["connections"].get("connection_recall", 0),
                     "draft": result["draft"]["draft_coherence"],
+                    "token_units": new_units,
+                    "token_score": result["tokens"].get("token_score"),
                 },
                 "timestamp": datetime.utcnow().isoformat(),
             }
 
-            if delta >= min_improvement:
-                logger.info(f"IMPROVEMENT: {baseline_score:.1f} -> {new_score:.1f} (+{delta:.1f})")
-                logger.info(f"KEEPING change: {hypothesis}")
+            if keep:
+                logger.info(
+                    f"KEEPING: composite {baseline_score:.1f} -> {new_score:.1f} (delta {delta:+.1f}), "
+                    f"units {new_units} (best was {best_units})"
+                )
                 baseline_score = new_score
+                best_units = min(best_units, new_units)
                 entry["kept"] = True
                 improvements += 1
             else:
-                logger.info(f"NO IMPROVEMENT: {baseline_score:.1f} -> {new_score:.1f} (delta {delta:+.1f})")
-                logger.info(f"REVERTING change: {hypothesis}")
+                logger.info(
+                    f"REVERTING: composite {baseline_score:.1f} -> {new_score:.1f}, "
+                    f"draft_ok={draft_ok} analysis_ok={analysis_ok} units={new_units}"
+                )
                 git_revert_last()
                 entry["kept"] = False
 
@@ -404,7 +457,7 @@ async def run_experiment_loop(max_iterations: int = 30, min_improvement: float =
     logger.info("AUTORESEARCH COMPLETE")
     logger.info(f"Iterations: {max_iterations}")
     logger.info(f"Improvements kept: {improvements}")
-    logger.info(f"Final score: {baseline_score:.1f}/100")
+    logger.info(f"Final composite: {baseline_score:.1f}/100 | best token units: {best_units}")
     logger.info("=" * 60)
 
 
@@ -417,7 +470,28 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="AI NOTE Autoresearch")
     parser.add_argument("--max-iterations", type=int, default=30, help="Max experiment iterations")
     parser.add_argument("--min-improvement", type=float, default=0.5, help="Min score improvement to keep a change")
+    parser.add_argument(
+        "--theory",
+        action="store_true",
+        help="Benchmark 使用理論模式（不呼叫外部 LLM／Embedding）；propose_change 仍會用 Anthropic",
+    )
     args = parser.parse_args()
+
+    if args.theory:
+        os.environ["AUTORESEARCH_THEORY_MODE"] = "1"
+        logger.info(
+            "理論模式已啟用：每次 benchmark 不扣 Anthropic／OpenAI；"
+            "若只要量測 baseline 可搭配 --max-iterations 0；"
+            "迭代時 propose_change 仍可能產生費用。"
+        )
+
+    backup = git_create_backup_branch()
+    logger.info(
+        "已建立 Git 備份分支 %s（指向目前 HEAD）。還原範例：git reset --hard %s",
+        backup,
+        backup,
+    )
+    print(f"Git 備份分支: {backup}（僅包含已提交內容；未提交變更請先自行 commit 或 stash）\n")
 
     if not git_is_clean():
         print("Auto-committing uncommitted changes...")

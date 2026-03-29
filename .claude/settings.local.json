@@ -59,7 +59,29 @@
       "Bash(\"../backend/.venv/Scripts/python.exe\" -m uvicorn app.main:app --reload --port 8000)",
       "Bash(backend.venvScriptspython.exe -c \"import py_compile; py_compile.compile\\(''autoresearch/run.py'', doraise=True\\); print\\(''OK: run.py syntax valid''\\)\")",
       "Bash(python3 -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/autoresearch/run.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''OK: syntax valid''\\)\")",
-      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/autoresearch/run.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''OK: syntax valid''\\)\")"
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/autoresearch/run.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''OK: syntax valid''\\)\")",
+      "Bash(python3 -c \":*)",
+      "Bash(python3:*)",
+      "Bash(python -c \"import ast; print\\(''start''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/config.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''config OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/services/vector_search.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''vector OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/services/ai/connector.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''connector OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/workers/tasks/process_note.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''process_note OK''\\); ast.parse\\(open\\(''E:/AI NOTE/autoresearch/benchmark.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''benchmark OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/backend/app/workers/tasks/generate_draft.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''generate_draft OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/services/ai/draft_generator.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''draft_generator OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/backend/app/workers/tasks/generate_draft.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''generate_draft OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/services/ai/draft_generator.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''draft_generator OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/services/ai/connector.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''connector OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/config.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''config OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/services/vector_search.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''vector_search OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/workers/tasks/process_note.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''process_note OK''\\); ast.parse\\(open\\(''E:/AI NOTE/autoresearch/benchmark.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''benchmark OK''\\)\")",
+      "Bash(backend.venvScriptspython.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --app-dir backend)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill //PID 28300 //F)",
+      "Bash(taskkill //PID 24704 //F)",
+      "Bash(\"E:/AI NOTE/backend/.venv/Scripts/python.exe\" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --app-dir \"E:/AI NOTE/backend\")",
+      "Bash(npx next:*)",
+      "Bash(taskkill //PID 26604 //F)",
+      "Bash(taskkill //PID 38980 //F)",
+      "Bash('E:/AI NOTE/backend/.venv/Scripts/pip.exe' list)",
+      "Bash(\"E:/AI NOTE/backend/.venv/Scripts/pip.exe\" install python-docx)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/backend/app/api/v1/export.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''export OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/api/v1/settings.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''settings OK''\\); ast.parse\\(open\\(''E:/AI NOTE/backend/app/main.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''main OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''E:/AI NOTE/backend/app/workers/tasks/generate_draft.py'', encoding=''utf-8''\\).read\\(\\)\\); print\\(''OK''\\)\")",
+      "WebFetch(domain:stitch.withgoogle.com)",
+      "Bash(claude mcp:*)",
+      "Bash(npx -y @_davideast/stitch-mcp --version)",
+      "Bash(find 'E:/AI NOTE/frontend' -name *.png -o -name *.svg -o -name *.webp)",
+      "Bash(find 'E:/AI NOTE' -maxdepth 3 -name *.png -o -name *.svg -o -name *.webp)"
     ]
   }
 }

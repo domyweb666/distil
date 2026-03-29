@@ -13,30 +13,9 @@ from app.config import settings
 from app.models.note import Note
 from app.models.connection import Connection
 from app.services.vector_search import find_similar_notes
+from app.services.ai.llm_prompts import VERIFY_PROMPT
 
 logger = logging.getLogger(__name__)
-
-VERIFY_PROMPT = """\
-You are analyzing two notes to detect meaningful abstract connections between them.
-
-Note A:
-{note_a}
-
-Note B:
-{note_b}
-
-Identify the MOST INTERESTING abstract connection — not obvious surface similarities,
-but underlying conceptual, causal, analogical, or contrasting links across domains.
-
-Respond with ONLY a JSON object:
-{
-  "is_meaningful": true/false,
-  "connection_type": "semantic|conceptual|causal|contrasting|analogical",
-  "strength": <float 0.0-1.0>,
-  "explanation": "<one sentence in Traditional Chinese describing the abstract link>"
-}
-
-If the connection is trivial or surface-level only, set is_meaningful=false."""
 
 
 async def detect_connections(db: AsyncSession, note: Note):
@@ -52,10 +31,41 @@ async def detect_connections(db: AsyncSession, note: Note):
         top_k=settings.max_connections_per_note,
     )
 
-    if not candidates or not settings.anthropic_api_key:
+    if not candidates:
         return
 
-    # Phase 2: Claude verification
+    # Phase 2a：僅向量（省 API）— 略過 Claude 逐對驗證
+    if settings.skip_connector_llm_verification:
+        for candidate in candidates:
+            existing = await db.execute(
+                select(Connection).where(
+                    (
+                        (Connection.source_note_id == note.id) & (Connection.target_note_id == candidate["id"])
+                    )
+                    | (
+                        (Connection.source_note_id == candidate["id"]) & (Connection.target_note_id == note.id)
+                    )
+                )
+            )
+            if existing.scalar_one_or_none():
+                continue
+            sim = float(candidate.get("similarity", 0.5))
+            db.add(
+                Connection(
+                    source_note_id=note.id,
+                    target_note_id=candidate["id"],
+                    connection_type="semantic",
+                    strength=min(1.0, max(0.0, sim)),
+                    explanation="（僅依向量相似度建立，未經 LLM 驗證；可於設定關閉「略過連結驗證」恢復）",
+                )
+            )
+        await db.flush()
+        return
+
+    if not settings.anthropic_api_key:
+        return
+
+    # Phase 2b: Claude verification
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
     note_text = note.summary or (note.processed_text or note.raw_content)[:500]
 
@@ -78,7 +88,7 @@ async def detect_connections(db: AsyncSession, note: Note):
         try:
             prompt = VERIFY_PROMPT.replace("{note_a}", note_text).replace("{note_b}", other_text)
             message = client.messages.create(
-                model="claude-3-5-haiku-20241022",
+                model=settings.connector_model,
                 max_tokens=256,
                 messages=[{"role": "user", "content": prompt}],
             )

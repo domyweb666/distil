@@ -2,7 +2,6 @@
 Bulk import API endpoint.
 Accepts a ZIP file and creates notes from all parseable files inside.
 """
-import asyncio
 import logging
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from pydantic import BaseModel
@@ -42,10 +41,12 @@ async def bulk_import(file: UploadFile = File(...)):
 
     from app.db.session import AsyncSessionLocal
     from app.models.note import Note
+    from app.services.ingestion.text_cleaner import clean_text
 
     async with AsyncSessionLocal() as db:
         for item in parsed_notes:
             text = item.get("content", "").strip()
+            text = clean_text(text)
             if not text or len(text) < 10:
                 skipped += 1
                 continue
@@ -61,15 +62,7 @@ async def bulk_import(file: UploadFile = File(...)):
 
         await db.commit()
 
-    # Enqueue AI processing for each note (staggered to avoid API rate limits)
-    from app.workers.tasks.process_note import process_note
-
-    async def _process_all():
-        for i, note_id in enumerate(note_ids):
-            await asyncio.sleep(i * 0.5)  # 0.5s between each to avoid rate limits
-            asyncio.create_task(process_note(note_id))
-
-    asyncio.create_task(_process_all())
+    # 筆記已為 pending；由 queue_manager 背景 worker 依序分析，避免匯入大量筆記時並行打爆 API。
 
     return ImportResult(
         total_found=len(parsed_notes),

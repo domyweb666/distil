@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
@@ -8,14 +9,21 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# 追蹤重建進度
+_rebuild_status = {"running": False, "total": 0, "done": 0, "error": ""}
+
 
 class SettingsPayload(BaseModel):
     anthropic_api_key: str = ""
     openai_api_key: str = ""
     data_dir: str = ""
     article_threshold: float = 150.0
-    connection_similarity_threshold: float = 0.72
+    min_cluster_notes_for_draft: int | None = None
+    connection_similarity_threshold: float = 0.60
     cluster_assignment_threshold: float = 0.65
+    max_connections_per_note: int | None = None
+    skip_connector_llm_verification: bool | None = None
+    draft_max_chars_per_note: int | None = None
 
 
 class SettingsResponse(BaseModel):
@@ -23,10 +31,19 @@ class SettingsResponse(BaseModel):
     openai_api_key_set: bool
     data_dir: str
     article_threshold: float
+    min_cluster_notes_for_draft: int
     connection_similarity_threshold: float
     cluster_assignment_threshold: float
+    max_connections_per_note: int
+    skip_connector_llm_verification: bool
+    draft_max_chars_per_note: int
     anthropic_key_preview: str
     openai_key_preview: str
+    # 目前實際使用的模型（可由 ~/.ainote/config.json 覆寫）
+    analyzer_model: str = ""
+    connector_model: str = ""
+    draft_model: str = ""
+    embedding_model: str = ""
 
 
 @router.get("", response_model=SettingsResponse)
@@ -39,10 +56,18 @@ async def get_settings():
         openai_api_key_set=bool(ok),
         data_dir=settings.data_dir,
         article_threshold=float(cfg.get("article_threshold", 150)),
-        connection_similarity_threshold=float(cfg.get("connection_similarity_threshold", 0.72)),
+        min_cluster_notes_for_draft=int(cfg.get("min_cluster_notes_for_draft", 2)),
+        connection_similarity_threshold=float(cfg.get("connection_similarity_threshold", 0.60)),
         cluster_assignment_threshold=float(cfg.get("cluster_assignment_threshold", 0.65)),
+        max_connections_per_note=settings.max_connections_per_note,
+        skip_connector_llm_verification=settings.skip_connector_llm_verification,
+        draft_max_chars_per_note=settings.draft_max_chars_per_note,
         anthropic_key_preview=_mask(ak),
         openai_key_preview=_mask(ok),
+        analyzer_model=settings.analyzer_model,
+        connector_model=settings.connector_model,
+        draft_model=settings.draft_model,
+        embedding_model="text-embedding-3-small",
     )
 
 
@@ -68,10 +93,19 @@ async def update_settings(payload: SettingsPayload):
         cfg.pop("data_dir", None)
 
     cfg["article_threshold"] = payload.article_threshold
-    cfg["connection_similarity_threshold"] = payload.connection_similarity_threshold
-    cfg["cluster_assignment_threshold"] = payload.cluster_assignment_threshold
+    if payload.min_cluster_notes_for_draft is not None:
+        cfg["min_cluster_notes_for_draft"] = max(1, min(500, int(payload.min_cluster_notes_for_draft)))
+    cfg["connection_similarity_threshold"] = max(0.35, min(0.98, float(payload.connection_similarity_threshold)))
+    cfg["cluster_assignment_threshold"] = max(0.35, min(0.98, float(payload.cluster_assignment_threshold)))
+    if payload.max_connections_per_note is not None:
+        cfg["max_connections_per_note"] = max(1, min(20, int(payload.max_connections_per_note)))
+    if payload.skip_connector_llm_verification is not None:
+        cfg["skip_connector_llm_verification"] = bool(payload.skip_connector_llm_verification)
+    if payload.draft_max_chars_per_note is not None:
+        cfg["draft_max_chars_per_note"] = max(500, min(20_000, int(payload.draft_max_chars_per_note)))
 
-    save_config(cfg)
+    # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
+    await asyncio.to_thread(save_config, cfg)
 
     # 重置 OpenAI client（讓新 key 生效）
     if payload.openai_api_key:
@@ -85,11 +119,102 @@ async def update_settings(payload: SettingsPayload):
         openai_api_key_set=bool(ok),
         data_dir=settings.data_dir,
         article_threshold=cfg["article_threshold"],
-        connection_similarity_threshold=cfg["connection_similarity_threshold"],
-        cluster_assignment_threshold=cfg["cluster_assignment_threshold"],
+        min_cluster_notes_for_draft=int(cfg.get("min_cluster_notes_for_draft", 2)),
+        connection_similarity_threshold=float(cfg.get("connection_similarity_threshold", 0.60)),
+        cluster_assignment_threshold=float(cfg.get("cluster_assignment_threshold", 0.65)),
+        max_connections_per_note=settings.max_connections_per_note,
+        skip_connector_llm_verification=settings.skip_connector_llm_verification,
+        draft_max_chars_per_note=settings.draft_max_chars_per_note,
         anthropic_key_preview=_mask(ak),
         openai_key_preview=_mask(ok),
+        analyzer_model=settings.analyzer_model,
+        connector_model=settings.connector_model,
+        draft_model=settings.draft_model,
+        embedding_model="text-embedding-3-small",
     )
+
+
+@router.post("/rebuild-embeddings")
+async def rebuild_embeddings():
+    """重建所有筆記的 embedding（用增強後的 標題+摘要+原文）"""
+    if _rebuild_status["running"]:
+        return {"status": "already_running", **_rebuild_status}
+
+    asyncio.create_task(_do_rebuild_embeddings())
+    return {"status": "started"}
+
+
+@router.get("/rebuild-embeddings/status")
+async def rebuild_embeddings_status():
+    return _rebuild_status
+
+
+async def _do_rebuild_embeddings():
+    from app.db.session import AsyncSessionLocal
+    from app.models.note import Note
+    from app.services.ai.embedder import generate_embedding
+    from app.services.notifications import notification_manager
+    from sqlalchemy import select, func
+    import json
+
+    _rebuild_status.update(running=True, total=0, done=0, error="")
+
+    try:
+        async with AsyncSessionLocal() as db:
+            count_result = await db.execute(
+                select(func.count()).select_from(Note).where(Note.status == "ready")
+            )
+            _rebuild_status["total"] = count_result.scalar() or 0
+
+        # 分批處理，每批 50 筆
+        batch_size = 50
+        offset = 0
+
+        while True:
+            async with AsyncSessionLocal() as db:
+                result = await db.execute(
+                    select(Note)
+                    .where(Note.status == "ready")
+                    .order_by(Note.created_at)
+                    .offset(offset)
+                    .limit(batch_size)
+                )
+                notes = result.scalars().all()
+                if not notes:
+                    break
+
+                for note in notes:
+                    parts = []
+                    if note.title:
+                        parts.append(note.title)
+                    if note.summary:
+                        parts.append(note.summary)
+                    parts.append(note.processed_text or note.raw_content)
+                    enriched_text = "\n".join(parts)
+
+                    embedding = await generate_embedding(enriched_text)
+                    if embedding:
+                        note.embedding = embedding
+
+                    _rebuild_status["done"] += 1
+
+                await db.commit()
+
+            offset += batch_size
+            await asyncio.sleep(0.1)  # 讓出控制權
+
+        _rebuild_status["running"] = False
+        logger.info(f"Embedding rebuild complete: {_rebuild_status['done']}/{_rebuild_status['total']}")
+
+        await notification_manager.broadcast({
+            "type": "processing_complete",
+            "message": f"向量重建完成：已更新 {_rebuild_status['done']} 篇筆記",
+        })
+
+    except Exception as exc:
+        _rebuild_status["running"] = False
+        _rebuild_status["error"] = str(exc)
+        logger.error(f"Embedding rebuild failed: {exc}")
 
 
 def _mask(key: str) -> str:

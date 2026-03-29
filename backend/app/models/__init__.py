@@ -4,3 +4,4 @@ from app.models.connection import Connection
 from app.models.cluster import TopicCluster, TopicClusterNote
 from app.models.draft import Draft
 from app.models.notification import Notification
+from app.models.draft_version import DraftVersion

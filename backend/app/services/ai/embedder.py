@@ -29,6 +29,15 @@ def reset():
     logger.info("OpenAI embedding client reset")
 
 
+def embedding_service_paused() -> bool:
+    """因金鑰／額度等已停用 embedding（避免連結 worker 空轉同一批筆記）。"""
+    return _disabled
+
+
+def embedding_pause_reason() -> str:
+    return _disable_reason or ""
+
+
 async def generate_embedding(text: str) -> list[float] | None:
     global _disabled, _disable_reason
 

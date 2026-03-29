@@ -1,30 +1,38 @@
 import asyncio
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from pydantic import BaseModel
 
 from app.db.session import get_db
 from app.models.draft import Draft
+from app.models.draft_version import DraftVersion
 from app.models.cluster import TopicCluster, TopicClusterNote
 from app.schemas.draft import DraftOut, DraftUpdate
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+ALLOWED_DRAFT_STATUSES = frozenset(
+    {"pending", "generated", "user_editing", "published", "archived"}
+)
+
+
+# ── helpers ──────────────────────────────────────────────
 
 async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
     """將 Draft ORM 轉成含 note_count / concept_score 的 dict"""
     note_count = 0
     concept_score = 0.0
     if draft.cluster_id:
-        # 查叢集筆記數
         count_result = await db.execute(
             select(func.count()).select_from(TopicClusterNote)
             .where(TopicClusterNote.cluster_id == draft.cluster_id)
         )
         note_count = count_result.scalar() or 0
-        # 查叢集 concept_score
         cluster_result = await db.execute(
             select(TopicCluster.concept_score)
             .where(TopicCluster.id == draft.cluster_id)
@@ -43,6 +51,19 @@ async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
         "updated_at": draft.updated_at,
     }
 
+
+async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "auto"):
+    """儲存一筆草稿版本"""
+    version = DraftVersion(
+        draft_id=draft.id,
+        title=draft.title,
+        content=draft.content,
+        version_type=version_type,
+    )
+    db.add(version)
+
+
+# ── CRUD ─────────────────────────────────────────────────
 
 @router.get("", response_model=list[DraftOut])
 async def list_drafts(db: AsyncSession = Depends(get_db)):
@@ -65,15 +86,59 @@ async def get_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
     return await _draft_to_out(draft, db)
 
 
+@router.patch("/{draft_id}", response_model=DraftOut)
+async def update_draft(draft_id: str, payload: DraftUpdate, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Draft).where(Draft.id == draft_id))
+    draft = result.scalar_one_or_none()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    changed = False
+    touched = False
+    if payload.title is not None and payload.title != draft.title:
+        draft.title = payload.title
+        changed = True
+        touched = True
+    if payload.content is not None and payload.content != draft.content:
+        draft.content = payload.content
+        changed = True
+        touched = True
+    if payload.status is not None:
+        if payload.status not in ALLOWED_DRAFT_STATUSES:
+            raise HTTPException(status_code=400, detail="Invalid draft status")
+        if payload.status != draft.status:
+            draft.status = payload.status
+            touched = True
+
+    # 有實質內容改動才存版本（避免每次 auto-save 都存）
+    if changed:
+        await _save_version(db, draft, version_type="user_edit")
+
+    if touched:
+        draft.updated_at = datetime.utcnow().isoformat()
+
+    await db.commit()
+    await db.refresh(draft)
+    return await _draft_to_out(draft, db)
+
+
 @router.post("/{draft_id}/regenerate")
 async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
-    """重新生成草稿：刪除舊草稿，重新從叢集生成"""
+    """重新生成草稿：保留舊版本，重新從叢集生成"""
     result = await db.execute(select(Draft).where(Draft.id == draft_id))
     draft = result.scalar_one_or_none()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
     if not draft.cluster_id:
         raise HTTPException(status_code=400, detail="此草稿沒有對應叢集，無法重新生成")
+    if draft.status in ("published", "archived"):
+        raise HTTPException(
+            status_code=400,
+            detail="完稿或封存中的草稿請先「退回編輯」後再重新生成",
+        )
+
+    # 先儲存當前版本
+    await _save_version(db, draft, version_type="before_regenerate")
 
     cluster_id = draft.cluster_id
 
@@ -81,7 +146,7 @@ async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
     from sqlalchemy import delete as sql_delete
     await db.execute(sql_delete(Draft).where(Draft.id == draft_id))
 
-    # 把叢集狀態改回 ready（允許重新生成）
+    # 把叢集狀態改回 ready
     cluster_result = await db.execute(select(TopicCluster).where(TopicCluster.id == cluster_id))
     cluster = cluster_result.scalar_one_or_none()
     if cluster:
@@ -115,18 +180,85 @@ async def delete_drafts_pending(db: AsyncSession = Depends(get_db)):
     await db.commit()
 
 
-@router.patch("/{draft_id}", response_model=DraftOut)
-async def update_draft(draft_id: str, payload: DraftUpdate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Draft).where(Draft.id == draft_id))
-    draft = result.scalar_one_or_none()
+# ── 版本歷史 ────────────────────────────────────────────
+
+class VersionOut(BaseModel):
+    id: str
+    title: str | None
+    version_type: str
+    created_at: str
+
+
+class VersionDetailOut(VersionOut):
+    content: str | None
+
+
+@router.get("/{draft_id}/versions", response_model=list[VersionOut])
+async def list_versions(draft_id: str, db: AsyncSession = Depends(get_db)):
+    """取得草稿的版本歷史（不含 content，節省流量）"""
+    result = await db.execute(
+        select(DraftVersion)
+        .where(DraftVersion.draft_id == draft_id)
+        .order_by(DraftVersion.created_at.desc())
+        .limit(50)
+    )
+    versions = result.scalars().all()
+    return [
+        VersionOut(
+            id=v.id,
+            title=v.title,
+            version_type=v.version_type,
+            created_at=v.created_at,
+        )
+        for v in versions
+    ]
+
+
+@router.get("/{draft_id}/versions/{version_id}", response_model=VersionDetailOut)
+async def get_version(draft_id: str, version_id: str, db: AsyncSession = Depends(get_db)):
+    """取得特定版本的完整內容"""
+    result = await db.execute(
+        select(DraftVersion)
+        .where(DraftVersion.id == version_id, DraftVersion.draft_id == draft_id)
+    )
+    version = result.scalar_one_or_none()
+    if not version:
+        raise HTTPException(status_code=404, detail="Version not found")
+    return VersionDetailOut(
+        id=version.id,
+        title=version.title,
+        content=version.content,
+        version_type=version.version_type,
+        created_at=version.created_at,
+    )
+
+
+@router.post("/{draft_id}/versions/{version_id}/restore", response_model=DraftOut)
+async def restore_version(draft_id: str, version_id: str, db: AsyncSession = Depends(get_db)):
+    """還原到指定版本"""
+    # 找到版本
+    ver_result = await db.execute(
+        select(DraftVersion)
+        .where(DraftVersion.id == version_id, DraftVersion.draft_id == draft_id)
+    )
+    version = ver_result.scalar_one_or_none()
+    if not version:
+        raise HTTPException(status_code=404, detail="Version not found")
+
+    # 找到草稿
+    draft_result = await db.execute(select(Draft).where(Draft.id == draft_id))
+    draft = draft_result.scalar_one_or_none()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
-    if payload.title is not None:
-        draft.title = payload.title
-    if payload.content is not None:
-        draft.content = payload.content
-    if payload.status is not None:
-        draft.status = payload.status
+
+    # 先存當前版本
+    await _save_version(db, draft, version_type="before_restore")
+
+    # 還原
+    draft.title = version.title
+    draft.content = version.content
     await db.commit()
     await db.refresh(draft)
+
+    logger.info("還原草稿版本：draft=%s version=%s", draft_id[:8], version_id[:8])
     return await _draft_to_out(draft, db)

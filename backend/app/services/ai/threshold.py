@@ -33,8 +33,7 @@ async def assign_cluster_and_check_threshold(db: AsyncSession, note: Note):
     )
 
     if cluster.status == "growing" and cluster.concept_score >= settings.article_threshold:
-        logger.info("🎉 叢集 %s 達到門檻！自動生成草稿...", cluster.id[:8])
-        await _trigger_draft_generation(db, cluster)
+        logger.info("🎉 叢集 %s 達到門檻！進入靜默期，等待自動合併成草稿...", cluster.id[:8])
 
 
 async def _find_or_create_cluster(db: AsyncSession, note: Note) -> TopicCluster:
@@ -75,12 +74,4 @@ def _update_cluster_centroid(cluster: TopicCluster, note: Note):
     cluster.centroid = [old[i] * (1 - alpha) + new[i] * alpha for i in range(len(old))]
 
 
-async def _trigger_draft_generation(db: AsyncSession, cluster: TopicCluster):
-    cluster.status = "ready"
-    await db.flush()
-    await db.commit()
 
-    # Fire-and-forget: 生成完成後才建立草稿記錄
-    import asyncio
-    from app.workers.tasks.generate_draft import generate_draft_for_cluster
-    asyncio.create_task(generate_draft_for_cluster(cluster.id))

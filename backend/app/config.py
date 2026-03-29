@@ -34,6 +34,30 @@ def get_setting(key: str, default: str = "") -> str:
     return load_config().get(key, default)
 
 
+# Anthropic Messages API：舊版 claude-3-* 型號常回 404，統一導向仍廣泛可用的 3.5
+_DEFAULT_ANALYZER_MODEL = "claude-3-5-haiku-20241022"
+_DEFAULT_CONNECTOR_MODEL = "claude-3-5-haiku-20241022"
+_DEFAULT_DRAFT_MODEL = "claude-3-5-sonnet-20241022"
+
+# 若設定檔仍為已下架 ID，改寫為上列預設（不需使用者手動刪 config）
+_LEGACY_MODEL_MARKERS = (
+    "claude-3-opus",
+    "claude-3-sonnet-202402",
+    "claude-3-haiku-202403",
+    "claude-3-5-sonnet-202406",
+)
+
+
+def _normalize_anthropic_model(raw: str, fallback: str) -> str:
+    name = (raw or "").strip()
+    if not name:
+        return fallback
+    low = name.lower()
+    if any(m in low for m in _LEGACY_MODEL_MARKERS):
+        return fallback
+    return name
+
+
 def _resolve_data_dir() -> Path:
     """Returns the active data directory (custom or default)."""
     custom = get_setting("data_dir")
@@ -78,16 +102,25 @@ class Settings:
 
     @property
     def database_url(self) -> str:
-        db_path = get_paths()["db_path"]
-        return f"sqlite+aiosqlite:///{db_path}"
+        # 優先讀取環境變數 (支援 .env)
+        env_val = get_setting("DATABASE_URL")
+        # 預設連向 docker-compose 的 postgres
+        fallback = "postgresql+asyncpg://ainote:ainote_pass@localhost:5432/ainote"
+        return env_val if env_val else fallback
 
     @property
     def article_threshold(self) -> float:
         return float(get_setting("article_threshold", "10"))
 
     @property
+    def min_cluster_notes_for_draft(self) -> int:
+        """叢集內至少幾篇筆記才允許觸發草稿（與 concept_score 門檻并用）。"""
+        return int(get_setting("min_cluster_notes_for_draft", "2"))
+
+    @property
     def connection_similarity_threshold(self) -> float:
-        return float(get_setting("connection_similarity_threshold", "0.72"))
+        # 預設略提高：候選變少 → Claude 連結驗證次數變少，較省 API
+        return float(get_setting("connection_similarity_threshold", "0.65"))
 
     @property
     def cluster_assignment_threshold(self) -> float:
@@ -95,10 +128,54 @@ class Settings:
 
     @property
     def max_connections_per_note(self) -> int:
-        return int(get_setting("max_connections_per_note", "10"))
+        # 預設由 10 降至 6，降低每筆筆記 Stage2 的 Anthropic 呼叫上限
+        return int(get_setting("max_connections_per_note", "3"))
+
+    @property
+    def skip_connector_llm_verification(self) -> bool:
+        """為 True 時僅依向量相似度建立連結，不呼叫 Claude 逐對驗證（省錢，誤連風險較高）。"""
+        raw = load_config().get("skip_connector_llm_verification", False)
+        if isinstance(raw, bool):
+            return raw
+        if raw is None:
+            return False
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
+    def draft_max_chars_per_note(self) -> int:
+        """長文草稿 prompt 內每篇筆記正文上限（字元），避免 72 篇長文單次爆 token。"""
+        return max(500, min(20_000, int(get_setting("draft_max_chars_per_note", "2500"))))
+
+    @property
+    def analyzer_model(self) -> str:
+        raw = get_setting("analyzer_model", _DEFAULT_ANALYZER_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+
+    @property
+    def connector_model(self) -> str:
+        raw = get_setting("connector_model", _DEFAULT_CONNECTOR_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_CONNECTOR_MODEL)
+
+    @property
+    def draft_model(self) -> str:
+        raw = get_setting("draft_model", _DEFAULT_DRAFT_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
+
+    @property
+    def draft_debounce_minutes(self) -> int:
+        return int(get_setting("draft_debounce_minutes", "10"))
+
+    @property
+    def capture_api_token(self) -> str:
+        return get_setting("capture_api_token", "")
 
     def is_configured(self) -> bool:
         return bool(self.anthropic_api_key)
+
+    @property
+    def anthropic_configured(self) -> bool:
+        """有設定且非空白金鑰，才會實際呼叫 Anthropic 做 Stage 1。"""
+        return bool((self.anthropic_api_key or "").strip())
 
 
 settings = Settings()
