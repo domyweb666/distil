@@ -71,6 +71,7 @@ MODIFIABLE_FILES = [
     "backend/app/services/ai/threshold.py",
     "backend/app/workers/tasks/process_note.py",
     "backend/app/config.py",
+    "backend/app/services/vector_search.py",
 ]
 
 EXPERIMENT_LOG = Path(__file__).parent / "experiment_log.jsonl"
@@ -214,7 +215,8 @@ Rules:
 - Make ONE change at a time (isolate variables)
 - old_code must be an EXACT substring of the current file
 - Keep changes small and testable
-- Prefer prompt / max_tokens tightening over heavy logic changes
+- **Do NOT change any LLM model ID** (no edits to settings.analyzer_model / connector_model / draft_model defaults or literals; keep model=settings.* as-is)
+- Prefer architecture: shorter prompts, lower max_tokens, shorter snippets sent to verify, fewer candidates, truncation — not model switching
 - All text output must be in Traditional Chinese
 - If you can't think of a good change, return {{"skip": true, "reason": "..."}}
 

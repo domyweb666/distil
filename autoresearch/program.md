@@ -12,7 +12,12 @@ AI NOTE is a note-taking app where users passively accumulate notes, and AI auto
 
 ### 本輪優先目標（token 與草稿品質）
 
-在 **草稿連貫性（draft_coherence）** 與 **分析品質（analysis_quality）** 相對 baseline **跌幅不超過約 5 分** 的前提下，盡量 **降低 benchmark 量到的 token units**（精簡 prompt、合理下調 `max_tokens`、刪減冗長規則等）。
+在 **草稿連貫性（draft_coherence）** 與 **分析品質（analysis_quality）** 相對 baseline **跌幅不超過約 5 分** 的前提下，盡量 **降低 benchmark 量到的 token units**。
+
+### 本輪硬限制：僅架構／流程，不改模型
+
+- **禁止** 修改任何 **模型 ID 或 `model=` 參數所指向的型號**：不可改 `config.py` 內 `_DEFAULT_*_MODEL`、`analyzer_model`／`connector_model`／`draft_model` 的預設字串或 `_normalize_anthropic_model` 的替換目標；不可在 `analyzer.py`、`connector.py`、`draft_generator.py` 將 `settings.*_model` 改成字面量或另一型號。
+- **允許** 的降 token 手段（架構／介面）：輸入 **截斷長度**、**max_tokens**、**連結候選數／相似度門檻**、**送入 VERIFY 的摘要字數**、**skip_connector_llm** 相關流程（仍須滿足 benchmark 連結品質地板）、**draft_max_chars_per_note**、**精簡 prompt 字元**、`process_note` **避免冗餘呼叫**、`vector_search` **top_k／查詢策略** 等。
 
 ## What You Can Modify
 
@@ -30,6 +35,7 @@ You may ONLY modify these files (the "dials" you can turn):
 ### Pipeline Logic
 - `backend/app/workers/tasks/process_note.py` — Processing pipeline
 - `backend/app/services/ai/threshold.py` — Cluster scoring formula
+- `backend/app/services/vector_search.py` — 向量候選數／檢索（影響連結階段 LLM 呼叫次數）
 
 ## What You CANNOT Modify
 
@@ -71,9 +77,9 @@ You may ONLY modify these files (the "dials" you can turn):
 
 ## Optimization Priorities（本輪）
 
-1. 在草稿／分析不跌破地板的前提下，**盡量降低 total_units**
-2. Connection quality（precision 仍重要；bad connections hurt UX）
-3. 精簡 prompt 與輸出上限，避免無謂重試與過長 JSON 說明
+1. 在草稿／分析不跌破地板、且 **不更換任何 Claude 模型 ID** 的前提下，**盡量降低 total_units**
+2. Connection quality（precision 仍重要）
+3. 架構優先：**較短的 API 輸入片段**、**較少的 verify 回合**（在品質允許下）、**較低的 max_tokens**、**較短 prompt**
 
 ## Constraints
 
