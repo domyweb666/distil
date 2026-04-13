@@ -1,8 +1,8 @@
-# SeedNote — Cognitive Sanctuary
+# SeedNote
 
-> **你的個人知識庫，由 AI 主動整理** — 筆記自動分析、連結、聚類，AI 發掘盲點與矛盾，讓知識越積累越豐富。
->
-> **Your personal knowledge base, actively organized by AI** — notes are automatically analyzed, connected, and clustered. The AI surfaces blind spots and contradictions, growing smarter as your knowledge grows.
+> **把散落的筆記變成有結構的知識** — 你只管記錄，AI 幫你整理、串連、找盲點。
+
+> **Turn scattered notes into structured knowledge** — you capture, AI organizes, connects, and finds what you're missing.
 
 [![License: BSL 1.1](https://img.shields.io/badge/License-BSL%201.1-blue.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11+-green.svg)](https://python.org)
@@ -11,230 +11,204 @@
 
 ---
 
-## 目錄 / Table of Contents
+## 這是什麼？/ What is this?
 
-- [功能特色 / Features](#功能特色--features)
-- [系統架構 / Architecture](#系統架構--architecture)
-- [快速開始 / Quick Start](#快速開始--quick-start)
-- [設定 / Configuration](#設定--configuration)
-- [技術棧 / Tech Stack](#技術棧--tech-stack)
-- [授權 / License](#授權--license)
+你是否有過這樣的經驗：看了很多文章、做了很多筆記，但散落各處，根本不知道自己到底懂了什麼、還缺什麼？
+
+**SeedNote 解決這個問題。**
+
+你把任何來源的筆記丟進去（文字、PDF、圖片、YouTube 影片、Podcast），AI 會自動：
+
+1. **分析每篇筆記** — 產生標題、摘要、標籤
+2. **找出筆記之間的關聯** — 你三個月前寫的筆記跟今天看的文章有什麼關係？AI 幫你串起來
+3. **分群整理** — 同一主題的筆記自動歸為一組
+4. **幫你寫文章草稿** — 你不用從空白頁開始，AI 把同主題的筆記整合成一篇完整的初稿
+5. **找出知識盲點** — 告訴你「關於這個主題，你可能還漏了什麼」
+6. **發現矛盾** — 你的筆記之間有衝突的觀點嗎？AI 幫你找出來
+
+**你還可以直接問 AI 問題**，它會翻閱你所有的筆記來回答——不是通用的 ChatGPT 回答，而是基於「你自己的知識庫」的回答。
 
 ---
 
-## 功能特色 / Features
+## 用了會得到什麼？/ What do you get?
 
-### 🧠 三階段 AI 自動分析 / 3-Stage AI Pipeline
+| 痛點 | SeedNote 怎麼幫你 |
+|------|-------------------|
+| 筆記越來越多，但沒有整理 | AI 自動加標題、摘要、標籤，不用你動手 |
+| 不知道哪些筆記有關聯 | AI 自動建立筆記之間的連結，附上關聯說明 |
+| 想寫文章但不知從何下手 | AI 把同主題筆記整合成文章草稿，你只需修改 |
+| 不確定自己是否有知識盲點 | 「缺漏分析」告訴你這個主題你還沒涵蓋什麼 |
+| 筆記之間觀點矛盾但沒發現 | 「矛盾分析」找出衝突，幫你釐清思路 |
+| 想問特定問題但 ChatGPT 不知道你的脈絡 | AI 助理基於你的筆記回答，引用具體來源 |
 
-每篇筆記存入後，自動進入：
+---
 
-Every note triggers automatic:
+## 軟體操作指南 / How to Use
 
-| 階段 | Stage | 說明 |
-|------|-------|------|
-| Stage 1 | Analyze | Claude 萃取摘要、標籤、重要性評分 |
-| Stage 2 | Connect | pgvector 語意搜尋 + Claude 驗證，找出相關筆記連結 |
-| Stage 3 | Cluster | 自動聚類，觸發文章草稿生成 |
+### Step 1: 擷取筆記
 
-### 📝 AI 草稿生成 / AI Draft Generation
+在首頁的輸入框直接打字，按 `Ctrl+Enter` 送出。也可以點右側按鈕上傳 PDF、圖片、音檔。
 
-叢集達到門檻後自動生成三種分析：
+想要一次匯入大量筆記？到側欄的 **匯入** 頁面，支援：
+- **Notion** 匯出的 ZIP（Markdown & CSV 格式）
+- **Google Keep** 從 Google Takeout 匯出的 ZIP
+- 任何包含 `.txt` / `.md` / `.pdf` 的 ZIP 檔
 
-When a cluster reaches threshold, three analyses are generated automatically:
+> 匯入後每篇筆記會進入自動分析佇列，你可以在「筆記」頁面看到處理進度。
 
-- **文章草稿 (Article)** — 整合叢集筆記，生成可編輯的長文草稿
-- **缺漏分析 (Gap Analysis)** — 找出該主題你尚未探索的知識盲點
-- **矛盾分析 (Contradiction Analysis)** — 找出筆記間的觀點衝突與矛盾
+### Step 2: 等待 AI 自動分析
 
-### 💬 AI 知識助理 / AI Knowledge Assistant
+筆記存入後，背景自動開始三階段處理：
 
-右下角浮動按鈕呼叫 AI 聊天面板，基於你的筆記庫回答問題：
+```
+你的筆記 → [Stage 1 分析] → [Stage 2 連結] → [Stage 3 聚類]
+              ↓                 ↓                 ↓
+          標題/摘要/標籤    找到相關筆記       同主題歸為一組
+                                                  ↓
+                                          自動生成文章草稿
+                                          自動產生缺漏分析
+                                          自動產生矛盾分析
+```
 
-Floating button opens an AI chat panel — answers grounded in your own notes:
+在「筆記」頁面的頂部可以看到佇列狀態：幾篇等待中、幾篇處理中、預估完成時間。
 
-- 「幫我整理這個主題的重點」
-- 「我在這個領域還有哪些盲點？」
-- 「找出這些筆記的矛盾之處」
-- Streaming 即時回答，附來源筆記引用
-- **回饋迴圈**：好的 AI 回答可以一鍵存為筆記，回流分析 pipeline
+### Step 3: 查看筆記與連結
 
-### 🔄 知識回饋迴圈 / Knowledge Feedback Loop
+到 **筆記** 頁面，點擊任一筆記，右側面板會顯示：
+- AI 產生的標題和摘要
+- 自動標記的標籤（可手動增減）
+- **相關筆記** — AI 找到的關聯筆記，每個都附有關聯強度和說明
 
-受 Andrej Karpathy 的知識庫系統啟發 — AI 的回答存回筆記庫，讓知識庫越問越豐富。
+你可以用頂部搜尋欄做**語意搜尋**——不只是關鍵字比對，而是理解你要找的意思。
 
-Inspired by Karpathy's knowledge base approach — AI answers flow back into the note database, enriching it with each conversation.
+### Step 4: 閱讀 AI 生成的草稿
 
-### 📥 多格式匯入 / Multi-format Ingestion
+到 **草稿** 頁面，查看 AI 自動整合的文章。同一個主題的筆記越多，生成的草稿越完整。
 
-- PDF（文字提取 + OCR 備援）
-- 圖片（Tesseract OCR，支援中文）
-- YouTube / Podcast（自動字幕擷取）
-- 純文字 / Markdown
-- API Capture（瀏覽器擴充套件 / 書籤列）
+你可以：
+- 直接在編輯器中修改草稿
+- 不滿意的話點「重新生成」，AI 會重寫
+- 改完後標記為「完成」或「封存」
+
+### Step 5: 檢視盲點與矛盾
+
+- **缺漏** 頁面 — 每個主題叢集的知識盲點分析。AI 會告訴你：「關於這個主題，你可能還需要了解 X、Y、Z」
+- **矛盾** 頁面 — 你的筆記之間有衝突的觀點、數據不一致、邏輯矛盾
+
+### Step 6: 跟 AI 助理對話
+
+點擊右下角的聊天按鈕，打開 AI 對話面板。你可以問：
+
+- 「幫我整理區塊鏈相關筆記的重點」
+- 「我在機器學習這個領域還有哪些盲點？」
+- 「比較我筆記中對 A 和 B 的不同看法」
+
+AI 會搜尋你的筆記庫，引用具體的筆記來回答。好的回答可以點「存為筆記」按鈕，讓它回流到你的知識庫。
+
+---
+
+## 安裝與啟動 / Setup
+
+### 你需要準備 / Prerequisites
+
+| 項目 | 用途 | 取得方式 |
+|------|------|----------|
+| Docker Desktop | 執行資料庫 | [下載](https://www.docker.com/products/docker-desktop/) |
+| Python 3.11+ | 後端伺服器 | [下載](https://python.org) |
+| Node.js 18+ | 前端網頁 | [下載](https://nodejs.org) |
+| Anthropic API Key | AI 分析與對話 | [申請](https://console.anthropic.com) |
+| OpenAI API Key | 筆記向量化（語意搜尋用） | [申請](https://platform.openai.com) |
+
+### 安裝步驟
+
+```bash
+# 1. 下載專案
+git clone https://github.com/domyweb666/ainote.git
+cd ainote
+git submodule update --init --recursive
+
+# 2. 啟動資料庫
+cd docker
+docker compose up -d postgres
+
+# 3. 啟動後端
+cd ../backend
+python -m venv .venv
+# macOS/Linux:
+source .venv/bin/activate
+# Windows:
+# .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# 4. 啟動前端（另開一個終端機）
+cd ../frontend
+npm install
+npm run dev
+```
+
+打開瀏覽器前往 **http://localhost:3000**。
+
+> **Windows 使用者**：也可以直接雙擊 `start-ai-note.bat`，一鍵啟動全部。
+
+### 首次設定 API 金鑰
+
+1. 打開 http://localhost:3000/settings
+2. 填入你的 **Anthropic API Key** 和 **OpenAI API Key**
+3. 按「儲存」，看到綠色勾號表示設定成功
+
+> 金鑰儲存在你的電腦 `~/.ainote/config.json`，不會上傳到任何地方。
+
+---
+
+## 進階設定 / Advanced Settings
+
+在設定頁面底部有進階選項，通常不需要改，但可以微調：
+
+| 設定 | 說明 | 預設 |
+|------|------|------|
+| 連結相似度門檻 | 越高 = 只有非常相關的筆記才建立連結 | 0.65 |
+| 每筆記最大連結數 | 限制每篇筆記的關聯數量 | 3 |
+| 跳過 AI 連結驗證 | 開啟可省 85% AI 成本，但連結品質稍降 | 關閉 |
+| 叢集觸發門檻 | 概念分數達多少才自動生成草稿 | 10 |
+| 最少筆記數 | 叢集內至少幾篇筆記才觸發草稿 | 2 |
 
 ---
 
 ## 系統架構 / Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                    Frontend (Next.js 14)              │
-│  筆記 / 草稿 / 缺漏 / 矛盾 / AI Chat / 設定          │
-└────────────────────┬────────────────────────────────┘
-                     │ REST API + SSE Streaming
-┌────────────────────▼────────────────────────────────┐
-│                 Backend (FastAPI)                     │
-│  ┌──────────┐  ┌──────────┐  ┌────────────────────┐ │
-│  │ Ingestion│  │ AI Svc   │  │ Background Queue   │ │
-│  │ Pipeline │  │ Analyzer │  │ Stage 1 → 2 → 3    │ │
-│  └──────────┘  │ Connector│  └────────────────────┘ │
-│                │ Drafter  │                          │
-│                │ Chat RAG │                          │
-│                └──────────┘                          │
-└────────────────────┬────────────────────────────────┘
-          ┌──────────┴──────────┐
-  ┌───────▼──────┐    ┌────────▼───────┐
-  │ PostgreSQL   │    │  Anthropic API  │
-  │  + pgvector  │    │  + OpenAI API   │
-  └──────────────┘    └────────────────┘
+┌──────────────────────────────────────────────────┐
+│              前端 Frontend (Next.js 14)            │
+│  首頁 / 筆記 / 草稿 / 缺漏 / 矛盾 / AI Chat / 設定 │
+└──────────────────┬───────────────────────────────┘
+                   │ REST API + SSE Streaming
+┌──────────────────▼───────────────────────────────┐
+│              後端 Backend (FastAPI)                │
+│                                                   │
+│  匯入處理 → AI 分析 → 背景佇列 (Stage 1→2→3)       │
+│                                                   │
+└──────────────────┬───────────────────────────────┘
+         ┌─────────┴─────────┐
+  ┌──────▼──────┐    ┌──────▼───────┐
+  │ PostgreSQL  │    │ Claude API   │
+  │ + pgvector  │    │ + OpenAI API │
+  └─────────────┘    └──────────────┘
 ```
 
-**AI 流程 / AI Flow:**
-1. 筆記存入 → Stage 1 (Claude Haiku) 分析摘要與標籤
-2. 嵌入向量 (OpenAI `text-embedding-3-small`) 存入 pgvector
-3. Stage 2 (pgvector cosine search + Claude Haiku 驗證) 建立筆記連結
-4. Stage 3 自動聚類 → Claude Sonnet 生成草稿 / 缺漏 / 矛盾分析
-5. Chat RAG：向量搜尋 + ILIKE 關鍵字搜尋 → Claude Haiku 串流回答
-
----
-
-## 快速開始 / Quick Start
-
-### 前置需求 / Prerequisites
-
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)（PostgreSQL + pgvector）
-- [Python 3.11+](https://python.org)
-- [Node.js 18+](https://nodejs.org)
-- Anthropic API Key（[取得](https://console.anthropic.com)）
-- OpenAI API Key（[取得](https://platform.openai.com)，用於嵌入向量）
-
-### Windows 一鍵啟動 / Windows Quick Launch
-
-```bat
-# 1. 設定 API 金鑰（第一次執行）
-# 前往 http://localhost:8000/api/v1/settings 或直接編輯 ~/.ainote/config.json
-
-# 2. 雙擊啟動腳本
-start-ai-note.bat
-```
-
-### 手動安裝 / Manual Setup
-
-```bash
-# 1. Clone
-git clone https://github.com/domyweb666/ainote.git
-cd ainote
-git submodule update --init --recursive   # frontend submodule
-
-# 2. 資料庫 / Database
-cd docker
-docker compose up -d postgres
-
-# 3. 後端 / Backend
-cd backend
-python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-
-# 4. 前端 / Frontend
-cd frontend
-npm install
-npm run dev                     # http://localhost:3000
-```
-
-### 首次設定 API 金鑰 / First-time API Key Setup
-
-開啟設定頁 `http://localhost:3000/settings` 填入：
-
-Open settings at `http://localhost:3000/settings` and enter:
-
-| 欄位 | 說明 |
-|------|------|
-| Anthropic API Key | Claude 分析、連結、草稿生成、Chat |
-| OpenAI API Key | 嵌入向量（`text-embedding-3-small`） |
-
-> 金鑰儲存在本機 `~/.ainote/config.json`，**不會**上傳或提交至 git。
->
-> Keys are stored locally at `~/.ainote/config.json` — **never** committed to git.
-
----
-
-## 設定 / Configuration
-
-所有設定可在 `/settings` 頁面調整，或直接編輯 `~/.ainote/config.json`：
-
-All settings are configurable via `/settings` or by editing `~/.ainote/config.json`:
-
-| 設定 | 預設值 | 說明 |
-|------|--------|------|
-| `analyzer_model` | `claude-haiku-4-5-20251001` | Stage 1 分析模型 |
-| `connector_model` | `claude-haiku-4-5-20251001` | Stage 2 連結驗證模型 |
-| `draft_model` | `claude-sonnet-4-6` | 草稿生成模型 |
-| `chat_model` | `claude-haiku-4-5-20251001` | AI Chat 回答模型 |
-| `connection_similarity_threshold` | `0.65` | 向量相似度門檻（連結建立） |
-| `min_cluster_notes_for_draft` | `2` | 叢集觸發草稿的最少筆記數 |
-| `draft_max_chars_per_note` | `2500` | 草稿 prompt 每篇筆記字元上限 |
-| `skip_connector_llm_verification` | `false` | 跳過 Claude 連結驗證（省錢模式） |
-
----
-
-## 技術棧 / Tech Stack
-
-### Frontend
-- **Next.js 14** (App Router) + TypeScript
-- **Tailwind CSS** (Material You 色彩系統)
-- **TanStack Query** (資料同步)
-- **lucide-react** (圖示)
-
-### Backend
-- **FastAPI** + Python 3.11
-- **SQLAlchemy 2** (async ORM)
-- **PostgreSQL 16** + **pgvector** (語意搜尋)
-- **asyncio** 背景工作佇列（無需 Celery/Redis）
-
-### AI
-- **Anthropic Claude** (Haiku 4.5 / Sonnet 4.6) — 分析、連結、草稿、Chat RAG
-- **OpenAI** (`text-embedding-3-small`) — 嵌入向量
-
-### 文件處理 / Document Processing
-- **PyMuPDF** — PDF 解析
-- **pytesseract** + **Pillow** — OCR（中英文）
-- **youtube-transcript-api** / **yt-dlp** — YouTube 字幕
-- **BeautifulSoup4** — 網頁擷取
-
----
-
-## 截圖 / Screenshots
-
-> *截圖和 Demo GIF 即將加入 / Screenshots and Demo GIF coming soon*
+**技術棧：** Next.js 14 + TypeScript, FastAPI + Python, PostgreSQL + pgvector, Claude (Haiku 4.5 / Sonnet 4.6), OpenAI Embeddings
 
 ---
 
 ## 授權 / License
 
-本專案採用 **Business Source License 1.1 (BSL 1.1)**：
+**Business Source License 1.1 (BSL 1.1)**
 
-This project is licensed under the **Business Source License 1.1 (BSL 1.1)**:
+- 個人使用、學習、非商業開源專案 — **免費使用**
+- 商業用途（SaaS、內嵌產品、付費服務）— **需另行授權**
+- 2029-01-01 自動轉為 Apache 2.0 開源授權
 
-- ✅ 個人使用、非商業用途、開源專案 — 免費使用
-- ✅ Personal, non-commercial, and open-source use — free
-- ❌ 商業用途（SaaS、產品內嵌、付費服務）需取得授權
-- ❌ Commercial use (SaaS, embedding in products, paid services) requires a license
-- 📅 2029-01-01 自動轉為 Apache 2.0
-- 📅 Converts to Apache 2.0 on 2029-01-01
-
-商業授權洽詢 / Commercial licensing: [GitHub](https://github.com/domyweb666/ainote)
+商業授權洽詢：[GitHub](https://github.com/domyweb666/ainote)
 
 ---
 
