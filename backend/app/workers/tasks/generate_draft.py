@@ -44,17 +44,38 @@ async def generate_draft_for_cluster(cluster_id: str):
     """Generate a draft from a topic cluster. Called as asyncio.create_task().
     Draft record is created only after successful generation."""
     try:
-        await _generate_from_cluster(cluster_id)
+        await _generate_from_cluster(cluster_id, draft_type="article")
     except Exception as exc:
         logger.error(f"generate_draft_for_cluster failed: {exc}")
 
 
-async def _generate_from_cluster(cluster_id: str):
+async def generate_gap_for_cluster(cluster_id: str):
+    """Generate a gap analysis from a topic cluster."""
+    try:
+        await _generate_from_cluster(cluster_id, draft_type="gap")
+    except Exception as exc:
+        logger.error(f"generate_gap_for_cluster failed: {exc}")
+
+
+async def generate_contradiction_for_cluster(cluster_id: str):
+    """Generate a contradiction analysis from a topic cluster."""
+    try:
+        await _generate_from_cluster(cluster_id, draft_type="contradiction")
+    except Exception as exc:
+        logger.error(f"generate_contradiction_for_cluster failed: {exc}")
+
+
+async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
     from app.db.session import AsyncSessionLocal
     from app.models.draft import Draft
     from app.models.cluster import TopicCluster, TopicClusterNote
     from app.models.note import Note
-    from app.services.ai.draft_generator import MAX_NOTES_IN_PROMPT, generate_draft as ai_generate
+    from app.services.ai.draft_generator import (
+        MAX_NOTES_IN_PROMPT,
+        generate_draft as ai_generate,
+        generate_gap_analysis as ai_generate_gap,
+        generate_contradiction_analysis as ai_generate_contradiction,
+    )
     from app.services.notifications import notification_manager
     from sqlalchemy import select
     from datetime import datetime
@@ -88,10 +109,16 @@ async def _generate_from_cluster(cluster_id: str):
     notes_for_ai = notes_data[: min(len(notes_data), MAX_NOTES_IN_PROMPT)]
 
     # AI 生成（在 db session 外面跑，不佔 SQLite 鎖）
-    generated = await ai_generate(notes_for_ai)
+    if draft_type == "gap":
+        generated = await ai_generate_gap(notes_for_ai)
+    elif draft_type == "contradiction":
+        generated = await ai_generate_contradiction(notes_for_ai)
+    else:
+        generated = await ai_generate(notes_for_ai)
 
+    type_label = {"article": "Draft", "gap": "Gap analysis", "contradiction": "Contradiction analysis"}.get(draft_type, "Draft")
     if not generated:
-        logger.warning(f"AI draft generation returned None for cluster {cluster_id[:8]}")
+        logger.warning(f"AI {type_label} generation returned None for cluster {cluster_id[:8]}")
         return
 
     # 附加來源筆記區塊（由後端產生，確保資料正確）
@@ -106,6 +133,7 @@ async def _generate_from_cluster(cluster_id: str):
             cluster_id=cluster_id,
             title=generated["title"],
             content=full_content,
+            draft_type=draft_type,
             status="generated",
         )
         db.add(draft)
@@ -120,19 +148,26 @@ async def _generate_from_cluster(cluster_id: str):
         )
         db.add(version)
 
-        # 更新叢集狀態
-        cluster_result = await db.execute(select(TopicCluster).where(TopicCluster.id == cluster_id))
-        cluster = cluster_result.scalar_one_or_none()
-        if cluster:
-            cluster.status = "drafted"
+        # 更新叢集狀態（僅 article 類型改變叢集狀態）
+        if draft_type == "article":
+            cluster_result = await db.execute(select(TopicCluster).where(TopicCluster.id == cluster_id))
+            cluster = cluster_result.scalar_one_or_none()
+            if cluster:
+                cluster.status = "drafted"
 
         await db.commit()
 
-        logger.info(f"Draft created: {generated['title']}")
+        logger.info(f"{type_label} created: {generated['title']}")
 
+        notification_type = {
+            "article": "article_ready",
+            "gap": "gap_analysis_ready",
+            "contradiction": "contradiction_analysis_ready",
+        }.get(draft_type, "article_ready")
         await notification_manager.broadcast({
-            "type": "article_ready",
+            "type": notification_type,
             "draft_id": str(draft.id),
+            "draft_type": draft_type,
             "title": draft.title,
             "note_count": len(notes_for_ai),
         })

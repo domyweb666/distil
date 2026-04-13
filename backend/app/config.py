@@ -166,6 +166,11 @@ class Settings:
         return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
 
     @property
+    def chat_model(self) -> str:
+        raw = get_setting("chat_model", _DEFAULT_ANALYZER_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+
+    @property
     def draft_debounce_minutes(self) -> int:
         return int(get_setting("draft_debounce_minutes", "10"))
 

@@ -6,6 +6,7 @@ class DraftOut(BaseModel):
     cluster_id: str | None
     title: str | None
     content: str | None
+    draft_type: str = "article"
     status: str
     note_count: int = 0
     concept_score: float = 0.0
@@ -20,3 +21,4 @@ class DraftUpdate(BaseModel):
     title: str | None = None
     content: str | None = None
     status: str | None = None
+    draft_type: str | None = None

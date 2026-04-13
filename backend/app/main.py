@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.db.session import init_db
-from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, dedup, export, tags, capture
+from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, dedup, export, tags, capture, chat
 
 # 讓 app 所有模組的 log 都能顯示在 uvicorn 的 console
 logging.basicConfig(
@@ -56,6 +56,7 @@ app.include_router(dedup.router,                  prefix="/api/v1/dedup",       
 app.include_router(export.router,                 prefix="/api/v1/drafts",         tags=["export"])
 app.include_router(tags.router,                   prefix="/api/v1/tags",           tags=["tags"])
 app.include_router(capture.router,                prefix="/api/v1/capture",        tags=["capture"])
+app.include_router(chat.router,                   prefix="/api/v1/chat",           tags=["chat"])
 
 
 @app.get("/health")

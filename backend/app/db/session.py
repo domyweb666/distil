@@ -41,9 +41,12 @@ async def init_db():
     """Create all tables on startup, and migrate new columns if needed."""
     from sqlalchemy import text
 
-    # 建立 pgvector extension
-    async with _engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    # 建立 pgvector extension（僅 PostgreSQL；SQLite 無此功能，跳過即可）
+    try:
+        async with _engine.begin() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    except Exception:
+        pass
 
     # Step 0: migrate drafts table to allow nullable cluster_id (must happen BEFORE create_all)
     try:
@@ -75,24 +78,40 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
 
     # Step 2: add new columns in separate connections (each ALTER TABLE is its own tx)
+    import logging
+    _mig_logger = logging.getLogger(__name__)
+
     new_columns = [
         ("notes", "title", "TEXT"),
         ("notes", "error_message", "TEXT"),
         ("notes", "text_cleaned", "BOOLEAN"),
+        ("drafts", "draft_type", "VARCHAR(20) DEFAULT 'article'"),
     ]
     for table, column, col_type in new_columns:
         try:
             async with _engine.begin() as conn:
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
-        except Exception:
-            pass  # 欄位已存在，正常跳過
+            _mig_logger.info("Migration: added column %s.%s (%s)", table, column, col_type)
+        except Exception as exc:
+            if "duplicate column" in str(exc).lower() or "already exists" in str(exc).lower():
+                pass  # 欄位已存在，正常跳過
+            else:
+                _mig_logger.warning("Migration: failed to add %s.%s: %s", table, column, exc)
 
-    # 做法 A（全真）：NULL 視為「尚未經清理文字流程」— 須跑清理／正規化後才會進 Stage 1
+    # 確保 text_cleaned 欄位存在後，設定初始值：
+    # - NULL → false（尚未經清理文字流程）
+    # - 已完成分析的 ready 筆記 → true（舊版程式碼下已成功處理，應標記為已清理）
     try:
         async with _engine.begin() as conn:
             await conn.execute(text("UPDATE notes SET text_cleaned = false WHERE text_cleaned IS NULL"))
-    except Exception:
-        pass
+            # 已完成分析的筆記（status=ready）顯然已清理過，確保標為 true
+            result = await conn.execute(
+                text("UPDATE notes SET text_cleaned = true WHERE status = 'ready' AND text_cleaned = false")
+            )
+            if result.rowcount:
+                _mig_logger.info("Migration: marked %d ready notes as text_cleaned=true", result.rowcount)
+    except Exception as exc:
+        _mig_logger.warning("Migration: failed to update text_cleaned defaults: %s", exc)
 
     # Step 3: 建立索引，加速刪除和查詢
     indexes = [

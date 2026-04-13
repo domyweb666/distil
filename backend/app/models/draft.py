@@ -12,6 +12,7 @@ class Draft(Base):
     cluster_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("topic_clusters.id"), nullable=True)
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    draft_type: Mapped[str] = mapped_column(String(20), default="article")
     status: Mapped[str] = mapped_column(String(20), default="pending")
     created_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
     updated_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())

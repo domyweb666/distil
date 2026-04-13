@@ -303,9 +303,15 @@ async def _draft_worker():
                     cluster.status = "ready"
                     await db.flush()
                     await db.commit()
-                    
-                    from app.workers.tasks.generate_draft import generate_draft_for_cluster
+
+                    from app.workers.tasks.generate_draft import (
+                        generate_draft_for_cluster,
+                        generate_gap_for_cluster,
+                        generate_contradiction_for_cluster,
+                    )
                     asyncio.create_task(generate_draft_for_cluster(cluster.id))
+                    asyncio.create_task(generate_gap_for_cluster(cluster.id))
+                    asyncio.create_task(generate_contradiction_for_cluster(cluster.id))
                     
         except Exception as exc:
             logger.error("Draft worker 0 error: %s", exc)

@@ -58,6 +58,7 @@ def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | Non
         "cluster_id": draft.cluster_id,
         "title": draft.title,
         "content": draft.content,
+        "draft_type": getattr(draft, "draft_type", "article") or "article",
         "status": draft.status,
         "note_count": note_count,
         "concept_score": round(concept_score, 1),
@@ -88,13 +89,16 @@ async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "aut
 # ── CRUD ─────────────────────────────────────────────────
 
 @router.get("", response_model=list[DraftOut])
-async def list_drafts(db: AsyncSession = Depends(get_db)):
-    """只回傳已完成生成的草稿（不含 pending）"""
-    result = await db.execute(
-        select(Draft)
-        .where(Draft.status != "pending")
-        .order_by(Draft.created_at.desc())
-    )
+async def list_drafts(
+    type: str = Query("article", description="Filter by draft_type: article, gap, contradiction"),
+    db: AsyncSession = Depends(get_db),
+):
+    """只回傳已完成生成的草稿（不含 pending），可按 type 篩選"""
+    query = select(Draft).where(Draft.status != "pending")
+    # 使用 getattr 確保向下相容（draft_type 欄位可能尚未 migrate）
+    query = query.where(Draft.draft_type == type)
+    query = query.order_by(Draft.created_at.desc())
+    result = await db.execute(query)
     drafts = result.scalars().all()
     cluster_ids = [d.cluster_id for d in drafts if d.cluster_id]
     stats = await _cluster_stats_map(db, cluster_ids)
@@ -178,12 +182,22 @@ async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
 
     await db.commit()
 
-    # 背景觸發重新生成
-    from app.workers.tasks.generate_draft import generate_draft_for_cluster
-    asyncio.create_task(generate_draft_for_cluster(cluster_id))
+    # 背景觸發重新生成（根據 draft_type 選擇對應的生成器）
+    draft_type = getattr(draft, "draft_type", "article") or "article"
+    from app.workers.tasks.generate_draft import (
+        generate_draft_for_cluster,
+        generate_gap_for_cluster,
+        generate_contradiction_for_cluster,
+    )
+    generator = {
+        "article": generate_draft_for_cluster,
+        "gap": generate_gap_for_cluster,
+        "contradiction": generate_contradiction_for_cluster,
+    }.get(draft_type, generate_draft_for_cluster)
+    asyncio.create_task(generator(cluster_id))
 
-    logger.info("重新生成草稿：cluster=%s", cluster_id[:8])
-    return {"status": "regenerating", "cluster_id": cluster_id}
+    logger.info("重新生成 %s：cluster=%s", draft_type, cluster_id[:8])
+    return {"status": "regenerating", "cluster_id": cluster_id, "draft_type": draft_type}
 
 
 @router.delete("/{draft_id}", status_code=204)
