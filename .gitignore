@@ -38,3 +38,14 @@ Thumbs.db
 
 # Uploads (dev)
 uploads/
+
+# Logs
+*.log
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Autoresearch ephemeral artifacts
+autoresearch/results/
+!autoresearch/results/.gitkeep
+autoresearch/experiment_log.jsonl
