@@ -24,6 +24,10 @@ class SettingsPayload(BaseModel):
     max_connections_per_note: int | None = None
     skip_connector_llm_verification: bool | None = None
     draft_max_chars_per_note: int | None = None
+    draft_small_cluster_model: str | None = None
+    draft_small_cluster_threshold: int | None = None
+    chat_model: str | None = None
+    ai_mode: str = "claude_code"  # "claude_code" | "api"
 
 
 class SettingsResponse(BaseModel):
@@ -37,13 +41,17 @@ class SettingsResponse(BaseModel):
     max_connections_per_note: int
     skip_connector_llm_verification: bool
     draft_max_chars_per_note: int
+    draft_small_cluster_model: str
+    draft_small_cluster_threshold: int
     anthropic_key_preview: str
     openai_key_preview: str
     # 目前實際使用的模型（可由 ~/.ainote/config.json 覆寫）
     analyzer_model: str = ""
     connector_model: str = ""
     draft_model: str = ""
+    chat_model: str = ""
     embedding_model: str = ""
+    ai_mode: str = "claude_code"  # "claude_code" | "api"
 
 
 @router.get("", response_model=SettingsResponse)
@@ -62,12 +70,16 @@ async def get_settings():
         max_connections_per_note=settings.max_connections_per_note,
         skip_connector_llm_verification=settings.skip_connector_llm_verification,
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
+        draft_small_cluster_model=settings.draft_small_cluster_model,
+        draft_small_cluster_threshold=settings.draft_small_cluster_threshold,
         anthropic_key_preview=_mask(ak),
         openai_key_preview=_mask(ok),
         analyzer_model=settings.analyzer_model,
         connector_model=settings.connector_model,
         draft_model=settings.draft_model,
+        chat_model=settings.chat_model,
         embedding_model="text-embedding-3-small",
+        ai_mode=cfg.get("ai_mode", "claude_code"),
     )
 
 
@@ -103,6 +115,22 @@ async def update_settings(payload: SettingsPayload):
         cfg["skip_connector_llm_verification"] = bool(payload.skip_connector_llm_verification)
     if payload.draft_max_chars_per_note is not None:
         cfg["draft_max_chars_per_note"] = max(500, min(20_000, int(payload.draft_max_chars_per_note)))
+    if payload.draft_small_cluster_model is not None:
+        v = payload.draft_small_cluster_model.strip()
+        if v:
+            cfg["draft_small_cluster_model"] = v
+        else:
+            cfg.pop("draft_small_cluster_model", None)
+    if payload.draft_small_cluster_threshold is not None:
+        cfg["draft_small_cluster_threshold"] = max(0, min(500, int(payload.draft_small_cluster_threshold)))
+    if payload.chat_model is not None:
+        v = payload.chat_model.strip()
+        if v:
+            cfg["chat_model"] = v
+        else:
+            cfg.pop("chat_model", None)
+    if payload.ai_mode in ("claude_code", "api"):
+        cfg["ai_mode"] = payload.ai_mode
 
     # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
     await asyncio.to_thread(save_config, cfg)
@@ -125,12 +153,16 @@ async def update_settings(payload: SettingsPayload):
         max_connections_per_note=settings.max_connections_per_note,
         skip_connector_llm_verification=settings.skip_connector_llm_verification,
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
+        draft_small_cluster_model=settings.draft_small_cluster_model,
+        draft_small_cluster_threshold=settings.draft_small_cluster_threshold,
         anthropic_key_preview=_mask(ak),
         openai_key_preview=_mask(ok),
         analyzer_model=settings.analyzer_model,
         connector_model=settings.connector_model,
         draft_model=settings.draft_model,
+        chat_model=settings.chat_model,
         embedding_model="text-embedding-3-small",
+        ai_mode=cfg.get("ai_mode", "claude_code"),
     )
 
 
@@ -215,6 +247,13 @@ async def _do_rebuild_embeddings():
         _rebuild_status["running"] = False
         _rebuild_status["error"] = str(exc)
         logger.error(f"Embedding rebuild failed: {exc}")
+
+
+@router.get("/token-stats")
+async def get_token_stats():
+    """Return token usage stats accumulated since server start."""
+    from app.services.token_tracker import token_tracker
+    return token_tracker.snapshot()
 
 
 def _mask(key: str) -> str:

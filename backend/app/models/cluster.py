@@ -16,6 +16,9 @@ class TopicCluster(Base):
     concept_score: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String(20), default="growing")
     last_updated: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
+    supercluster_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("superclusters.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     note_memberships: Mapped[list["TopicClusterNote"]] = relationship("TopicClusterNote", back_populates="cluster", cascade="all, delete-orphan")
     drafts: Mapped[list["Draft"]] = relationship("Draft", back_populates="cluster")

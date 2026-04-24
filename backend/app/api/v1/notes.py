@@ -17,7 +17,7 @@ from app.schemas.note import (
     NormalizeTextBulkBody,
     ReanalyzeNoteResponse,
 )
-from app.config import settings as app_settings
+from app.config import settings as app_settings, claude_code_available
 import asyncio
 from datetime import datetime
 from app.workers.tasks.process_note import process_note
@@ -170,7 +170,7 @@ async def list_note_ids(
 async def get_notes_stats(db: AsyncSession = Depends(get_db)):
     """Return note counts by status and estimated queue time."""
     counts = {}
-    for status in ["pending", "processing", "ready", "error", "junk"]:
+    for status in ["pending", "processing", "linking_pending", "ready", "error", "junk"]:
         count = (
             await db.execute(
                 select(func.count()).select_from(Note).where(Note.status == status)
@@ -195,7 +195,7 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         )
     ).scalar_one()
 
-    queued = counts["pending"] + counts["processing"]
+    queued = counts["pending"] + counts["processing"] + counts.get("linking_pending", 0)
     queued_for_analysis = pending_ready_analysis + counts["processing"]
     from app.workers.queue_manager import ANALYSIS_CONCURRENCY
     from app.workers import analysis_circuit
@@ -228,7 +228,8 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         "pending": counts["pending"],
         "pending_awaits_text_clean": pending_awaits_clean,
         "pending_ready_for_analysis": pending_ready_analysis,
-        "processing": counts["processing"],
+        "processing": counts["processing"] + counts.get("linking_pending", 0),
+        "linking_pending": counts.get("linking_pending", 0),
         "ready": counts["ready"],
         "error": counts["error"],
         "junk": counts["junk"],
@@ -291,7 +292,7 @@ async def reanalyze_notes_bulk(body: ReanalyzeBulkBody, db: AsyncSession = Depen
         )
         target_ids = [str(r[0]) for r in rows.all()]
 
-    analysis_queued = app_settings.anthropic_configured
+    analysis_queued = claude_code_available()
     if not target_ids:
         return ReanalyzeBulkResponse(reset=0, queued=0, analysis_queued=analysis_queued)
 
@@ -400,7 +401,7 @@ async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
     note.abstract_weight = 0.0
     note.error_message = None
     await db.commit()
-    analysis_queued = app_settings.anthropic_configured
+    analysis_queued = claude_code_available()
     if analysis_queued:
         from app.workers.queue_manager import enqueue
         await enqueue(str(note.id))

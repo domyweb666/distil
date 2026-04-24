@@ -20,9 +20,11 @@ from app.workers import analysis_circuit
 
 logger = logging.getLogger(__name__)
 
-# Stage 1：一次只跑一筆分析，避免 API 錯誤時大量並行、也符合「一筆接一筆」預期
-ANALYSIS_CONCURRENCY = 1
-_LINKING_CONCURRENCY = 1     # Stage 2 — 一次只跑一個，避免 SQLite 鎖定
+# Stage 1：並行分析 worker 數量。
+# 3 可將吞吐量提升 3x，同時仍保有足夠的 rate-limit 緩衝。
+# 若 Claude 回傳 429（rate_limit）熔斷器會自動暫停整列。
+ANALYSIS_CONCURRENCY = 5
+_LINKING_CONCURRENCY = 1     # Stage 2 — 一次只跑一個，避免資料庫鎖定
 _ANALYSIS_POLL        = 3     # seconds between polls for pending notes
 _LINKING_POLL          = 10    # seconds between polls for unlinked notes
 
@@ -49,8 +51,11 @@ async def start():
     # Stage 3 workers: Draft checker
     asyncio.create_task(_draft_worker(), name="draft-worker-0")
 
+    # Stage 4 worker: SuperCluster auto-assign
+    asyncio.create_task(_supercluster_worker(), name="supercluster-worker-0")
+
     logger.info(
-        "Queue manager started (%d analysis workers, %d linking workers, 1 draft worker)",
+        "Queue manager started (%d analysis workers, %d linking workers, 1 draft worker, 1 supercluster worker)",
         ANALYSIS_CONCURRENCY, _LINKING_CONCURRENCY
     )
 
@@ -73,8 +78,8 @@ async def _analysis_worker(worker_id: int):
     """Persistent worker: pick pending → Stage 1 → pick next."""
     while True:
         try:
-            from app.config import settings
-            if not settings.anthropic_configured:
+            from app.config import claude_code_available
+            if not claude_code_available():
                 await asyncio.sleep(_ANALYSIS_POLL)
                 continue
             if analysis_circuit.is_open():
@@ -107,8 +112,8 @@ async def _revert_processing_to_pending(note_id: str) -> None:
 async def _run_analysis(note_id: str):
     """Run Stage 1 (Claude analysis) for a single note."""
     try:
-        from app.config import settings
-        if not settings.anthropic_configured:
+        from app.config import claude_code_available
+        if not claude_code_available():
             return
         if analysis_circuit.is_open():
             await _revert_processing_to_pending(note_id)
@@ -172,6 +177,10 @@ async def _linking_worker(worker_id: int):
         from app.models.note import Note
         from sqlalchemy import select, func
         async with AsyncSessionLocal() as db:
+            linking_pending_count = (await db.execute(
+                select(func.count()).select_from(Note)
+                .where(Note.status == "linking_pending")
+            )).scalar_one()
             unlinked = (await db.execute(
                 select(func.count()).select_from(Note)
                 .where(Note.status == "ready")
@@ -182,7 +191,10 @@ async def _linking_worker(worker_id: int):
                 .where(Note.status == "ready")
                 .where(Note.embedding.isnot(None))
             )).scalar_one()
-            logger.info("Linking worker %d: ready=%d (linked=%d, unlinked=%d)", worker_id, linked + unlinked, linked, unlinked)
+            logger.info(
+                "Linking worker %d: linking_pending=%d, ready=%d (linked=%d, legacy_unlinked=%d)",
+                worker_id, linking_pending_count, linked + unlinked, linked, unlinked,
+            )
     except Exception:
         pass
 
@@ -219,28 +231,26 @@ async def _run_linking(note_id: str):
 
 
 async def _pick_one_unlinked() -> str | None:
-    """Find a 'ready' note that hasn't been embedded yet."""
+    """Find a note waiting for Stage 2 (linking_pending first, then legacy ready-without-embedding)."""
     from app.db.session import AsyncSessionLocal
     from app.models.note import Note
-    from sqlalchemy import select, func
+    from sqlalchemy import select, func, or_
 
     async with AsyncSessionLocal() as db:
-        # 先統計有多少待連結筆記
-        total_unlinked = (await db.execute(
-            select(func.count()).select_from(Note)
-            .where(Note.status == "ready")
-            .where(Note.embedding.is_(None))
-        )).scalar_one()
-
-        if total_unlinked > 0:
-            logger.debug("待連結筆記數量: %d", total_unlinked)
-
+        # 優先取 linking_pending（Stage 1 剛完成），其次取 ready 但無 embedding 的舊版資料
         result = await db.execute(
-            select(Note.id)
-            .where(Note.status == "ready")
+            select(Note.id, Note.status)
+            .where(or_(
+                Note.status == "linking_pending",
+                Note.status == "ready",
+            ))
             .where(Note.embedding.is_(None))
-            # 剛完成 Stage 1 的筆記 updated_at 最新，優先連結（避免永遠卡在大量舊匯入之後）
-            .order_by(Note.updated_at.desc(), Note.id.desc())
+            .order_by(
+                # linking_pending 優先（status 字母序 l < r）
+                Note.status.asc(),
+                Note.updated_at.desc(),
+                Note.id.desc(),
+            )
             .limit(1)
         )
         row = result.first()
@@ -253,69 +263,105 @@ async def _pick_one_unlinked() -> str | None:
 # Stage 3: Draft Debounce Worker
 # ──────────────────────────────────────────────
 
-async def _draft_worker():
-    """Poll for clusters that reached the threshold and passed the debounce period."""
-    # 啟動後等待 15 秒，避免與其他初始化搶奪資源
-    await asyncio.sleep(15)
-    
-    logger.info("Draft worker 0: started")
-    
+async def run_draft_check_once(*, force_bypass_debounce: bool = False, limit: int = 5) -> dict:
+    """Scan growing clusters once and trigger draft generation for any that meet thresholds.
+
+    Returns a diagnostic dict with four counters so callers (manual trigger endpoint
+    or the background worker loop) can report what happened.
+
+    - ``force_bypass_debounce``: when True, ignores the ``draft_debounce_minutes``
+      cutoff. Used by the manual-trigger API; background worker keeps debounce.
+    - ``limit``: max clusters to process per invocation (guards against a flood of
+      Claude calls when many clusters happen to cross threshold simultaneously).
+    """
     from app.config import settings
     from app.db.session import AsyncSessionLocal
     from sqlalchemy import select, func
     from app.models.cluster import TopicCluster, TopicClusterNote
     from datetime import datetime, timedelta
-    
+
+    clusters_scanned = 0
+    clusters_queued = 0
+    clusters_below_threshold = 0
+    clusters_in_debounce = 0
+
+    async with AsyncSessionLocal() as db:
+        debounce_cutoff = (datetime.utcnow() - timedelta(minutes=settings.draft_debounce_minutes)).isoformat()
+
+        # Candidate query: growing clusters above the concept threshold
+        stmt = (
+            select(TopicCluster)
+            .where(TopicCluster.status == "growing")
+            .where(TopicCluster.concept_score >= settings.article_threshold)
+        )
+        if not force_bypass_debounce:
+            stmt = stmt.where(TopicCluster.last_updated < debounce_cutoff)
+        stmt = stmt.limit(limit)
+
+        result = await db.execute(stmt)
+        clusters = result.scalars().all()
+
+        # If bypassing, we still want to know how many would have been skipped by debounce
+        if force_bypass_debounce:
+            debounce_count_stmt = (
+                select(func.count())
+                .select_from(TopicCluster)
+                .where(TopicCluster.status == "growing")
+                .where(TopicCluster.concept_score >= settings.article_threshold)
+                .where(TopicCluster.last_updated >= debounce_cutoff)
+            )
+            clusters_in_debounce = (await db.execute(debounce_count_stmt)).scalar_one()
+
+        for cluster in clusters:
+            clusters_scanned += 1
+            note_cnt = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(TopicClusterNote)
+                    .where(TopicClusterNote.cluster_id == cluster.id)
+                )
+            ).scalar_one()
+            min_notes = settings.min_cluster_notes_for_draft
+            if note_cnt < min_notes:
+                clusters_below_threshold += 1
+                logger.info(
+                    "Draft check: skip cluster=%s (notes=%d < min=%d)",
+                    cluster.id[:8], note_cnt, min_notes,
+                )
+                continue
+
+            logger.info("Draft check: 觸發草稿生成 cluster=%s (force=%s)", cluster.id[:8], force_bypass_debounce)
+            cluster.status = "ready"
+            await db.flush()
+            await db.commit()
+
+            from app.workers.tasks.generate_draft import generate_draft_for_cluster
+            # Only auto-generate the article draft; gap + contradiction are generated
+            # lazily when the user opens /gaps or /contradictions pages.
+            asyncio.create_task(generate_draft_for_cluster(cluster.id))
+            clusters_queued += 1
+
+    return {
+        "clusters_scanned": clusters_scanned,
+        "clusters_queued": clusters_queued,
+        "clusters_below_threshold": clusters_below_threshold,
+        "clusters_in_debounce": clusters_in_debounce,
+    }
+
+
+async def _draft_worker():
+    """Background loop: poll for clusters past debounce and trigger draft generation."""
+    # 啟動後等待 15 秒，避免與其他初始化搶奪資源
+    await asyncio.sleep(15)
+
+    logger.info("Draft worker 0: started")
+
     while True:
         try:
-            async with AsyncSessionLocal() as db:
-                # 找出最後更新時間早於 (現在 - 防抖分鐘數) 的叢集
-                debounce_cutoff = (datetime.utcnow() - timedelta(minutes=settings.draft_debounce_minutes)).isoformat()
-                
-                result = await db.execute(
-                    select(TopicCluster)
-                    .where(TopicCluster.status == "growing")
-                    .where(TopicCluster.concept_score >= settings.article_threshold)
-                    .where(TopicCluster.last_updated < debounce_cutoff)
-                    .limit(5)
-                )
-                
-                clusters = result.scalars().all()
-                for cluster in clusters:
-                    note_cnt = (
-                        await db.execute(
-                            select(func.count())
-                            .select_from(TopicClusterNote)
-                            .where(TopicClusterNote.cluster_id == cluster.id)
-                        )
-                    ).scalar_one()
-                    min_notes = settings.min_cluster_notes_for_draft
-                    if note_cnt < min_notes:
-                        logger.info(
-                            "Draft worker 0: skip cluster=%s (notes=%d < min_cluster_notes=%d)",
-                            cluster.id[:8],
-                            note_cnt,
-                            min_notes,
-                        )
-                        continue
-
-                    logger.info("Draft worker 0: 觸發草稿生成 cluster=%s", cluster.id[:8])
-                    cluster.status = "ready"
-                    await db.flush()
-                    await db.commit()
-
-                    from app.workers.tasks.generate_draft import (
-                        generate_draft_for_cluster,
-                        generate_gap_for_cluster,
-                        generate_contradiction_for_cluster,
-                    )
-                    asyncio.create_task(generate_draft_for_cluster(cluster.id))
-                    asyncio.create_task(generate_gap_for_cluster(cluster.id))
-                    asyncio.create_task(generate_contradiction_for_cluster(cluster.id))
-                    
+            await run_draft_check_once(force_bypass_debounce=False)
         except Exception as exc:
             logger.error("Draft worker 0 error: %s", exc)
-            
+
         # 每分鐘巡邏一次
         await asyncio.sleep(60)
 
@@ -324,19 +370,53 @@ async def _draft_worker():
 # Startup helpers
 # ──────────────────────────────────────────────
 
+async def _supercluster_worker():
+    """Background loop: every 30 minutes, assign unassigned clusters to superclusters.
+
+    On first boot, if there are >= 20 unassigned clusters and no superclusters exist,
+    this triggers a full rebuild to bootstrap the domain map. After that, incremental
+    assignment handles new clusters one-by-one without resetting existing assignments.
+    """
+    # 啟動後等 90 秒，讓其他 worker 先初始化（embedding / clustering 先跑）
+    await asyncio.sleep(90)
+    logger.info("Supercluster worker 0: started, polling every 30 min")
+
+    while True:
+        try:
+            from app.services.ai.supercluster import auto_assign_unassigned
+            result = await auto_assign_unassigned()
+            if result.get("rebuilt"):
+                logger.info("Supercluster worker: triggered bootstrap full rebuild")
+            elif result.get("assigned", 0) > 0:
+                logger.info("Supercluster worker: %s", result)
+        except Exception as exc:
+            logger.error("Supercluster worker error: %s", exc)
+
+        await asyncio.sleep(1800)  # 30 分鐘
+
+
 async def _reset_stuck_notes():
-    """Reset notes that were left in 'processing' state from a previous crash."""
+    """Reset notes left in transient states from a previous crash back to pending."""
     from app.db.session import AsyncSessionLocal
     from app.models.note import Note
     from sqlalchemy import update
 
     async with AsyncSessionLocal() as db:
-        result = await db.execute(
+        # processing: Stage 1 was in progress
+        r1 = await db.execute(
             update(Note)
             .where(Note.status == "processing")
             .values(status="pending")
         )
-        count = result.rowcount
+        # linking_pending: Stage 1 finished but Stage 2 never started (crash between stages)
+        r2 = await db.execute(
+            update(Note)
+            .where(Note.status == "linking_pending")
+            .values(status="pending")
+        )
         await db.commit()
-        if count:
-            logger.info("Reset %d stuck-processing notes → pending", count)
+        total = r1.rowcount + r2.rowcount
+        if r1.rowcount:
+            logger.info("Reset %d stuck-processing notes → pending", r1.rowcount)
+        if r2.rowcount:
+            logger.info("Reset %d linking_pending notes → pending (Stage 2 incomplete)", r2.rowcount)

@@ -10,6 +10,7 @@ class DraftOut(BaseModel):
     status: str
     note_count: int = 0
     concept_score: float = 0.0
+    threshold_progress: float = 0.0  # concept_score / article_threshold, clamped [0, 1]
     created_at: str
     updated_at: str
 

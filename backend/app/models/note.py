@@ -20,6 +20,7 @@ class SourceType(str, enum.Enum):
 class NoteStatus(str, enum.Enum):
     pending = "pending"
     processing = "processing"
+    linking_pending = "linking_pending"  # Stage 1 完成，等待 Stage 2 執行
     ready = "ready"
     error = "error"
     junk = "junk"      # AI 判斷為垃圾/亂碼，移至廢棄區等待人工審核

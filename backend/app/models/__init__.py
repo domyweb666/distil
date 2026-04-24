@@ -2,6 +2,9 @@ from app.models.note import Note
 from app.models.tag import Tag, NoteTag
 from app.models.connection import Connection
 from app.models.cluster import TopicCluster, TopicClusterNote
+from app.models.supercluster import SuperCluster
 from app.models.draft import Draft
 from app.models.notification import Notification
 from app.models.draft_version import DraftVersion
+from app.models.learning_path import LearningPath
+from app.models.draft_prerequisite import DraftPrerequisite

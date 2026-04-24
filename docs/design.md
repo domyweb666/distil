@@ -1,0 +1,153 @@
+# design.md — SeedNote 系統藍圖
+
+> 目的：讓 Claude 在動程式碼前，先看得懂「資料怎麼流、worker 怎麼分工」。  
+> 本檔聚焦**邏輯骨架**，具體閾值與成本旋鈕在 [`tuning.md`](tuning.md)。
+
+---
+
+## 1. 核心實體（Domain Model）
+
+```
+Note  ──N:M──>  TopicCluster  ──N:1──>  SuperCluster
+  │                │                        │
+  │                ├── DraftVersion         └── LearningPath
+  │                        （當 score 過門檻時觸發）
+  └── Connection (note ↔ note，經驗證的語義關係)
+```
+
+| 實體 | 意義 | 關鍵欄位 |
+| --- | --- | --- |
+| `Note` | 使用者餵進來的原始筆記 | `raw_content` / `processed_text` / `summary` / `embedding(Vector 1536)` / `status` |
+| `TopicCluster` | 語義相近的 note 集合（最小單位） | `centroid` / `concept_score` / `status("growing" / ...)` |
+| `SuperCluster` | 領域層級聚合（例如「區塊鏈」「機器學習」） | `centroid` / `cluster_count` / `concept_score 加總` |
+| `LearningPath` | AI 排序後的閱讀順序 | `ordered_draft_ids` / `step_explanations` |
+| `Connection` | 經驗證的 note 對 note 連結 | `strength` |
+| `DraftVersion` | 從 cluster 生成的結構化草稿 | iterative，同一 cluster 多版本 |
+| `TopicClusterNote` | 中介表，帶 membership weight | `membership: float` |
+
+---
+
+## 2. Note 狀態機
+
+```
+pending ──(analyzer worker)──> processing ──> linking_pending
+                                    │              │
+                                    │              └──(connector worker)──> ready
+                                    │
+                                    └─(failure)─> error
+                                    └─(policy)──> junk   (太短/無意義，skip 後續)
+```
+
+- `junk`：`processed_text` < 100 字、純 URL 貼文、OCR 失敗等。不進 cluster。
+- `error`：LLM 呼叫失敗 / embedding 失敗。由 `queue_manager` 的 mock window event 定期掃回 `pending` 重試。
+- **不要直接砍 row**：卡住的 note 用 status 復原，不要 `DELETE`。
+
+---
+
+## 3. Worker 架構
+
+`backend/app/workers/queue_manager.py` 啟動時 spawn 四個 async worker，彼此透過 DB status 欄位交接：
+
+| Worker | 檔案 | 吃什麼 | 吐什麼 |
+| --- | --- | --- | --- |
+| **Analysis** | `tasks/process_note.py` | `status = pending` | 抽 summary / 概念分數 / embedding，status → `linking_pending` |
+| **Linking** | (connector in `process_note.py` / dedicated) | `status = linking_pending` | 建 Connection、把 note 丟進 cluster，status → `ready` |
+| **Draft** | `tasks/generate_draft.py` | cluster.concept_score 過 threshold | 產生 `DraftVersion`，寫回 cluster |
+| **SuperCluster** | `tasks/supercluster_name.py` + `services/ai/supercluster.py` | 新 / 變動的 cluster | 重算 centroid、併入或新建 SuperCluster |
+
+另有：
+
+- `tasks/prerequisite_analysis.py` — 分析 draft 之間的先修關係（`DraftPrerequisite`）
+- `tasks/learning_path.py` — 用先修關係產生閱讀路徑
+
+### Circuit Breaker
+
+`queue_manager` 觀察連續失敗率，達閾值時暫停對應 worker 一段時間（避免 API rate limit 黑洞）。恢復後自動拉起。詳見 [`tuning.md`](tuning.md#circuit-breaker)。
+
+---
+
+## 4. LLM 呼叫路徑
+
+**統一入口**：`backend/app/services/ai/claude_code_client.py` 的 `run_once()`
+
+```
+worker / service
+    └─> claude_code_client.run_once(prompt, model=...)
+            ├─ token_tracker（計帳、扣額度）
+            ├─ Claude Agent SDK CLI（不是 anthropic.Messages）
+            └─ 失敗 → raise → worker 捕捉 → circuit breaker
+```
+
+不要繞過這層直接 `from anthropic import Anthropic`。
+
+### 模型路由決策樹
+
+```
+是 analyzer / connector / chat？      → analyzer_model / connector_model / chat_model (Haiku 4.5)
+是 draft？
+    └── cluster.note_count < draft_small_cluster_threshold (10)？
+              是 → draft_small_cluster_model (Haiku)
+              否 → draft_model (Sonnet 4.6)
+```
+
+所有模型 ID **必經** `_normalize_anthropic_model()`，已下架的 legacy ID 會自動映射到現行預設。
+
+---
+
+## 5. Embedding 策略
+
+- 模型：OpenAI `text-embedding-3-small`（1536 維）
+- 寫入時機：analyzer worker 完成 `processed_text` 後立刻算 embedding。
+- Centroid 重算時機：
+  - cluster 有新 note 加入 / 移除時
+  - supercluster 掃描時（整批 cluster centroid 做 cosine）
+- 存儲：pgvector 欄位，`ivfflat` 索引。
+
+---
+
+## 6. Draft 觸發條件
+
+`cluster.concept_score` 是該 cluster 內所有 note concept 分數加權總和。
+
+觸發條件同時滿足：
+
+1. `concept_score >= article_threshold`（預設 10）
+2. `cluster.note_count >= min_cluster_notes_for_draft`（預設 2）
+3. 距上次為此 cluster 產 draft 已超過 `draft_debounce_minutes`（預設 10 分鐘）
+
+滿足後進 draft 佇列，由 Draft worker 處理。
+
+---
+
+## 7. API 層
+
+`backend/app/api/v1/` 下每個主題一個 router：
+
+- `notes.py` — CRUD + 上傳 + re-process
+- `clusters.py` / `superclusters.py` / `graph.py` — 視覺化與導覽
+- `drafts.py` — 草稿列表 / 版本 / 編輯 / 匯出
+- `search.py` — 向量語義搜尋
+- `chat.py` — 針對筆記庫的 RAG 對話
+- `settings.py` — threshold / API key / data_dir 的 UI 端管理
+
+全部走 async；SSE 推播在 `main.py` 掛載。
+
+---
+
+## 8. 前端（簡述）
+
+詳細前端架構待寫（若需要可新建 `docs/frontend.md`）。目前重點：
+
+- Next.js 14 App Router
+- 狀態管理走 React Query v5（server state）
+- 樣式全部 Tailwind，不寫額外 CSS 檔
+- SSE 訂閱通知 → 更新 React Query cache
+- `frontend-legacy/` 是舊版，不要動
+
+---
+
+## 9. 延伸閱讀
+
+- [`tuning.md`](tuning.md) — 所有 threshold / 成本旋鈕
+- [`lessons_learned.md`](lessons_learned.md) — 已知地雷
+- [`../CLAUDE.md`](../CLAUDE.md) — 風格鐵律、工作守則

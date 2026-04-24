@@ -1,9 +1,10 @@
 """
 Cluster assignment and article readiness threshold detection.
 """
+import asyncio
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from app.config import settings
 from app.models.note import Note
@@ -34,6 +35,29 @@ async def assign_cluster_and_check_threshold(db: AsyncSession, note: Note):
 
     if cluster.status == "growing" and cluster.concept_score >= settings.article_threshold:
         logger.info("🎉 叢集 %s 達到門檻！進入靜默期，等待自動合併成草稿...", cluster.id[:8])
+
+    # Auto-name the cluster once it has ≥ 3 notes and no name yet
+    if not cluster.name:
+        note_count_row = (await db.execute(
+            select(func.count()).select_from(TopicClusterNote)
+            .where(TopicClusterNote.cluster_id == cluster.id)
+        )).scalar_one()
+        if note_count_row >= 3:
+            from app.workers.tasks.generate_draft import name_cluster
+            asyncio.create_task(
+                name_cluster(cluster.id),
+                name=f"name-cluster-{cluster.id}",
+            )
+
+    # v2: Incrementally assign new / unassigned clusters to the domain (supercluster) layer.
+    # asyncio.create_task defers execution past the current await, so the cluster will already
+    # be committed in process_note.py before this task actually runs.
+    if not getattr(cluster, "supercluster_id", None):
+        from app.services.ai.supercluster import assign_to_supercluster
+        asyncio.create_task(
+            assign_to_supercluster(cluster.id),
+            name=f"sc-assign-{cluster.id}",
+        )
 
 
 async def _find_or_create_cluster(db: AsyncSession, note: Note) -> TopicCluster:

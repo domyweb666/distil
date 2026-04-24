@@ -131,18 +131,27 @@ class Settings:
         return float(get_setting("cluster_assignment_threshold", "0.65"))
 
     @property
+    def supercluster_similarity_threshold(self) -> float:
+        """Supercluster rebuild：叢集 centroid 與既有 supercluster centroid 的
+        cosine 相似度超過此值即指派；低於此值則新建 supercluster。
+        預設 0.55 比 cluster_assignment_threshold 寬鬆，讓幾千個底層叢集可以收斂到
+        大約 50–200 個「領域」。"""
+        return max(0.30, min(0.95, float(get_setting("supercluster_similarity_threshold", "0.55"))))
+
+    @property
     def max_connections_per_note(self) -> int:
         # 預設由 10 降至 6，降低每筆筆記 Stage2 的 Anthropic 呼叫上限
         return int(get_setting("max_connections_per_note", "3"))
 
     @property
     def skip_connector_llm_verification(self) -> bool:
-        """為 True 時僅依向量相似度建立連結，不呼叫 Claude 逐對驗證（省錢，誤連風險較高）。"""
-        raw = load_config().get("skip_connector_llm_verification", False)
+        """為 True 時僅依向量相似度建立連結，不呼叫 Claude 逐對驗證（省錢，誤連風險較高）。
+        預設 True — 訂閱週限額相對稀缺，多數用戶不希望每新筆記都燒 N 次 Haiku 驗證。"""
+        raw = load_config().get("skip_connector_llm_verification", True)
         if isinstance(raw, bool):
             return raw
         if raw is None:
-            return False
+            return True
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
@@ -164,6 +173,17 @@ class Settings:
     def draft_model(self) -> str:
         raw = get_setting("draft_model", _DEFAULT_DRAFT_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
+
+    @property
+    def draft_small_cluster_model(self) -> str:
+        """小叢集 draft 改用的便宜模型（預設 Haiku）。"""
+        raw = get_setting("draft_small_cluster_model", _DEFAULT_ANALYZER_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+
+    @property
+    def draft_small_cluster_threshold(self) -> int:
+        """叢集筆記數 < 此值時改用 draft_small_cluster_model（Haiku）。設 0 強制永遠用 draft_model。"""
+        return max(0, int(get_setting("draft_small_cluster_threshold", "10")))
 
     @property
     def chat_model(self) -> str:
@@ -188,6 +208,12 @@ class Settings:
 
 
 settings = Settings()
+
+
+def claude_code_available() -> bool:
+    """Return True if the claude CLI is in PATH (required by Agent SDK)."""
+    import shutil
+    return shutil.which("claude") is not None
 
 
 # Shortcut helpers used by other modules

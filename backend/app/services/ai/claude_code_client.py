@@ -1,0 +1,127 @@
+"""
+Thin wrapper around Claude Agent SDK for Claude Code subscription-based LLM calls.
+Replaces direct Anthropic API (anthropic.AsyncAnthropic) — uses the local `claude` CLI
+(Max/Pro subscription) so no API key is needed.
+
+Public API:
+  is_available()      → bool
+  run_once(...)       → str           (non-streaming, for analyzer/connector/draft)
+  run_stream(...)     → AsyncIterator (streaming, for chat SSE endpoint)
+  _record_llm_tokens(token_stats, result_msg)  (shared util; also imported by draft_generator)
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+from typing import AsyncIterator, Any
+
+from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock
+
+logger = logging.getLogger(__name__)
+
+
+def is_available() -> bool:
+    """Return True if the claude CLI is reachable (Agent SDK requires it)."""
+    return shutil.which("claude") is not None
+
+
+def _record_llm_tokens(token_stats: dict | None, result_msg: Any) -> None:
+    """
+    Extract token usage from a ResultMessage into the token_stats accumulator.
+    Falls back to a proxy counter when the SDK does not report token counts
+    (e.g. subscription usage where cost tracking is not exposed).
+    """
+    if token_stats is None:
+        return
+    usage: dict = getattr(result_msg, "usage", None) or {}
+    model_usage: dict = getattr(result_msg, "model_usage", None) or {}
+    combined = {**model_usage, **usage}  # usage takes precedence over model_usage
+    inp = combined.get("input_tokens")
+    out = combined.get("output_tokens")
+    if inp is not None:
+        token_stats["api_in"] = token_stats.get("api_in", 0) + int(inp)
+        token_stats["api_out"] = token_stats.get("api_out", 0) + int(out or 0)
+    else:
+        # Subscription mode — token counts not exposed; increment call counter
+        token_stats["proxy"] = token_stats.get("proxy", 0) + 1
+
+
+async def run_once(
+    prompt: str,
+    *,
+    system: str | None = None,
+    model: str | None = None,
+    max_tokens: int | None = None,  # noqa: ARG001 — accepted for API compat, not enforced
+    token_stats: dict | None = None,
+) -> str:
+    """
+    One-shot Claude query via Agent SDK. Returns complete response text.
+    Used by: analyzer.py, connector.py, draft_generator.py
+
+    Raises exceptions on SDK failure — callers should catch and fall back.
+    """
+    opts = ClaudeAgentOptions(
+        system_prompt=system,
+        model=model,
+        allowed_tools=[],   # disable all agentic tool use
+        max_turns=1,
+    )
+    parts: list[str] = []
+    async for msg in query(prompt=prompt, options=opts):
+        if isinstance(msg, AssistantMessage):
+            for block in msg.content:
+                if isinstance(block, TextBlock):
+                    parts.append(block.text)
+        elif isinstance(msg, ResultMessage):
+            _record_llm_tokens(token_stats, msg)
+            if msg.is_error:
+                raise RuntimeError(
+                    f"Claude Code SDK returned error: {msg.errors or msg.result}"
+                )
+    return "".join(parts)
+
+
+async def run_stream(
+    prompt: str,
+    *,
+    system: str | None = None,
+    model: str | None = None,
+    history: list[dict] | None = None,
+) -> AsyncIterator[str]:
+    """
+    Streaming Claude query via Agent SDK. Yields text chunks as they arrive.
+    Used by: chat.py SSE endpoint.
+
+    History serialisation: the Agent SDK query() is one-shot (stateless), so prior
+    turns from the client are serialised into the prompt as a transcript.
+    """
+    full_prompt = prompt
+    if history:
+        turns = [
+            f"[{'使用者' if m.get('role') == 'user' else '助理'}]: {m.get('content', '')}"
+            for m in history
+            if m.get("role") in ("user", "assistant") and m.get("content")
+        ]
+        if turns:
+            full_prompt = (
+                "（前次對話）\n"
+                + "\n".join(turns)
+                + "\n\n（本次問題）\n"
+                + prompt
+            )
+
+    opts = ClaudeAgentOptions(
+        system_prompt=system,
+        model=model,
+        allowed_tools=[],
+        max_turns=1,
+    )
+    async for msg in query(prompt=full_prompt, options=opts):
+        if isinstance(msg, AssistantMessage):
+            for block in msg.content:
+                if isinstance(block, TextBlock):
+                    yield block.text
+        elif isinstance(msg, ResultMessage) and msg.is_error:
+            raise RuntimeError(
+                f"Claude Code SDK returned error: {msg.errors or msg.result}"
+            )

@@ -12,6 +12,7 @@ from app.models.draft import Draft
 from app.models.draft_version import DraftVersion
 from app.models.cluster import TopicCluster, TopicClusterNote
 from app.schemas.draft import DraftOut, DraftUpdate
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -53,6 +54,8 @@ def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | Non
             note_count, concept_score = stats.get(draft.cluster_id, (0, 0.0))
         else:
             note_count, concept_score = 0, 0.0
+    threshold = settings.article_threshold
+    threshold_progress = min(1.0, concept_score / threshold) if threshold > 0 else 0.0
     return {
         "id": draft.id,
         "cluster_id": draft.cluster_id,
@@ -62,6 +65,7 @@ def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | Non
         "status": draft.status,
         "note_count": note_count,
         "concept_score": round(concept_score, 1),
+        "threshold_progress": round(threshold_progress, 3),
         "created_at": draft.created_at,
         "updated_at": draft.updated_at,
     }
@@ -86,11 +90,111 @@ async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "aut
     db.add(version)
 
 
+# ── Manual trigger ───────────────────────────────────────
+
+@router.post("/generate-analysis")
+async def generate_analysis_drafts(db: AsyncSession = Depends(get_db)):
+    """Lazy-generate gap + contradiction + insight drafts for all ready clusters that don't have them yet.
+
+    Called when the user opens /gaps, /contradictions, or /insights so we only pay for AI
+    when someone actually looks at the analysis — not on every cluster threshold crossing.
+    """
+    from sqlalchemy import select, and_
+    from app.models.cluster import TopicCluster
+    import asyncio
+
+    # Find clusters that already have a completed article draft.
+    # （早期版本依賴 cluster.status == "ready"，但 article 完成後叢集會被翻成
+    #  "drafted"，"ready" 只存在於生成中的短暫窗口，導致 analysis 永遠抓不到。）
+    article_drafts_result = await db.execute(
+        select(Draft.cluster_id).where(
+            Draft.draft_type == "article",
+            Draft.status != "pending",
+            Draft.cluster_id.isnot(None),
+        )
+    )
+    ready_ids = list({str(r[0]) for r in article_drafts_result.fetchall() if r[0]})
+
+    if not ready_ids:
+        return {"queued": 0, "already_exists": 0}
+
+    analysis_types = ("gap", "contradiction", "insight")
+
+    # Find which of those already have analysis drafts
+    existing_result = await db.execute(
+        select(Draft.cluster_id, Draft.draft_type)
+        .where(Draft.cluster_id.in_(ready_ids))
+        .where(Draft.draft_type.in_(analysis_types))
+    )
+    existing: dict[str, set[str]] = {}
+    for cid, dtype in existing_result.fetchall():
+        existing.setdefault(str(cid), set()).add(dtype)
+
+    from app.workers.tasks.generate_draft import (
+        generate_gap_for_cluster,
+        generate_contradiction_for_cluster,
+        generate_insight_for_cluster,
+    )
+
+    generators = {
+        "gap": generate_gap_for_cluster,
+        "contradiction": generate_contradiction_for_cluster,
+        "insight": generate_insight_for_cluster,
+    }
+
+    queued = 0
+    already_exists = 0
+    for cid in ready_ids:
+        has = existing.get(cid, set())
+        for dtype in analysis_types:
+            if dtype not in has:
+                asyncio.create_task(generators[dtype](cid))
+                queued += 1
+            else:
+                already_exists += 1
+
+    logger.info("generate-analysis: queued=%d, already_exists=%d", queued, already_exists)
+    return {"queued": queued, "already_exists": already_exists}
+
+
+@router.post("/generate")
+async def generate_drafts_now():
+    """手動觸發一次性草稿掃描（跳過 10 分鐘 debounce）。
+
+    與背景 `_draft_worker` 共用邏輯，但 force_bypass_debounce=True 表示不等待
+    冷靜期。回傳本次掃描的統計，讓前端 UI 能顯示「為什麼沒產出」的診斷訊息。
+    """
+    from app.workers.queue_manager import run_draft_check_once
+    result = await run_draft_check_once(force_bypass_debounce=True)
+    logger.info("Manual draft generation triggered: %s", result)
+    return result
+
+
 # ── CRUD ─────────────────────────────────────────────────
+
+@router.get("/prerequisites")
+async def get_all_prerequisites(db: AsyncSession = Depends(get_db)):
+    """Return all draft prerequisite edges (for graph visualisation)."""
+    from app.models.draft_prerequisite import DraftPrerequisite
+
+    rows = (await db.execute(select(DraftPrerequisite))).scalars().all()
+    return {
+        "edges": [
+            {
+                "id": r.id,
+                "source_draft_id": r.source_draft_id,
+                "target_draft_id": r.target_draft_id,
+                "reason": r.reason,
+                "strength": round(float(r.strength), 3),
+            }
+            for r in rows
+        ]
+    }
+
 
 @router.get("", response_model=list[DraftOut])
 async def list_drafts(
-    type: str = Query("article", description="Filter by draft_type: article, gap, contradiction"),
+    type: str = Query("article", description="Filter by draft_type: article, gap, contradiction, insight"),
     db: AsyncSession = Depends(get_db),
 ):
     """只回傳已完成生成的草稿（不含 pending），可按 type 篩選"""
@@ -112,6 +216,79 @@ async def get_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
     return await _draft_to_out(draft, db)
+
+
+@router.get("/{draft_id}/related")
+async def get_related_drafts(draft_id: str, db: AsyncSession = Depends(get_db)):
+    """Find article drafts related to this one via cluster centroid similarity."""
+    # 1. Load the draft and its cluster centroid
+    draft_result = await db.execute(select(Draft).where(Draft.id == draft_id))
+    draft = draft_result.scalar_one_or_none()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    if not draft.cluster_id:
+        return {"related": []}
+
+    cluster_result = await db.execute(
+        select(TopicCluster.centroid, TopicCluster.name)
+        .where(TopicCluster.id == draft.cluster_id)
+    )
+    cluster_row = cluster_result.first()
+    if not cluster_row or cluster_row.centroid is None:
+        return {"related": []}
+
+    centroid = list(cluster_row.centroid)
+
+    # 2. Find similar clusters (any status) by cosine distance
+    from sqlalchemy import text
+    similar_result = await db.execute(
+        select(
+            TopicCluster.id,
+            TopicCluster.name,
+            TopicCluster.centroid.cosine_distance(centroid).label("distance"),
+        )
+        .where(TopicCluster.id != draft.cluster_id)
+        .where(TopicCluster.centroid.isnot(None))
+        .where(TopicCluster.centroid.cosine_distance(centroid) <= 0.50)
+        .order_by(TopicCluster.centroid.cosine_distance(centroid))
+        .limit(8)
+    )
+    similar_clusters = similar_result.fetchall()
+
+    if not similar_clusters:
+        return {"related": []}
+
+    similar_ids = [row.id for row in similar_clusters]
+    sim_map = {row.id: (1.0 - float(row.distance), row.name) for row in similar_clusters}
+
+    # 3. Fetch article drafts from those clusters (most recent per cluster)
+    related_drafts_result = await db.execute(
+        select(Draft)
+        .where(Draft.cluster_id.in_(similar_ids))
+        .where(Draft.draft_type == "article")
+        .where(Draft.status != "pending")
+        .order_by(Draft.updated_at.desc())
+    )
+    all_related = related_drafts_result.scalars().all()
+
+    # Deduplicate: one per cluster, highest similarity first
+    seen_clusters: set[str] = set()
+    related = []
+    for d in sorted(all_related, key=lambda x: sim_map.get(x.cluster_id, (0, None))[0], reverse=True):
+        if d.cluster_id not in seen_clusters:
+            seen_clusters.add(d.cluster_id)
+            sim, cluster_name = sim_map.get(d.cluster_id, (0.0, None))
+            related.append({
+                "id": d.id,
+                "title": d.title,
+                "cluster_label": cluster_name or d.cluster_id[:8],
+                "similarity": round(sim, 3),
+                "updated_at": d.updated_at,
+            })
+        if len(related) >= 5:
+            break
+
+    return {"related": related}
 
 
 @router.patch("/{draft_id}", response_model=DraftOut)
@@ -188,11 +365,13 @@ async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
         generate_draft_for_cluster,
         generate_gap_for_cluster,
         generate_contradiction_for_cluster,
+        generate_insight_for_cluster,
     )
     generator = {
         "article": generate_draft_for_cluster,
         "gap": generate_gap_for_cluster,
         "contradiction": generate_contradiction_for_cluster,
+        "insight": generate_insight_for_cluster,
     }.get(draft_type, generate_draft_for_cluster)
     asyncio.create_task(generator(cluster_id))
 

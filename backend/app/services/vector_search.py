@@ -75,7 +75,7 @@ async def find_similar_clusters(
         .where(TopicCluster.centroid.cosine_distance(embedding) <= max_distance)
         .order_by(TopicCluster.centroid.cosine_distance(embedding))
     )
-    
+
     result = await db.execute(query)
     rows = result.fetchall()
 
@@ -87,5 +87,40 @@ async def find_similar_clusters(
             "similarity": sim,
             "concept_score": row.concept_score,
         })
-        
+
     return candidates
+
+
+async def find_similar_superclusters(
+    db: AsyncSession,
+    embedding: list[float],
+    threshold: float = 0.55,
+) -> list[dict]:
+    """Returns superclusters whose centroid is close to the given embedding.
+    Used during supercluster rebuild (greedy assignment)."""
+    from app.models.supercluster import SuperCluster
+
+    max_distance = 1.0 - threshold
+
+    query = (
+        select(
+            SuperCluster.id,
+            SuperCluster.concept_score,
+            SuperCluster.centroid.cosine_distance(embedding).label("distance"),
+        )
+        .where(SuperCluster.centroid.isnot(None))
+        .where(SuperCluster.centroid.cosine_distance(embedding) <= max_distance)
+        .order_by(SuperCluster.centroid.cosine_distance(embedding))
+    )
+
+    result = await db.execute(query)
+    rows = result.fetchall()
+
+    return [
+        {
+            "id": row.id,
+            "similarity": 1.0 - float(row.distance),
+            "concept_score": row.concept_score,
+        }
+        for row in rows
+    ]

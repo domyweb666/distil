@@ -30,10 +30,12 @@ async def hybrid_search(
     exact_matches = keyword_results.scalars().all()
     exact_match_ids = {n.id for n in exact_matches}
 
-    # 2. 模糊語意搜尋 (Semantic Search - pgvector)
-    query_embedding = await generate_embedding(q)
+    # 2. 模糊語意搜尋 (Semantic Search - pgvector) 
+    # (2026-04 應使用者要求停用，改為純字詞精準搜尋以節省 API 費用並提升符合度預期)
     semantic_matches = []
     
+    """
+    query_embedding = await generate_embedding(q)
     if query_embedding:
         similar = await find_similar_notes(
             db,
@@ -48,6 +50,7 @@ async def hybrid_search(
                 result = await db.execute(select(Note).where(Note.id.in_(ids)))
                 notes_map = {n.id: n for n in result.scalars().all()}
                 semantic_matches = [notes_map[nid] for nid in ids if nid in notes_map]
+    """
 
     # 3. 陣列融合 (Combine and deduplicate)
     # 精準配對優先，語意配對隨後補上數量

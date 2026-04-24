@@ -5,7 +5,6 @@
 """
 import json
 import logging
-import anthropic
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -13,12 +12,13 @@ from app.config import settings
 from app.models.note import Note
 from app.models.connection import Connection
 from app.services.vector_search import find_similar_notes
-from app.services.ai.llm_prompts import VERIFY_PROMPT
+from app.services.ai.llm_prompts import BATCH_VERIFY_PROMPT
+from app.services.ai.claude_code_client import run_once
 
 logger = logging.getLogger(__name__)
 
 
-async def detect_connections(db: AsyncSession, note: Note):
+async def detect_connections(db: AsyncSession, note: Note, token_stats: dict | None = None):
     if note.embedding is None:
         return
 
@@ -34,7 +34,7 @@ async def detect_connections(db: AsyncSession, note: Note):
     if not candidates:
         return
 
-    # Phase 2a：僅向量（省 API）— 略過 Claude 逐對驗證
+    # Phase 2a：僅向量（省呼叫）— 略過 Claude 逐對驗證
     if settings.skip_connector_llm_verification:
         for candidate in candidates:
             existing = await db.execute(
@@ -62,15 +62,12 @@ async def detect_connections(db: AsyncSession, note: Note):
         await db.flush()
         return
 
-    if not settings.anthropic_api_key:
-        return
+    # Phase 2b: Claude batch verification — all candidates in a single call
+    note_text = note.summary or (note.processed_text or note.raw_content or "")[:500]
 
-    # Phase 2b: Claude verification
-    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-    note_text = note.summary or (note.processed_text or note.raw_content)[:500]
-
+    # Filter out already-connected candidates first
+    to_verify = []
     for candidate in candidates:
-        # Skip if connection already exists
         existing = await db.execute(
             select(Connection).where(
                 (
@@ -80,46 +77,68 @@ async def detect_connections(db: AsyncSession, note: Note):
                 )
             )
         )
-        if existing.scalar_one_or_none():
-            continue
+        if not existing.scalar_one_or_none():
+            to_verify.append(candidate)
 
-        other_text = candidate.get("summary") or (candidate.get("processed_text") or "")[:500]
+    if not to_verify:
+        return
 
-        try:
-            prompt = VERIFY_PROMPT.replace("{note_a}", note_text).replace("{note_b}", other_text)
-            message = client.messages.create(
-                model=settings.connector_model,
-                max_tokens=256,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            raw = message.content[0].text.strip()
+    # Build numbered candidates block
+    candidate_lines = []
+    for i, c in enumerate(to_verify):
+        c_text = c.get("summary") or (c.get("processed_text") or "")[:500]
+        candidate_lines.append(f"候選 {i}：\n{c_text}")
+    candidates_block = "\n\n".join(candidate_lines)
 
-            # 從回應中抓出 JSON
-            start = raw.find("{")
-            end = raw.rfind("}") + 1
-            if start == -1 or end <= start:
-                logger.warning(f"Connection verification: no JSON in response for ({note.id}, {candidate['id']})")
+    try:
+        prompt = (
+            BATCH_VERIFY_PROMPT
+            .replace("{n}", str(len(to_verify)))
+            .replace("{note_a}", note_text)
+            .replace("{candidates}", candidates_block)
+        )
+        raw = await run_once(
+            prompt,
+            model=settings.connector_model,
+            max_tokens=512,
+            token_stats=token_stats,
+        )
+        raw = raw.strip()
+
+        # Extract JSON array from response
+        start = raw.find("[")
+        end = raw.rfind("]") + 1
+        if start == -1 or end <= start:
+            logger.warning("Batch connection verification: no JSON array in response for note=%s", note.id)
+            return
+
+        results = json.loads(raw[start:end])
+        if not isinstance(results, list):
+            logger.warning("Batch connection verification: expected list, got %s", type(results))
+            return
+
+        from app.services.notifications import notification_manager
+        for item in results:
+            idx = item.get("index")
+            if not isinstance(idx, int) or idx >= len(to_verify):
                 continue
-            result_data = json.loads(raw[start:end])
-
-            if result_data.get("is_meaningful") and result_data.get("strength", 0) > 0.3:
+            if item.get("is_meaningful") and float(item.get("strength", 0)) > 0.3:
+                candidate = to_verify[idx]
                 db.add(Connection(
                     source_note_id=note.id,
                     target_note_id=candidate["id"],
-                    connection_type=result_data.get("connection_type", "semantic"),
-                    strength=float(result_data.get("strength", candidate["similarity"])),
-                    explanation=result_data.get("explanation", ""),
+                    connection_type=item.get("connection_type", "semantic"),
+                    strength=min(1.0, max(0.0, float(item.get("strength", candidate.get("similarity", 0.5))))),
+                    explanation=item.get("explanation", ""),
                 ))
-
-                from app.services.notifications import notification_manager
                 await notification_manager.broadcast({
                     "type": "new_connection",
                     "source_note_id": note.id,
                     "target_note_id": candidate["id"],
-                    "explanation": result_data.get("explanation", ""),
+                    "explanation": item.get("explanation", ""),
                 })
 
-        except Exception as exc:
-            logger.warning(f"Connection verification failed for ({note.id}, {candidate['id']}): {exc}")
+    except Exception as exc:
+        logger.warning("Batch connection verification failed for note=%s: %s", note.id, exc)
 
     await db.flush()

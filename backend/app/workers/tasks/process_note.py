@@ -115,7 +115,8 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
                 await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "junk", "step": "junk", "step_label": "已移至廢棄區"})
                 return
 
-            if not settings.anthropic_configured:
+            from app.config import claude_code_available
+            if not claude_code_available():
                 note.status = "pending"
                 note.error_message = None
                 await db.commit()
@@ -135,14 +136,14 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
                 await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "junk", "step": "junk", "step_label": "已移至廢棄區"})
                 return
 
-            # Stage 1 完成 → 標記為 ready
-            note.status = "ready"
+            # Stage 1 完成 → 標記為 linking_pending，等待 Stage 2 建立語意連結
+            note.status = "linking_pending"
             note.error_message = None
             note.updated_at = datetime.utcnow().isoformat()
             await db.commit()
 
             await _notify({"type": "processing_complete", "note_id": str(note_id), "summary": note.summary})
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "analysis_done", "step_label": "分析完成，等待語意連結"})
+            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "analysis_done", "step_label": "分析完成，等待語意連結"})
 
             from app.workers.queue_manager import enqueue_linking
 
@@ -165,7 +166,7 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
                 )
             else:
                 note.status = "error"
-                note.error_message = msg
+                note.error_message = _friendly_error_message(exc)
                 await db.commit()
                 await _notify(
                     {
@@ -206,7 +207,8 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
             await db.commit()
             await db.refresh(note)
 
-            if not settings.anthropic_configured:
+            from app.config import claude_code_available
+            if not claude_code_available():
                 note.status = "pending"
                 note.error_message = None
                 await db.commit()
@@ -223,13 +225,13 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
                 await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "junk", "step": "junk", "step_label": "已移至廢棄區"})
                 return
 
-            note.status = "ready"
+            note.status = "linking_pending"
             note.error_message = None
             note.updated_at = datetime.utcnow().isoformat()
             await db.commit()
 
             await _notify({"type": "processing_complete", "note_id": str(note_id), "summary": note.summary})
-            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "analysis_done", "step_label": "分析完成，等待語意連結"})
+            await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "analysis_done", "step_label": "分析完成，等待語意連結"})
 
             from app.workers.queue_manager import enqueue_linking
 
@@ -252,7 +254,7 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
                 )
             else:
                 note.status = "error"
-                note.error_message = msg
+                note.error_message = _friendly_error_message(exc)
                 await db.commit()
                 await _notify(
                     {
@@ -279,16 +281,16 @@ async def _process_stage2(note_id: str, _retry: int = 0):
     from sqlalchemy import select
     from datetime import datetime
 
-    # 先檢查筆記狀態
+    # 先檢查筆記狀態：接受 linking_pending（正常流程）或 ready（舊版相容）
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(Note).where(Note.id == note_id))
         note = result.scalar_one_or_none()
-        if not note or note.status != "ready":
+        if not note or note.status not in ("linking_pending", "ready"):
             return
 
     try:
         # Step 5: OpenAI embedding（獨立 session）
-        await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "embedding", "step_label": "生成語意向量中"})
+        await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "embedding", "step_label": "生成語意向量中"})
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Note).where(Note.id == note_id))
             note = result.scalar_one()
@@ -296,7 +298,7 @@ async def _process_stage2(note_id: str, _retry: int = 0):
             await db.commit()
 
         # Step 6: 偵測與其他筆記的連結（獨立 session）
-        await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "connecting", "step_label": "偵測與其他筆記的關聯中"})
+        await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "connecting", "step_label": "偵測與其他筆記的關聯中"})
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Note).where(Note.id == note_id))
             note = result.scalar_one()
@@ -304,11 +306,13 @@ async def _process_stage2(note_id: str, _retry: int = 0):
             await db.commit()
 
         # Step 7+8: 叢集歸類 + 門檻檢測（獨立 session）
-        await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "clustering", "step_label": "歸類主題中"})
+        await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "clustering", "step_label": "歸類主題中"})
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Note).where(Note.id == note_id))
             note = result.scalar_one()
             await _run_cluster_and_threshold(db, note)
+            # Stage 2 全部完成 → 標記為 ready（使用者可見的最終狀態）
+            note.status = "ready"
             note.updated_at = datetime.utcnow().isoformat()
             await db.commit()
 
@@ -357,8 +361,12 @@ async def _run_analysis(db, note, text: str) -> bool:
     """回傳 True 代表是垃圾內容或 API 失敗，應跳過後續處理。
     API 失敗時會拋出 RuntimeError，讓上層設 status='error'。"""
     from app.services.ai.analyzer import analyze_note
+    from app.services.token_tracker import token_tracker
 
-    result = await analyze_note(text)
+    token_stats: dict = {}
+    result = await analyze_note(text, token_stats=token_stats)
+    if token_stats:
+        token_tracker.record("analysis", token_stats)
 
     # API 失敗 → 不要假裝分析成功
     if result.get("api_failed"):
@@ -415,10 +423,14 @@ async def _run_embedding(db, note):
 
 async def _run_connection_detection(db, note):
     from app.services.ai.connector import detect_connections
+    from app.services.token_tracker import token_tracker
 
     if note.embedding is None:
         return
-    await detect_connections(db, note)
+    token_stats: dict = {}
+    await detect_connections(db, note, token_stats=token_stats)
+    if token_stats:
+        token_tracker.record("connector", token_stats)
 
 
 async def _run_cluster_and_threshold(db, note):
@@ -462,17 +474,73 @@ def _quota_shelved_user_message(exc_str: str) -> str:
     return "API 額度或帳單不足，已將此筆擱置為「未處理」。請至相關服務商加值後，再按重新分析。"
 
 
-def _error_label(exc: Exception) -> str:
-    """根據錯誤類型回傳使用者看得懂的提示"""
+def _friendly_error_message(exc: Exception) -> str:
+    """
+    將原始 exception 轉換成使用者可理解的錯誤說明。
+    同時用於 note.error_message（儲存至 DB）和 _error_label（WS 通知）。
+    """
     err = str(exc)
+    low = err.lower()
+
+    # Claude Agent SDK / CLI 無法啟動（本機 CLI 未安裝或未登入）
+    if "failed to start claude code" in low or "claude code sdk returned error" in low:
+        return (
+            "Claude CLI 無法啟動。請確認已安裝（npm install -g @anthropic-ai/claude-code）"
+            "並執行 claude login 完成認證。"
+        )
+
+    # Claude Agent SDK 傳回 is_error=True 但有具體訊息
+    if "claude code sdk returned error" in low:
+        detail = err.split(":", 1)[-1].strip()
+        return f"Claude 回傳錯誤：{detail or '未知原因'}"
+
+    # Anthropic / API 帳務
+    if "credit balance" in err or "too low" in err:
+        return "Anthropic API 額度不足，請至 Anthropic Console 加值後重新分析。"
+    if "api_key" in low or "authentication" in low or "401" in err:
+        return "API 金鑰無效或未設定，請至設定頁更新。"
+
+    # 速率限制
+    if "rate_limit" in low or "429" in err:
+        return "API 請求過於頻繁（rate limit），稍後系統會自動重試。"
+
+    # 模型不存在
+    if "404" in err and ("not_found" in low or "model" in low):
+        return (
+            "指定的模型已下架或無權限。"
+            "請至設定頁將模型改為目前有效型號（如 claude-haiku-4-5-20251001）。"
+        )
+
+    # 網路 / 逾時
+    if "timeout" in low or "timed out" in low or "connection" in low or "econnrefused" in low:
+        return "連線後端或 AI 服務逾時，請確認網路後重試。"
+
+    # JSON 解析失敗
+    if "json" in low and ("parse" in low or "decode" in low or "invalid" in low):
+        return "AI 回傳內容無法解析（非標準 JSON），已記錄。可嘗試重新分析。"
+
+    # 其他：保留原始訊息但截短，並附上類型
+    exc_type = type(exc).__name__
+    snippet = err[:200].strip()
+    return f"分析失敗（{exc_type}）：{snippet}"
+
+
+def _error_label(exc: Exception) -> str:
+    """回傳 WS 通知用的簡短步驟標籤（≤ 30 字）。"""
+    err = str(exc)
+    low = err.lower()
+    if "failed to start claude code" in low or "claude code sdk returned error" in low:
+        return "Claude CLI 無法啟動，請執行 claude login"
     if "credit balance" in err or "too low" in err:
         return "API 額度不足，請至 Anthropic 加值"
-    if "api_key" in err.lower() or "authentication" in err.lower() or "401" in err:
+    if "api_key" in low or "authentication" in low or "401" in err:
         return "API 金鑰無效，請至設定頁更新"
-    if "rate_limit" in err.lower() or "429" in err:
+    if "rate_limit" in low or "429" in err:
         return "API 請求過於頻繁，稍後自動重試"
-    if "404" in err and ("not_found" in err.lower() or "model" in err.lower()):
-        return "指定的 Claude 模型已下架或無權限；請刪除 ~/.ainote/config.json 內舊的 analyzer_model／draft_model 或改為官方目前型號（如 claude-haiku-4-5-20251001）"
+    if "404" in err and ("not_found" in low or "model" in low):
+        return "模型已下架，請至設定頁更新模型"
+    if "timeout" in low or "timed out" in low:
+        return "連線逾時，請重試"
     return "AI 分析失敗"
 
 

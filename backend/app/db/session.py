@@ -40,6 +40,8 @@ async def get_db():
 async def init_db():
     """Create all tables on startup, and migrate new columns if needed."""
     from sqlalchemy import text
+    # Ensure all models are registered on Base.metadata before create_all
+    from app import models  # noqa: F401
 
     # 建立 pgvector extension（僅 PostgreSQL；SQLite 無此功能，跳過即可）
     try:
@@ -86,6 +88,7 @@ async def init_db():
         ("notes", "error_message", "TEXT"),
         ("notes", "text_cleaned", "BOOLEAN"),
         ("drafts", "draft_type", "VARCHAR(20) DEFAULT 'article'"),
+        ("topic_clusters", "supercluster_id", "VARCHAR(36)"),
     ]
     for table, column, col_type in new_columns:
         try:
@@ -121,7 +124,15 @@ async def init_db():
         "CREATE INDEX IF NOT EXISTS idx_cluster_notes_cluster ON topic_cluster_notes(cluster_id)",
         "CREATE INDEX IF NOT EXISTS idx_note_tags_note ON note_tags(note_id)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status)",
+        "CREATE INDEX IF NOT EXISTS idx_notes_text_cleaned ON notes(text_cleaned)",
+        "CREATE INDEX IF NOT EXISTS idx_notes_status_cleaned ON notes(status, text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_embedding ON notes(status) WHERE embedding IS NULL",
+        "CREATE INDEX IF NOT EXISTS idx_clusters_status ON topic_clusters(status)",
+        "CREATE INDEX IF NOT EXISTS idx_clusters_concept_score ON topic_clusters(concept_score)",
+        "CREATE INDEX IF NOT EXISTS idx_clusters_supercluster ON topic_clusters(supercluster_id)",
+        "CREATE INDEX IF NOT EXISTS idx_learning_paths_sc ON learning_paths(supercluster_id)",
+        "CREATE INDEX IF NOT EXISTS idx_draft_prereq_source ON draft_prerequisites(source_draft_id)",
+        "CREATE INDEX IF NOT EXISTS idx_draft_prereq_target ON draft_prerequisites(target_draft_id)",
     ]
     async with _engine.begin() as conn:
         for idx_sql in indexes:
