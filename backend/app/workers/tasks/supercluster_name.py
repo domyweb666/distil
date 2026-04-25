@@ -41,7 +41,8 @@ async def name_supercluster(supercluster_id: str) -> None:
 async def _name_supercluster(supercluster_id: str) -> None:
     from app.db.session import AsyncSessionLocal
     from app.models.supercluster import SuperCluster
-    from app.models.cluster import TopicCluster
+    from app.models.cluster import TopicCluster, TopicClusterNote
+    from app.models.note import Note
     from app.services.ai.claude_code_client import run_once
     from app.config import settings
     from sqlalchemy import select
@@ -53,8 +54,8 @@ async def _name_supercluster(supercluster_id: str) -> None:
         if not sc or sc.name:
             return  # already named / not found
 
-        # 抓此 supercluster 下 concept_score 最高的 5 個子叢集名稱
-        children = (
+        # 主路徑：抓此 supercluster 下 concept_score 最高的 5 個【已命名】子叢集
+        named_children = (
             await db.execute(
                 select(TopicCluster.name)
                 .where(TopicCluster.supercluster_id == supercluster_id)
@@ -63,14 +64,45 @@ async def _name_supercluster(supercluster_id: str) -> None:
                 .limit(5)
             )
         ).scalars().all()
-        if not children:
-            return
 
-        child_list = "\n".join(f"- {name}" for name in children if name)
+        if named_children:
+            material = "\n".join(f"- {n}" for n in named_children if n)
+            source_label = "子主題名稱"
+        else:
+            # Fallback：子叢集都還沒命名 → 改用底下的代表性筆記標題 + 摘要
+            top_cluster_ids = (
+                await db.execute(
+                    select(TopicCluster.id)
+                    .where(TopicCluster.supercluster_id == supercluster_id)
+                    .order_by(TopicCluster.concept_score.desc())
+                    .limit(5)
+                )
+            ).scalars().all()
+            if not top_cluster_ids:
+                return
+
+            notes = (
+                await db.execute(
+                    select(Note.title, Note.summary)
+                    .join(TopicClusterNote, TopicClusterNote.note_id == Note.id)
+                    .where(TopicClusterNote.cluster_id.in_(top_cluster_ids))
+                    .order_by(TopicClusterNote.membership.desc())
+                    .limit(8)
+                )
+            ).all()
+            if not notes:
+                return
+
+            material = "\n".join(
+                f"- {(t or '(untitled)')}: {((s or '')[:80])}" for t, s in notes
+            )
+            source_label = "筆記摘要"
+
         prompt = (
-            "以下是同一領域下的子主題名稱，請用 4–8 個繁體中文字（台灣用字）為這個領域命名，"
-            "只回傳名稱，不加任何說明。禁止使用簡體字，若素材含簡體請轉為繁體再命名：\n\n"
-            + child_list
+            f"以下是同一領域下的{source_label}，請用 4–8 個繁體中文字（台灣用字）"
+            "為這個領域命名，只回傳名稱，不加任何說明。"
+            "禁止使用簡體字，若素材含簡體請轉為繁體再命名：\n\n"
+            + material
         )
         raw_name = await run_once(
             prompt, model=settings.analyzer_model, max_tokens=32
@@ -79,4 +111,7 @@ async def _name_supercluster(supercluster_id: str) -> None:
         if name:
             sc.name = name
             await db.commit()
-            logger.info("SuperCluster %s named: %s", supercluster_id[:8], name)
+            logger.info(
+                "SuperCluster %s named: %s (via %s)",
+                supercluster_id[:8], name, source_label,
+            )

@@ -134,8 +134,9 @@ class Settings:
     def supercluster_similarity_threshold(self) -> float:
         """Supercluster rebuild：叢集 centroid 與既有 supercluster centroid 的
         cosine 相似度超過此值即指派；低於此值則新建 supercluster。
-        預設 0.55 比 cluster_assignment_threshold 寬鬆，讓幾千個底層叢集可以收斂到
-        大約 50–200 個「領域」。"""
+        預設 0.65 與 cluster_assignment_threshold 對齊：避免單一種子吸進
+        「淡淡相關」的 cluster 形成大雜燴領域。不像任何既有領域的 cluster
+        會留 unassigned（supercluster_id=NULL），等累積到能成群再合成。"""
         return max(0.30, min(0.95, float(get_setting("supercluster_similarity_threshold", "0.55"))))
 
     @property

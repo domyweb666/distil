@@ -1,18 +1,44 @@
 """Supercluster rebuild — aggregate TopicClusters into 領域 (domain) layer.
 
-演算法：greedy assignment + cosine threshold。
-1. 取所有 TopicCluster（按 concept_score desc 排序——強的先當 seed）
-2. 對每個 cluster:
-   - 找與之相似度超過 supercluster_similarity_threshold 的既有 supercluster
-   - 若存在 → 指派 cluster.supercluster_id；用 EMA(alpha=0.05) 更新 supercluster.centroid
-   - 否則 → 建立新 supercluster，centroid 初始化為 cluster.centroid
-3. 最後重算每個 supercluster 的 cluster_count 與 concept_score（sum of child concept_score）
+演算法：two-pass greedy assignment + cosine threshold。
+Pass 1: 對每個 cluster:
+  - 找與之相似度超過 supercluster_similarity_threshold 的既有 supercluster
+  - 若存在 → 指派 cluster.supercluster_id；用 EMA(alpha=0.05) 更新 centroid
+  - 否則 → 暫存到 orphan list（不立即建 sc）
+Pass 2: 對 orphan list 兩兩配對，達到 MIN_CLUSTERS_PER_SC 才建立新 supercluster。
+        剩餘單一 orphan → supercluster_id 保持 NULL，下次累積足夠再合成。
+
+最後重算每個 supercluster 的 cluster_count 與 concept_score。
 """
 import asyncio
 import logging
+import math
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+# 領域必須至少由這麼多個叢集組成才會被建立。少於此數的孤兒 cluster
+# 會留在 supercluster_id = NULL 等待累積。
+MIN_CLUSTERS_PER_SC = 2
+MAX_CLUSTERS_PER_SC = 30  # Pass 2 單一 group 上限，防止單一種子吸光
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    """Cosine similarity between two equal-length vectors."""
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0 or nb == 0:
+        return 0.0
+    return dot / (na * nb)
+
+
+def _mean_centroid(vectors: list[list[float]]) -> list[float]:
+    if not vectors:
+        return []
+    n = len(vectors)
+    dim = len(vectors[0])
+    return [sum(v[i] for v in vectors) / n for i in range(dim)]
 
 # 進度共享字典（由 API endpoint 輪詢）
 _rebuild_status: dict = {"running": False, "total": 0, "done": 0, "created": 0, "error": ""}
@@ -30,11 +56,16 @@ async def rebuild_all_superclusters() -> None:
         return
 
     _rebuild_status.update(running=True, total=0, done=0, created=0, error="")
+    logger.info("rebuild_all_superclusters: ENTER")
 
     try:
         await _rebuild_impl()
+        logger.info(
+            "rebuild_all_superclusters: DONE created=%d total=%d done=%d",
+            _rebuild_status["created"], _rebuild_status["total"], _rebuild_status["done"],
+        )
     except Exception as exc:
-        logger.exception("Supercluster rebuild failed: %s", exc)
+        logger.exception("rebuild_all_superclusters: FAILED %s", exc)
         _rebuild_status["error"] = str(exc)
     finally:
         _rebuild_status["running"] = False
@@ -62,11 +93,18 @@ async def _rebuild_impl() -> None:
         await db.execute(delete(SuperCluster))
         await db.commit()
 
-    # Step 2: load all clusters ordered by concept_score desc (strongest first → seed)
+    # Step 2: load 100% 已命名 clusters ordered by concept_score desc
+    # 規則：必須同時 (a) 已命名 (name IS NOT NULL)
+    #              (b) 概念分數達到草稿門檻 (concept_score >= article_threshold)
+    # 未命名 / 分數不足 → 不夠成熟，不得進領域
+    from app.config import settings as _settings
+    _score_floor = float(_settings.article_threshold)
     async with AsyncSessionLocal() as db:
         result = await db.execute(
             select(TopicCluster.id, TopicCluster.centroid, TopicCluster.concept_score)
             .where(TopicCluster.centroid.isnot(None))
+            .where(TopicCluster.name.isnot(None))
+            .where(TopicCluster.concept_score >= _score_floor)
             .order_by(TopicCluster.concept_score.desc(), TopicCluster.last_updated.desc())
         )
         rows = result.fetchall()
@@ -76,10 +114,10 @@ async def _rebuild_impl() -> None:
         logger.info("Supercluster rebuild: no clusters with centroid")
         return
 
-    # Step 3: greedy assignment (one connection throughout — 2557 rows × a few SQL each)
+    # Step 3a (Pass 1): greedy assignment to existing superclusters; collect orphans
     created = 0
+    orphans: list[tuple[str, list[float], float]] = []  # (cluster_id, centroid, concept_score)
     async with AsyncSessionLocal() as db:
-        # In-memory working copies of supercluster centroids to avoid repeated re-selects
         sc_centroids: dict[str, list[float]] = {}
 
         for i, row in enumerate(rows):
@@ -94,13 +132,11 @@ async def _rebuild_impl() -> None:
             if candidates:
                 best = candidates[0]
                 sc_id = best["id"]
-                # 指派
                 await db.execute(
                     update(TopicCluster)
                     .where(TopicCluster.id == cluster_id)
                     .values(supercluster_id=sc_id)
                 )
-                # EMA 更新 supercluster centroid
                 existing_centroid = sc_centroids.get(sc_id)
                 if existing_centroid is None:
                     sc_row = (
@@ -117,37 +153,86 @@ async def _rebuild_impl() -> None:
                     .values(centroid=new_centroid)
                 )
             else:
-                # 新建
-                new_sc = SuperCluster(
-                    centroid=centroid,
-                    cluster_count=0,
-                    concept_score=0.0,
-                    last_rebuilt_at=datetime.utcnow().isoformat(),
-                )
-                db.add(new_sc)
-                await db.flush()
-                sc_centroids[new_sc.id] = centroid
-                await db.execute(
-                    update(TopicCluster)
-                    .where(TopicCluster.id == cluster_id)
-                    .values(supercluster_id=new_sc.id)
-                )
-                created += 1
+                # 不立即建 sc — 留到 pass 2 看能否與其他孤兒配對
+                orphans.append((cluster_id, centroid, float(row.concept_score or 0.0)))
 
             _rebuild_status["done"] += 1
             _rebuild_status["created"] = created
 
-            # 每 100 筆 flush 一次讓前端看到進度
             if (i + 1) % 100 == 0:
                 await db.commit()
-                await asyncio.sleep(0)  # 讓出控制權
+                await asyncio.sleep(0)
 
         await db.commit()
+
+    # Step 3b (Pass 2): pair orphans into new superclusters
+    # 規則：≥ MIN_CLUSTERS_PER_SC 才建立；單一 group ≤ MAX_CLUSTERS_PER_SC
+    # 取「最像」的前 MAX-1 個進 group，剩下回 remaining 等下一輪當種子
+    if orphans:
+        groups: list[list[tuple[str, list[float], float]]] = []
+        remaining = list(orphans)
+        while remaining:
+            seed = remaining.pop(0)
+            seed_centroid = seed[1]
+            scored = [(o, _cosine(seed_centroid, o[1])) for o in remaining]
+            above = [(o, sim) for o, sim in scored if sim >= threshold]
+            above.sort(key=lambda x: x[1], reverse=True)
+            chosen = [o for o, _ in above[: MAX_CLUSTERS_PER_SC - 1]]
+            chosen_ids = {o[0] for o in chosen}
+            new_remaining = [o for o in remaining if o[0] not in chosen_ids]
+            group = [seed] + chosen
+            remaining = new_remaining
+            if len(group) >= MIN_CLUSTERS_PER_SC:
+                groups.append(group)
+            # else: seed 單獨無配對 → cluster 保留 supercluster_id = NULL
+
+        async with AsyncSessionLocal() as db:
+            for group in groups:
+                centroid = _mean_centroid([g[1] for g in group])
+                concept_sum = sum(g[2] for g in group)
+                new_sc = SuperCluster(
+                    centroid=centroid,
+                    cluster_count=len(group),
+                    concept_score=concept_sum,
+                    last_rebuilt_at=datetime.utcnow().isoformat(),
+                )
+                db.add(new_sc)
+                await db.flush()
+                for cid, _c, _s in group:
+                    await db.execute(
+                        update(TopicCluster)
+                        .where(TopicCluster.id == cid)
+                        .values(supercluster_id=new_sc.id)
+                    )
+                created += 1
+            await db.commit()
+            _rebuild_status["created"] = created
+
+        unpaired = len(orphans) - sum(len(g) for g in groups)
+        logger.info(
+            "Pass 2: %d orphans → %d new superclusters (%d clusters paired, %d left as orphan)",
+            len(orphans), len(groups), sum(len(g) for g in groups), unpaired,
+        )
 
     # Step 4: 統計每個 supercluster 的 cluster_count 和 concept_score
     await _recompute_stats()
 
     # Step 5: 觸發所有未命名 supercluster 的 AI 命名（fire-and-forget）
+    # 注意：若仍有大量未命名 cluster，SC 命名會走 note-title fallback（見 supercluster_name.py）
+    async with AsyncSessionLocal() as db:
+        from sqlalchemy import func
+        unnamed_cluster_count = (
+            await db.execute(
+                select(func.count())
+                .select_from(TopicCluster)
+                .where(TopicCluster.name.is_(None))
+            )
+        ).scalar_one()
+    if unnamed_cluster_count > 0:
+        logger.info(
+            "Rebuild done — %d unnamed clusters remain. SC naming will fall back to note titles where needed.",
+            unnamed_cluster_count,
+        )
     await _name_all_unnamed()
 
     logger.info(
@@ -234,15 +319,19 @@ async def assign_to_supercluster(cluster_id: str) -> bool:
     alpha = 0.05
 
     async with AsyncSessionLocal() as db:
-        # 1. Load cluster; skip if already assigned or no centroid
+        # 1. Load cluster; skip if already assigned, no centroid, 未命名 或 分數不足
+        # 規則（與 _rebuild_impl 對齊）：必須同時 (a) name IS NOT NULL
+        #                                       (b) concept_score >= article_threshold
         row = (
             await db.execute(
                 select(TopicCluster.id, TopicCluster.centroid, TopicCluster.concept_score,
-                       TopicCluster.supercluster_id)
+                       TopicCluster.supercluster_id, TopicCluster.name)
                 .where(TopicCluster.id == cluster_id)
             )
         ).first()
-        if not row or row.centroid is None or row.supercluster_id is not None:
+        if not row or row.centroid is None or row.supercluster_id is not None or row.name is None:
+            return False
+        if float(row.concept_score or 0.0) < float(_settings.article_threshold):
             return False
 
         centroid = list(row.centroid)
@@ -289,28 +378,13 @@ async def assign_to_supercluster(cluster_id: str) -> bool:
             logger.debug("Incremental: cluster %s → supercluster %s", cluster_id[:8], sc_id[:8])
             return True
         else:
-            # No match — create new supercluster for this cluster
-            new_sc = SuperCluster(
-                centroid=centroid,
-                cluster_count=1,
-                concept_score=float(row.concept_score or 0.0),
-                last_rebuilt_at=datetime.utcnow().isoformat(),
+            # No match — leave cluster as orphan (supercluster_id = NULL).
+            # 等下次 full rebuild 或 auto_assign 累積足夠相似孤兒（≥ MIN_CLUSTERS_PER_SC）
+            # 才會被合成新 supercluster。避免產生 1-cluster 「未命名領域」。
+            logger.debug(
+                "Incremental: no match for cluster %s — kept as orphan", cluster_id[:8]
             )
-            db.add(new_sc)
-            await db.flush()
-            await db.execute(
-                update(TopicCluster)
-                .where(TopicCluster.id == cluster_id)
-                .values(supercluster_id=new_sc.id)
-            )
-            await db.commit()
-            # Queue AI naming for the new supercluster
-            from app.workers.tasks.supercluster_name import name_supercluster
-            asyncio.create_task(name_supercluster(new_sc.id), name=f"name-sc-{new_sc.id}")
-            logger.info(
-                "Incremental: new supercluster created for cluster %s", cluster_id[:8]
-            )
-            return True
+            return False
 
 
 async def auto_assign_unassigned(limit: int = 200) -> dict:
@@ -326,7 +400,10 @@ async def auto_assign_unassigned(limit: int = 200) -> dict:
     from app.db.session import AsyncSessionLocal
     from app.models.cluster import TopicCluster
     from app.models.supercluster import SuperCluster
+    from app.config import settings as _settings
     from sqlalchemy import select, func
+
+    _score_floor = float(_settings.article_threshold)
 
     async with AsyncSessionLocal() as db:
         sc_count = (
@@ -338,6 +415,8 @@ async def auto_assign_unassigned(limit: int = 200) -> dict:
                 .select_from(TopicCluster)
                 .where(TopicCluster.supercluster_id.is_(None))
                 .where(TopicCluster.centroid.isnot(None))
+                .where(TopicCluster.name.isnot(None))
+                .where(TopicCluster.concept_score >= _score_floor)
             )
         ).scalar_one()
 
@@ -362,6 +441,8 @@ async def auto_assign_unassigned(limit: int = 200) -> dict:
                 select(TopicCluster.id)
                 .where(TopicCluster.supercluster_id.is_(None))
                 .where(TopicCluster.centroid.isnot(None))
+                .where(TopicCluster.name.isnot(None))
+                .where(TopicCluster.concept_score >= _score_floor)
                 .order_by(TopicCluster.concept_score.desc())
                 .limit(limit)
             )

@@ -17,10 +17,15 @@ async def _generate_learning_path(supercluster_id: str) -> None:
     from app.models.supercluster import SuperCluster
     from app.models.cluster import TopicCluster
     from app.models.draft import Draft
+    from app.models.draft_prerequisite import DraftPrerequisite
     from app.models.learning_path import LearningPath
     from app.services.ai.claude_code_client import run_once
     from app.config import settings
     from sqlalchemy import select, delete
+
+    # 先跑前置知識分析，結果寫入 DraftPrerequisite 後再讀出來
+    from app.workers.tasks.prerequisite_analysis import analyze_prerequisites_for_supercluster
+    await analyze_prerequisites_for_supercluster(supercluster_id)
 
     async with AsyncSessionLocal() as db:
         # 1. Verify SC exists
@@ -66,16 +71,38 @@ async def _generate_learning_path(supercluster_id: str) -> None:
             })
             return
 
-        # 4. Build prompt
+        # 4. Read prerequisite edges for these drafts
+        draft_ids = [d.id for d in drafts]
+        draft_index = {d.id: i + 1 for i, d in enumerate(drafts)}
+        prereq_rows = (
+            await db.execute(
+                select(DraftPrerequisite)
+                .where(DraftPrerequisite.source_draft_id.in_(draft_ids))
+                .where(DraftPrerequisite.target_draft_id.in_(draft_ids))
+                .order_by(DraftPrerequisite.strength.desc())
+            )
+        ).scalars().all()
+
+        # 5. Build prompt
         articles_text = ""
         for i, d in enumerate(drafts, start=1):
             snippet = (d.content or "")[:200].replace("\n", " ").strip()
             articles_text += f"{i}. 《{d.title or '(無標題)'}》：{snippet}…\n"
 
+        prereq_text = ""
+        if prereq_rows:
+            prereq_text = "\n先備知識關係（先讀 source 有助理解 target）：\n"
+            for r in prereq_rows:
+                src = draft_index.get(r.source_draft_id)
+                tgt = draft_index.get(r.target_draft_id)
+                if src and tgt:
+                    prereq_text += f"  {src} → {tgt}（強度 {r.strength:.1f}）\n"
+
         prompt = (
             "以下是同一知識領域的文章草稿（編號 1–N），請根據概念的難易度與邏輯先後，"
             "決定最佳閱讀順序（從基礎到進階），並為每篇文章說明為什麼放在這個位置（2–3 句繁體中文）。\n\n"
-            f"文章清單：\n{articles_text}\n\n"
+            f"文章清單：\n{articles_text}"
+            f"{prereq_text}\n"
             "請以 JSON 格式回傳，格式如下（index 為原始編號，從 1 開始）：\n"
             '{"steps": [{"index": 1, "reason": "說明文字"}, ...]}\n\n'
             "只回傳 JSON，不要有額外說明。"

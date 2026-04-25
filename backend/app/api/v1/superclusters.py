@@ -3,6 +3,7 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
@@ -49,10 +50,12 @@ async def rebuild_endpoint():
     from app.services.ai.supercluster import get_rebuild_status, rebuild_all_superclusters
 
     status = get_rebuild_status()
+    logger.info("rebuild_endpoint called (status.running=%s)", status.get("running"))
     if status.get("running"):
         return {"status": "already_running", **status}
 
-    asyncio.create_task(rebuild_all_superclusters())
+    asyncio.create_task(rebuild_all_superclusters(), name="sc-rebuild-all")
+    logger.info("rebuild_endpoint: task created")
     return {"status": "started"}
 
 
@@ -91,6 +94,27 @@ async def supercluster_clusters(supercluster_id: str, db: AsyncSession = Depends
             for c in rows
         ],
     }
+
+
+class SuperClusterUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
+
+@router.patch("/{supercluster_id}")
+async def update_supercluster(
+    supercluster_id: str,
+    body: SuperClusterUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    """Manually set a supercluster's name."""
+    sc = (
+        await db.execute(select(SuperCluster).where(SuperCluster.id == supercluster_id))
+    ).scalar_one_or_none()
+    if sc is None:
+        raise HTTPException(status_code=404, detail="SuperCluster not found")
+    sc.name = body.name.strip()
+    await db.commit()
+    return {"id": sc.id, "name": sc.name}
 
 
 @router.post("/{supercluster_id}/name")
