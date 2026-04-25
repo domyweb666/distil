@@ -53,7 +53,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
     # Next.js 在 3000 被占用時會改用 3001、3002…；開發階段允許本機任意埠
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+    # 同時允許 Chrome 擴充功能（extension ID = 32 個小寫字母）
+    allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1):\d+|chrome-extension://[a-z]{32})$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
