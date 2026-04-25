@@ -9,6 +9,21 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def _to_traditional_zh(text: str) -> str:
+    """Simplified → Traditional Chinese (character-level s2t, no phrase substitution)."""
+    _TW_COMMON = str.maketrans({'羣': '群', '峯': '峰', '爲': '為', '裏': '裡', '衆': '眾', '纔': '才'})
+    try:
+        import opencc
+        return opencc.OpenCC('s2t').convert(text).translate(_TW_COMMON)
+    except Exception:
+        pass
+    try:
+        import zhconv
+        return zhconv.convert(text, 'zh-tw')
+    except Exception:
+        return text
+
+
 # 批次分析任務用的全域 semaphore（gap / contradiction / cross-domain insight 共用）
 # 避免使用者按「立即抽象連結分析」時 124×3 個 task 同時打 LLM + pgvector，
 # 把 DB session pool 和 Claude CLI circuit breaker 打爆。
@@ -538,13 +553,14 @@ async def _name_cluster(cluster_id: str) -> None:
             for n in notes
         )
         prompt = (
-            "以下是同一主題群的筆記摘要，請用 4–8 個繁體中文字為此群命名，只回傳名稱，不加任何說明：\n\n"
+            "以下是同一主題群的筆記摘要，請用 4–8 個繁體中文字（台灣用字）為此群命名，"
+            "只回傳名稱，不加任何說明。禁止使用簡體字，若素材含簡體請轉為繁體再命名：\n\n"
             + summary_block
         )
         raw_name = await run_once(
             prompt, model=settings.analyzer_model, max_tokens=32
         )
-        name = raw_name.strip()[:100]
+        name = _to_traditional_zh(raw_name.strip())[:100]
         if name:
             cluster.name = name
             await db.commit()

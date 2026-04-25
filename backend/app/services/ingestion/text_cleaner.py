@@ -155,11 +155,18 @@ def _strip_raw_css_blocks(text: str) -> str:
 
 
 def _to_traditional(text: str) -> str:
-    """Convert Simplified Chinese to Traditional Chinese if zhconv is installed."""
+    """Convert Simplified Chinese to Traditional Chinese (Taiwan).
+    Uses opencc s2t (character-level only, no phrase substitution); falls back to zhconv."""
+    _TW_COMMON = str.maketrans({'羣': '群', '峯': '峰', '爲': '為', '裏': '裡', '衆': '眾', '纔': '才'})
+    try:
+        import opencc
+        return opencc.OpenCC('s2t').convert(text).translate(_TW_COMMON)
+    except Exception:
+        pass
     try:
         import zhconv
         return zhconv.convert(text, 'zh-tw')
-    except ImportError:
+    except Exception:
         return text
 
 

@@ -4,6 +4,22 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+
+def _to_traditional_zh(text: str) -> str:
+    """Simplified → Traditional Chinese (character-level s2t, no phrase substitution)."""
+    _TW_COMMON = str.maketrans({'羣': '群', '峯': '峰', '爲': '為', '裏': '裡', '衆': '眾', '纔': '才'})
+    try:
+        import opencc
+        return opencc.OpenCC('s2t').convert(text).translate(_TW_COMMON)
+    except Exception:
+        pass
+    try:
+        import zhconv
+        return zhconv.convert(text, 'zh-tw')
+    except Exception:
+        return text
+
+
 _NAME_SEMAPHORE: "asyncio.Semaphore | None" = None
 
 
@@ -52,13 +68,14 @@ async def _name_supercluster(supercluster_id: str) -> None:
 
         child_list = "\n".join(f"- {name}" for name in children if name)
         prompt = (
-            "以下是同一領域下的子主題名稱，請用 4–8 個繁體中文字為這個領域命名，"
-            "只回傳名稱，不加任何說明：\n\n" + child_list
+            "以下是同一領域下的子主題名稱，請用 4–8 個繁體中文字（台灣用字）為這個領域命名，"
+            "只回傳名稱，不加任何說明。禁止使用簡體字，若素材含簡體請轉為繁體再命名：\n\n"
+            + child_list
         )
         raw_name = await run_once(
             prompt, model=settings.analyzer_model, max_tokens=32
         )
-        name = (raw_name or "").strip()[:100]
+        name = _to_traditional_zh((raw_name or "").strip())[:100]
         if name:
             sc.name = name
             await db.commit()
