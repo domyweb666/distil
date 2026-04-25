@@ -185,6 +185,34 @@ class Settings:
         """叢集筆記數 < 此值時改用 draft_small_cluster_model（Haiku）。設 0 強制永遠用 draft_model。"""
         return max(0, int(get_setting("draft_small_cluster_threshold", "10")))
 
+    # ── Cross-domain insight 旋鈕 ───────────────────────────
+    # 跨叢集抽象連結的配對與筆記抽樣參數。詳見 docs/tuning.md。
+
+    @property
+    def cross_domain_distance_min(self) -> float:
+        """peer 叢集與 seed centroid 的 cosine 距離下限。太近（同主題重複）就跟 article 重疊。"""
+        return max(0.0, min(0.95, float(get_setting("cross_domain_distance_min", "0.30"))))
+
+    @property
+    def cross_domain_distance_max(self) -> float:
+        """peer 叢集與 seed centroid 的 cosine 距離上限。太遠（完全無關）拼不出連結。"""
+        return max(0.05, min(1.0, float(get_setting("cross_domain_distance_max", "0.55"))))
+
+    @property
+    def cross_domain_peer_k(self) -> int:
+        """每個 seed 挑幾個跨領域 peer 叢集（不含 seed 自己）。"""
+        return max(1, min(10, int(get_setting("cross_domain_peer_k", "3"))))
+
+    @property
+    def cross_domain_seed_notes_cap(self) -> int:
+        """種子叢集抽多少篇代表筆記。"""
+        return max(1, min(40, int(get_setting("cross_domain_seed_notes_cap", "8"))))
+
+    @property
+    def cross_domain_peer_notes_cap(self) -> int:
+        """每個 peer 叢集抽多少篇代表筆記。"""
+        return max(1, min(20, int(get_setting("cross_domain_peer_notes_cap", "4"))))
+
     @property
     def chat_model(self) -> str:
         raw = get_setting("chat_model", _DEFAULT_ANALYZER_MODEL)

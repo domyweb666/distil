@@ -1,9 +1,18 @@
 from pydantic import BaseModel
 
 
+class LinkedCluster(BaseModel):
+    id: str
+    name: str = ""
+
+
 class DraftOut(BaseModel):
     id: str
     cluster_id: str | None
+    # 跨領域 insight 用：含 seed 在內的所有參照叢集 id；其他類型為 None
+    cluster_ids: list[str] | None = None
+    # 對應的叢集名（前端顯示徽章用）；list_drafts 會填，其他端點可能為 None
+    linked_clusters: list[LinkedCluster] | None = None
     title: str | None
     content: str | None
     draft_type: str = "article"

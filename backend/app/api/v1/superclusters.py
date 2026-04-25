@@ -4,7 +4,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from app.db.session import get_db
 from app.models.supercluster import SuperCluster
@@ -109,16 +109,33 @@ async def trigger_supercluster_name(supercluster_id: str, db: AsyncSession = Dep
 
 @router.post("/name-all-unnamed")
 async def name_all_unnamed_superclusters(db: AsyncSession = Depends(get_db)):
-    """Queue AI naming for all unnamed superclusters."""
+    """Queue AI naming for all unnamed superclusters (max 200 per call)."""
+    BATCH = 200
+    total_unnamed = (
+        await db.execute(
+            select(func.count()).select_from(SuperCluster).where(SuperCluster.name.is_(None))
+        )
+    ).scalar_one()
+
+    # Order by child cluster count DESC (largest domains first)
+    from app.models.cluster import TopicCluster as _TC
     rows = (
-        await db.execute(select(SuperCluster.id).where(SuperCluster.name.is_(None)))
+        await db.execute(
+            select(SuperCluster.id, func.count(_TC.id).label("child_cnt"))
+            .outerjoin(_TC, _TC.supercluster_id == SuperCluster.id)
+            .where(SuperCluster.name.is_(None))
+            .group_by(SuperCluster.id)
+            .order_by(func.count(_TC.id).desc())
+            .limit(BATCH)
+        )
     ).all()
 
     from app.workers.tasks.supercluster_name import name_supercluster
     for row in rows:
         asyncio.create_task(name_supercluster(row[0]), name=f"name-sc-{row[0]}")
 
-    return {"queued": len(rows)}
+    remaining = max(0, int(total_unnamed) - len(rows))
+    return {"queued": len(rows), "remaining": remaining}
 
 
 # ── Learning Path ─────────────────────────────────────────

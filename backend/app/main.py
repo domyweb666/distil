@@ -1,12 +1,19 @@
 import asyncio
 import logging
 import sys
+import io
 
 # Windows: uvicorn 預設用 WindowsSelectorEventLoopPolicy，但 claude_agent_sdk
 # 需要 ProactorEventLoop 才能 spawn 子進程（anyio.open_process）。
 # 必須在任何其他 import 之前設定。
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+    # Force UTF-8 on stdout/stderr so emoji in Claude responses don't crash the logging handler.
+    # Equivalent to starting Python with -X utf8 but applies even without that flag.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

@@ -10,6 +10,7 @@ from app.services.ai.llm_prompts import (
     GAP_ANALYSIS_PROMPT,
     CONTRADICTION_ANALYSIS_PROMPT,
     INSIGHT_ANALYSIS_PROMPT,
+    CROSS_DOMAIN_INSIGHT_PROMPT,
     MAX_NOTES_IN_PROMPT,
     _length_hints,
     _truncate_for_draft,
@@ -109,3 +110,85 @@ async def generate_insight_analysis(
     model: str | None = None,
 ) -> dict | None:
     return await _generate_with_prompt(INSIGHT_ANALYSIS_PROMPT, "Insight analysis", notes, token_stats, model=model)
+
+
+async def generate_cross_domain_insight(
+    domains: list[dict],
+    token_stats: dict | None = None,
+    *,
+    model: str | None = None,
+) -> dict | None:
+    """跨叢集抽象連結。
+
+    `domains` 是 list of {"code": "A", "name": "叢集名", "notes": [...]}，按字母排序。
+    每個 note 是 {title, summary/processed_text/raw_content, id}。
+    回傳 {"title", "content", "flat_notes"}，flat_notes 是線性化的 note list（附
+    domain_code / local_idx），供來源區塊使用。
+    """
+    body_cap = settings.draft_max_chars_per_note
+
+    # 線性化 + 編號
+    flat_notes: list[dict] = []
+    sections: list[str] = []
+    for d in domains:
+        code = d["code"]
+        name = d.get("name") or "(未命名)"
+        notes = d.get("notes", [])
+        if not notes:
+            continue
+        block_lines = [f"### 領域 {code}：{name}"]
+        for i, n in enumerate(notes, 1):
+            body = _truncate_for_draft(
+                n.get("raw_content") or n.get("processed_text") or n.get("summary") or "",
+                body_cap,
+            )
+            title = (n.get("title") or "").strip()
+            block_lines.append(f"[{code}-{i}] {title}\n{body}")
+            flat_notes.append({
+                **n,
+                "domain_code": code,
+                "domain_name": name,
+                "local_idx": i,
+                "label": f"{code}-{i}",
+            })
+        sections.append("\n\n".join(block_lines))
+
+    if len(flat_notes) < 2 or len([d for d in domains if d.get("notes")]) < 2:
+        logger.warning("cross_domain_insight: need ≥ 2 domains with notes, got flat=%d", len(flat_notes))
+        return None
+
+    notes_text = "\n\n---\n\n".join(sections)
+    hints = _length_hints(len(flat_notes))
+    domain_count = len([d for d in domains if d.get("notes")])
+
+    try:
+        prompt = CROSS_DOMAIN_INSIGHT_PROMPT.replace("{notes_text}", notes_text)
+        prompt = prompt.replace("{domain_count}", str(domain_count))
+        for k, v in hints.items():
+            prompt = prompt.replace("{" + k + "}", str(v))
+
+        effective_model = model or settings.draft_model
+        content = await run_once(
+            prompt,
+            model=effective_model,
+            max_tokens=4096,
+            token_stats=token_stats,
+        )
+        content = content.strip()
+
+        title = None
+        for line in content.split("\n"):
+            if line.startswith("# "):
+                title = line.lstrip("# ").strip()
+                break
+        if not title:
+            title = content[:30].replace("\n", " ").strip() + "…"
+
+        logger.info(
+            "Cross-domain insight generated: %s (domains=%d, notes=%d, model=%s)",
+            title, domain_count, len(flat_notes), effective_model,
+        )
+        return {"title": title, "content": content, "flat_notes": flat_notes}
+    except Exception as exc:
+        logger.error(f"Cross-domain insight generation failed: {exc}")
+        return None

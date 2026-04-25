@@ -18,6 +18,26 @@
 | `draft_small_cluster_threshold` | `10` | note 數 < 此值的 cluster，draft 改用 Haiku | Haiku 使用面擴大、更省錢、品質略降 | Sonnet 使用面擴大、更貴但品質更穩 |
 | `draft_debounce_minutes` | `10` | 同 cluster 上次產 draft 後多久才允許再產 | 更少重複 draft、等更久才有新版 | 更頻繁、耗 API |
 
+### 1.1 跨領域抽象連結（Insight 跨叢集版）
+
+Insight 從舊版「單叢集內部的底層共鳴」改為「seed 叢集 + K 個不同 SuperCluster 的 peer 叢集」的跨領域分析。peer 挑選由向量距離 + SuperCluster 邊界決定，配對不理想時有自動降級路徑。
+
+| 參數 | 預設值 | 作用 | 調高 | 調低 |
+| --- | --- | --- | --- | --- |
+| `cross_domain_distance_min` | `0.30` | peer 與 seed centroid 的 cosine 距離下限（clamp 0.0–0.95） | 排除越多「同主題重複」的候選 | 放進越多近親領域，但內容可能跟 article 重疊 |
+| `cross_domain_distance_max` | `0.55` | peer 與 seed centroid 的 cosine 距離上限（clamp 0.05–1.0） | 放進越遠的領域，偶有神對應但也可能配不上 | peer 更同溫層，跨領域張力下降 |
+| `cross_domain_peer_k` | `3` | 每個 seed 挑幾個 peer（不含 seed）（clamp 1–10） | 跨越更多領域、token 成本↑ | 分析更聚焦、成本↓ |
+| `cross_domain_seed_notes_cap` | `8` | seed 叢集抽多少篇代表筆記（clamp 1–40） | seed 觀點更完整、token↑ | 更精簡 |
+| `cross_domain_peer_notes_cap` | `4` | 每個 peer 抽多少篇代表筆記（clamp 1–20） | peer 視角更豐富、token↑ | 精簡，避免 peer 內容覆蓋 seed |
+
+**降級路徑**（在 `generate_cross_domain_insight` 裡硬編碼，非旋鈕）：
+
+1. 嚴格跨 SuperCluster + 要求 peer 有 article draft → 沒結果就
+2. 放掉 SuperCluster 限制、`distance_max` 放寬到 max(設定值, 0.60)、k 降 1 → 沒結果就
+3. 再放掉「要求 article draft」→ 還是沒就 log `no_cross_domain_peer` 跳過
+
+**必要前提**：seed 叢集必須有 centroid。若 `seed.supercluster_id IS NULL`，第一輪強制跨 SC 會 0 結果，直接走降級。若整個資料庫 SuperCluster 化比例低，建議先把 supercluster 流程跑飽（見 `backend/app/workers/tasks/supercluster_name.py`），否則跨領域保證變弱。
+
 ---
 
 ## 2. 成本旋鈕

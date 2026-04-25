@@ -48,6 +48,40 @@
 
 ---
 
+## 🔴 Windows / 啟動 / 進程
+
+### `uvicorn --reload` 在 venv 上會 spawn 系統 Python 子程序，搞死 Claude SDK
+
+- **現象**：批量分析時，6,000+ 筆 note 全部秒失敗，error_message 都是「Claude CLI 無法啟動」。`processing` 永遠 0，circuit breaker 一開就 600 秒。重啟一次就會帶出 1,000+ 筆新 error。
+- **根因**：用 `python -m uvicorn ... --reload` 從 venv 啟動時，**venv Python (parent)** 會 spawn 一個 **系統 Python (child)** 作為 worker（路徑像 `C:\Users\xxx\AppData\Local\Programs\Python\Python310\python.exe`）。這個系統 Python **沒裝 claude_agent_sdk** 或環境不一樣，所以 SDK `query()` 一呼叫就拋 `CLIConnectionError("Failed to start Claude Code:")`。即使把 `--reload` 拿掉換成 `--workers 1`，仍然有系統 Python child（疑為 multiprocessing.spawn 行為），但只要 parent 是 venv 且環境完整，**child 就只是側產物，不影響 analysis**。
+- **判斷方法**：
+  ```powershell
+  Get-WmiObject Win32_Process -Filter "Name='python.exe'" |
+    ForEach-Object { "PID=$($_.ProcessId) Parent=$($_.ParentProcessId): $($_.ExecutablePath) :: $($_.CommandLine)" }
+  ```
+  看 parent 是 venv 還系統 Python。如果**多個獨立 uvicorn**（不是 parent-child 關係，cmdline 完全一樣的兩個）→ 之前重啟沒清乾淨，要全部 kill。
+- **正確啟動順序**：
+  1. `Get-WmiObject Win32_Process -Filter "Name='python.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
+  2. `Get-NetTCPConnection -LocalPort 8000 -State Listen` 確認 port 釋放（沒輸出表示 OK）
+  3. 從 `E:\AI NOTE\backend` 啟動：`.venv\Scripts\python.exe -X utf8 -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+  4. 開另一個視窗 `curl http://127.0.0.1:8000/api/v1/notes/stats`，確認 `analysis_circuit_open: false`、`processing > 0`
+- **禁忌**：
+  - 不要在 backend 跑著時編輯 `main.py` 觸發 `--reload`，舊進程沒釋放 port 8000 會撞 `WinError 10013`
+  - 不要假設 `sys.stdout.reconfigure(encoding="utf-8")` 能取代 `-X utf8`，前者只修父程序自己的 stdout，不影響子程序 pipe / 檔案 I/O 預設 codec
+  - 不要憑「circuit breaker 自然恢復就好」放著等，恢復後若根因還在會立刻再炸 1,000+ 筆 error，要先確認進程乾淨
+- **歷史**：踩過至少 3 次（每次新對話框都掉進去同一個坑）
+
+### CP950 編碼讓 Claude SDK 死在 emoji
+
+- **現象**：`UnicodeEncodeError: 'cp950' codec can't encode character '\U0001f44b' in position 4`，所有 note 都標 error
+- **根因**：Windows 繁體中文 locale 預設 codec 是 CP950，無法處理 Claude 回傳的 👋 / ✨ 等 emoji。Python 沒帶 `-X utf8` 啟動時，`subprocess` 模組對子程序 stdin/stdout 預設用 locale codec
+- **做法**：Python 啟動時帶 `-X utf8`（已寫在 [`start-ai-note.bat`](../start-ai-note.bat) 的 `python.exe -X utf8 ...`）
+- **禁忌**：
+  - 不要改 `start-ai-note.bat` 把 `-X utf8` 拿掉
+  - 不要靠 `sys.stdout.reconfigure(...)` 修，那只解父程序，子程序 pipe 不受影響
+
+---
+
 ## 🔴 Worker / 狀態機
 
 ### 卡住的 note 不要直接 `DELETE`

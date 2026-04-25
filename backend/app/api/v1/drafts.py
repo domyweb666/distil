@@ -46,7 +46,22 @@ async def _cluster_stats_map(db: AsyncSession, cluster_ids: list[str]) -> dict[s
     return {cid: (counts.get(cid, 0), scores.get(cid, 0.0)) for cid in uniq}
 
 
-def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | None) -> dict:
+async def _cluster_names_map(db: AsyncSession, cluster_ids: list[str]) -> dict[str, str]:
+    """cluster_id -> name。給跨領域 insight draft 的 linked_clusters 欄位使用。"""
+    uniq = list({cid for cid in cluster_ids if cid})
+    if not uniq:
+        return {}
+    rows = await db.execute(
+        select(TopicCluster.id, TopicCluster.name).where(TopicCluster.id.in_(uniq))
+    )
+    return {str(r[0]): (r[1] or "") for r in rows.all()}
+
+
+def _draft_dict_from_row(
+    draft: Draft,
+    stats: dict[str, tuple[int, float]] | None,
+    cluster_names: dict[str, str] | None = None,
+) -> dict:
     note_count = 0
     concept_score = 0.0
     if draft.cluster_id:
@@ -56,9 +71,23 @@ def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | Non
             note_count, concept_score = 0, 0.0
     threshold = settings.article_threshold
     threshold_progress = min(1.0, concept_score / threshold) if threshold > 0 else 0.0
+
+    raw_cids = getattr(draft, "cluster_ids", None)
+    cluster_ids_list: list[str] | None = None
+    linked_clusters: list[dict] | None = None
+    if isinstance(raw_cids, list) and raw_cids:
+        cluster_ids_list = [str(cid) for cid in raw_cids]
+        if cluster_names is not None:
+            linked_clusters = [
+                {"id": cid, "name": cluster_names.get(cid, "")}
+                for cid in cluster_ids_list
+            ]
+
     return {
         "id": draft.id,
         "cluster_id": draft.cluster_id,
+        "cluster_ids": cluster_ids_list,
+        "linked_clusters": linked_clusters,
         "title": draft.title,
         "content": draft.content,
         "draft_type": getattr(draft, "draft_type", "article") or "article",
@@ -72,11 +101,16 @@ def _draft_dict_from_row(draft: Draft, stats: dict[str, tuple[int, float]] | Non
 
 
 async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
-    """將 Draft ORM 轉成含 note_count / concept_score 的 dict（單筆：最多 2 次查詢）。"""
-    if not draft.cluster_id:
-        return _draft_dict_from_row(draft, {})
-    stats = await _cluster_stats_map(db, [draft.cluster_id])
-    return _draft_dict_from_row(draft, stats)
+    """將 Draft ORM 轉成含 note_count / concept_score 的 dict（單筆：最多 3 次查詢）。"""
+    stats: dict[str, tuple[int, float]] = {}
+    if draft.cluster_id:
+        stats = await _cluster_stats_map(db, [draft.cluster_id])
+    # 跨領域 insight：解析 cluster_ids → 叢集名
+    cluster_names: dict[str, str] = {}
+    raw_cids = getattr(draft, "cluster_ids", None)
+    if isinstance(raw_cids, list) and raw_cids:
+        cluster_names = await _cluster_names_map(db, [str(c) for c in raw_cids])
+    return _draft_dict_from_row(draft, stats, cluster_names)
 
 
 async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "auto"):
@@ -120,26 +154,31 @@ async def generate_analysis_drafts(db: AsyncSession = Depends(get_db)):
 
     analysis_types = ("gap", "contradiction", "insight")
 
-    # Find which of those already have analysis drafts
+    # Find which of those already have analysis drafts.
+    # 注意：insight 只有「跨領域版」(cluster_ids IS NOT NULL) 才算已生成；
+    # 舊版單叢集 insight (cluster_ids IS NULL) 不擋路，讓新版有機會生成。
     existing_result = await db.execute(
-        select(Draft.cluster_id, Draft.draft_type)
+        select(Draft.cluster_id, Draft.draft_type, Draft.cluster_ids)
         .where(Draft.cluster_id.in_(ready_ids))
         .where(Draft.draft_type.in_(analysis_types))
     )
     existing: dict[str, set[str]] = {}
-    for cid, dtype in existing_result.fetchall():
+    for cid, dtype, cids in existing_result.fetchall():
+        if dtype == "insight" and not cids:
+            continue  # 舊版單叢集 insight，不算「已生成」
         existing.setdefault(str(cid), set()).add(dtype)
 
     from app.workers.tasks.generate_draft import (
         generate_gap_for_cluster,
         generate_contradiction_for_cluster,
-        generate_insight_for_cluster,
+        generate_cross_domain_insight,
     )
 
     generators = {
         "gap": generate_gap_for_cluster,
         "contradiction": generate_contradiction_for_cluster,
-        "insight": generate_insight_for_cluster,
+        # insight 使用新版跨叢集：輸入 seed_cluster_id，內部自己挑 peers
+        "insight": generate_cross_domain_insight,
     }
 
     queued = 0
@@ -155,6 +194,36 @@ async def generate_analysis_drafts(db: AsyncSession = Depends(get_db)):
 
     logger.info("generate-analysis: queued=%d, already_exists=%d", queued, already_exists)
     return {"queued": queued, "already_exists": already_exists}
+
+
+@router.get("/insight-stats")
+async def get_insight_stats(db: AsyncSession = Depends(get_db)):
+    """insight 頁專用統計：有文章草稿的叢集數、已有跨領域 insight 的叢集數、尚未生成數。"""
+    # 有 article draft 的叢集
+    article_ids_result = await db.execute(
+        select(Draft.cluster_id).where(
+            Draft.draft_type == "article",
+            Draft.status != "pending",
+            Draft.cluster_id.isnot(None),
+        )
+    )
+    total_with_article = len({str(r[0]) for r in article_ids_result.fetchall() if r[0]})
+
+    # 已有跨領域 insight（cluster_ids IS NOT NULL）的種子叢集數
+    cross_result = await db.execute(
+        select(Draft.cluster_id).where(
+            Draft.draft_type == "insight",
+            Draft.cluster_id.isnot(None),
+            Draft.cluster_ids.isnot(None),
+        )
+    )
+    cross_domain_count = len({str(r[0]) for r in cross_result.fetchall() if r[0]})
+
+    return {
+        "total_with_article": total_with_article,
+        "cross_domain_insight": cross_domain_count,
+        "pending_insight": max(0, total_with_article - cross_domain_count),
+    }
 
 
 @router.post("/generate")
@@ -206,7 +275,14 @@ async def list_drafts(
     drafts = result.scalars().all()
     cluster_ids = [d.cluster_id for d in drafts if d.cluster_id]
     stats = await _cluster_stats_map(db, cluster_ids)
-    return [_draft_dict_from_row(d, stats) for d in drafts]
+    # 預取所有跨領域 draft 參照到的叢集名，避免 N+1
+    all_linked: list[str] = []
+    for d in drafts:
+        raw = getattr(d, "cluster_ids", None)
+        if isinstance(raw, list):
+            all_linked.extend(str(cid) for cid in raw)
+    cluster_names = await _cluster_names_map(db, all_linked) if all_linked else {}
+    return [_draft_dict_from_row(d, stats, cluster_names) for d in drafts]
 
 
 @router.get("/{draft_id}", response_model=DraftOut)
@@ -365,13 +441,14 @@ async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
         generate_draft_for_cluster,
         generate_gap_for_cluster,
         generate_contradiction_for_cluster,
-        generate_insight_for_cluster,
+        generate_cross_domain_insight,
     )
     generator = {
         "article": generate_draft_for_cluster,
         "gap": generate_gap_for_cluster,
         "contradiction": generate_contradiction_for_cluster,
-        "insight": generate_insight_for_cluster,
+        # insight 重新生成也走跨叢集版（draft.cluster_id 仍然是 seed）
+        "insight": generate_cross_domain_insight,
     }.get(draft_type, generate_draft_for_cluster)
     asyncio.create_task(generator(cluster_id))
 

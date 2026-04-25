@@ -191,25 +191,36 @@ async def trigger_cluster_name(cluster_id: str, db: AsyncSession = Depends(get_d
 
 @router.post("/name-all-unnamed")
 async def name_all_unnamed_clusters(db: AsyncSession = Depends(get_db)):
-    """Queue AI naming for all unnamed clusters that have ≥ 2 notes (max 150 per call)."""
+    """Queue AI naming for all unnamed clusters that have ≥ 2 notes (max 500 per call)."""
     import asyncio
     from sqlalchemy import func
 
-    # Find unnamed clusters with ≥ 2 notes
+    BATCH = 500
+
+    # 全部未命名數量（for remaining count）
+    total_unnamed_row = (await db.execute(
+        select(func.count())
+        .select_from(TopicCluster)
+        .where(TopicCluster.name.is_(None))
+    )).scalar_one()
+
+    # Find unnamed clusters with ≥ 2 notes, ordered by concept_score DESC (100% first)
     rows = (await db.execute(
         select(TopicClusterNote.cluster_id, func.count().label("cnt"))
         .join(TopicCluster, TopicCluster.id == TopicClusterNote.cluster_id)
         .where(TopicCluster.name.is_(None))
-        .group_by(TopicClusterNote.cluster_id)
+        .group_by(TopicClusterNote.cluster_id, TopicCluster.concept_score)
         .having(func.count() >= 2)
-        .limit(150)
+        .order_by(TopicCluster.concept_score.desc())
+        .limit(BATCH)
     )).all()
 
     from app.workers.tasks.generate_draft import name_cluster
     for row in rows:
         asyncio.create_task(name_cluster(row.cluster_id), name=f"name-cluster-{row.cluster_id}")
 
-    return {"queued": len(rows)}
+    remaining = max(0, int(total_unnamed_row) - len(rows))
+    return {"queued": len(rows), "remaining": remaining}
 
 
 @router.delete("/{cluster_id}/notes/{note_id}", status_code=204)

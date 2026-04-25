@@ -117,7 +117,7 @@ async def list_notes(
     total_q = select(func.count()).select_from(q.subquery())
     total = (await db.execute(total_q)).scalar_one()
 
-    q = q.order_by(Note.created_at.desc()).offset(offset).limit(size)
+    q = q.order_by(Note.updated_at.desc()).offset(offset).limit(size)
     notes = (await db.execute(q)).scalars().all()
 
     # 批量查詢每個筆記的連結數
@@ -161,7 +161,7 @@ async def list_note_ids(
     """回傳符合篩選條件的所有筆記 ID（用於跨頁全選）"""
     q = select(Note.id)
     q = _apply_list_filters(q, status, tag, tag_id, exclude_status)
-    q = q.order_by(Note.created_at.desc())
+    q = q.order_by(Note.updated_at.desc())
     result = await db.execute(q)
     return {"ids": [str(row) for row in result.scalars().all()]}
 
