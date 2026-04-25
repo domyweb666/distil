@@ -38,7 +38,7 @@ def _get_analysis_semaphore() -> "asyncio.Semaphore":
 
 
 def _build_cross_domain_source_section(flat_notes: list[dict]) -> str:
-    """跨領域 insight 的來源筆記區塊：用 [A-1] 這類 label 作為錨點，並顯示所屬領域。"""
+    """跨領域 insight 的來源筆記區塊：使用線性編號 source-ref-{n}，與前端 applyFootnoteLinks 相容。"""
     lines = [
         "---",
         "",
@@ -46,22 +46,22 @@ def _build_cross_domain_source_section(flat_notes: list[dict]) -> str:
         "",
     ]
     for n in flat_notes:
-        label = n.get("label") or ""
+        idx = n.get("linear_idx") or 0
         domain_name = n.get("domain_name") or ""
         note_id = n.get("id", "")
-        title = n.get("title") or f"筆記 {label}"
+        title = n.get("title") or f"筆記 {idx}"
         raw = n.get("processed_text") or n.get("raw_content") or n.get("summary") or ""
         preview = raw.replace("\n", " ").strip()[:120]
         if len(raw) > 120:
             preview += "…"
 
         lines.append(
-            f'<div id="source-ref-{html.escape(label, quote=True)}" '
+            f'<div id="source-ref-{idx}" '
             f'data-note-id="{html.escape(note_id, quote=True)}" class="source-note-item">'
         )
         lines.append(
-            f'<p class="source-note-head"><strong>[{html.escape(label)}]</strong>'
-            f'｜{html.escape(title)}</p>'
+            f'<p class="source-note-head"><strong>[{idx}]</strong>'
+            f'｜【{html.escape(domain_name)}】{html.escape(title)}</p>'
         )
         lines.append(f'<blockquote class="source-note-preview">{html.escape(preview)}</blockquote>')
         lines.append("</div>")

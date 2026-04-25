@@ -2,6 +2,7 @@
 Claude-powered article draft generation from a topic cluster.
 """
 import logging
+import re
 
 from app.config import settings
 from app.services.ai.claude_code_client import run_once, _record_llm_tokens
@@ -65,15 +66,15 @@ async def _generate_with_prompt(
         )
         content = content.strip()
 
-        # 從 Markdown 中提取標題
-        lines = content.split("\n")
+        # 從 Markdown 中提取標題，並移除正文開頭的 H1（避免前端重複顯示）
         title = None
-        for line in lines:
+        for line in content.split("\n"):
             if line.startswith("# "):
                 title = line.lstrip("# ").strip()
                 break
         if not title:
             title = content[:30].replace("\n", " ").strip() + "…"
+        content = re.sub(r"^#\s+[^\n]*\n+", "", content, count=1)
 
         logger.info(
             "%s generated: %s (notes_in_prompt=%d, model=%s)",
@@ -130,6 +131,7 @@ async def generate_cross_domain_insight(
     # 線性化 + 編號
     flat_notes: list[dict] = []
     sections: list[str] = []
+    linear_idx = 0
     for d in domains:
         code = d["code"]
         name = d.get("name") or "(未命名)"
@@ -137,19 +139,19 @@ async def generate_cross_domain_insight(
         if not notes:
             continue
         block_lines = [f"### 領域 {code}：{name}"]
-        for i, n in enumerate(notes, 1):
+        for n in notes:
+            linear_idx += 1
             body = _truncate_for_draft(
                 n.get("raw_content") or n.get("processed_text") or n.get("summary") or "",
                 body_cap,
             )
             title = (n.get("title") or "").strip()
-            block_lines.append(f"[{code}-{i}] {title}\n{body}")
+            block_lines.append(f"[{linear_idx}] 【{name}】{title}\n{body}")
             flat_notes.append({
                 **n,
                 "domain_code": code,
                 "domain_name": name,
-                "local_idx": i,
-                "label": f"{code}-{i}",
+                "linear_idx": linear_idx,
             })
         sections.append("\n\n".join(block_lines))
 
@@ -183,6 +185,7 @@ async def generate_cross_domain_insight(
                 break
         if not title:
             title = content[:30].replace("\n", " ").strip() + "…"
+        content = re.sub(r"^#\s+[^\n]*\n+", "", content, count=1)
 
         logger.info(
             "Cross-domain insight generated: %s (domains=%d, notes=%d, model=%s)",
