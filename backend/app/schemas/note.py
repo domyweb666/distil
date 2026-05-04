@@ -8,6 +8,7 @@ class NoteCreate(BaseModel):
     raw_content: str
     source_type: SourceType = SourceType.text
     source_url: str | None = None
+    external_title: str | None = None  # 來源頁標題（如 Chrome 擴充功能傳入），analyzer 抽不到時用作 fallback
 
 
 class NoteUpdate(BaseModel):

@@ -42,7 +42,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const payload = {
     raw_content: text,
     source_type: "url",
-    source_url: tab && tab.url ? tab.url : null,
+    source_url: (tab && tab.url) || info.pageUrl || null,
+    external_title: (tab && tab.title ? tab.title.slice(0, 200) : null),
   };
   try {
     const res = await fetch(`${backend}/api/v1/notes`, {

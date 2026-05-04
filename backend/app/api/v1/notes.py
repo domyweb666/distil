@@ -81,12 +81,14 @@ async def create_note(payload: NoteCreate, db: AsyncSession = Depends(get_db)):
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="資料庫內已存在完全相同的文字 (自動去重)")
 
+    fallback_title = (payload.external_title or "").strip()[:200] or None
     note = Note(
         raw_content=cleaned,
         source_type=payload.source_type,
         source_url=payload.source_url,
         text_cleaned=True,
         word_count=len(cleaned),
+        title=fallback_title,
     )
     db.add(note)
     await db.commit()

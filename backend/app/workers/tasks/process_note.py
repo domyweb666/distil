@@ -383,7 +383,10 @@ async def _run_analysis(db, note, text: str) -> bool:
         return True
 
     note.processed_text = text
-    note.title = result.get("title")
+    analyzer_title = (result.get("title") or "").strip()
+    if analyzer_title:
+        note.title = analyzer_title
+    # analyzer 沒抽到 title 時保留建立時的 fallback（external_title）
     note.summary = result["summary"]
     note.concept_count = result["concept_count"]
     note.abstract_weight = result["abstract_weight"]
