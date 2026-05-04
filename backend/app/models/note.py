@@ -15,6 +15,12 @@ class SourceType(str, enum.Enum):
     youtube = "youtube"
     podcast = "podcast"
     url = "url"
+    notion = "notion"
+    obsidian = "obsidian"
+    evernote = "evernote"
+    readwise = "readwise"
+    apple_notes = "apple_notes"
+    keep = "keep"
 
 
 class NoteStatus(str, enum.Enum):
@@ -50,6 +56,7 @@ class Note(Base):
     updated_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
 
     tags: Mapped[list["NoteTag"]] = relationship("NoteTag", back_populates="note", cascade="all, delete-orphan")
+    attachments: Mapped[list["Attachment"]] = relationship("Attachment", back_populates="note", cascade="all, delete-orphan")  # type: ignore[name-defined]
     source_connections: Mapped[list["Connection"]] = relationship("Connection", foreign_keys="Connection.source_note_id", back_populates="source_note", cascade="all, delete-orphan")
     target_connections: Mapped[list["Connection"]] = relationship("Connection", foreign_keys="Connection.target_note_id", back_populates="target_note")
     cluster_memberships: Mapped[list["TopicClusterNote"]] = relationship("TopicClusterNote", back_populates="note", cascade="all, delete-orphan")

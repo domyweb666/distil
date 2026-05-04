@@ -1,4 +1,6 @@
 from app.models.note import Note
+from app.models.attachment import Attachment
+from app.models.integration import Integration
 from app.models.tag import Tag, NoteTag
 from app.models.connection import Connection
 from app.models.cluster import TopicCluster, TopicClusterNote
