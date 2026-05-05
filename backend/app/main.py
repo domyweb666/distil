@@ -3,9 +3,10 @@ import logging
 import sys
 import io
 
-# Windows: uvicorn 預設用 WindowsSelectorEventLoopPolicy，但 claude_agent_sdk
-# 需要 ProactorEventLoop 才能 spawn 子進程（anyio.open_process）。
-# 必須在任何其他 import 之前設定。
+# Windows: claude_agent_sdk 需要 ProactorEventLoop 才能 spawn claude.exe 子進程，
+# 但 uvicorn --reload 模式會強制 SelectorEventLoop（不支援 subprocess_exec）。
+# 真正的修法在 backend/run_dev.py — 啟動 uvicorn 之前就 patch loop factory。
+# 這裡只設 policy 作為 defense-in-depth（直接 import 此模組做測試時也能用）。
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
     # Force UTF-8 on stdout/stderr so emoji in Claude responses don't crash the logging handler.

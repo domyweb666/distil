@@ -41,7 +41,7 @@ if not exist "%ROOT%backend\.venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-start "AI NOTE - Backend" cmd /k "cd /d ""%~dp0backend"" && .venv\Scripts\python.exe -X utf8 -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload"
+start "AI NOTE - Backend" cmd /k "cd /d ""%~dp0backend"" && .venv\Scripts\python.exe -X utf8 run_dev.py"
 
 echo.
 echo [3/3] Next.js frontend (new window) ...

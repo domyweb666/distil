@@ -52,7 +52,7 @@ start-ai-note.bat
 
 # 拆開跑
 docker compose -f docker/docker-compose.yml up -d postgres redis
-cd backend && .venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+cd backend && .venv/Scripts/python -X utf8 run_dev.py   # ← Windows 必須走 run_dev.py，不要直接 uvicorn
 cd frontend && npm run dev
 
 # DB migration

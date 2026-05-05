@@ -67,17 +67,29 @@ async def run_once(
         max_turns=1,
     )
     parts: list[str] = []
-    async for msg in query(prompt=prompt, options=opts):
-        if isinstance(msg, AssistantMessage):
-            for block in msg.content:
-                if isinstance(block, TextBlock):
-                    parts.append(block.text)
-        elif isinstance(msg, ResultMessage):
-            _record_llm_tokens(token_stats, msg)
-            if msg.is_error:
-                raise RuntimeError(
-                    f"Claude Code SDK returned error: {msg.errors or msg.result}"
-                )
+    try:
+        async for msg in query(prompt=prompt, options=opts):
+            if isinstance(msg, AssistantMessage):
+                for block in msg.content:
+                    if isinstance(block, TextBlock):
+                        parts.append(block.text)
+            elif isinstance(msg, ResultMessage):
+                _record_llm_tokens(token_stats, msg)
+                if msg.is_error:
+                    raise RuntimeError(
+                        f"Claude Code SDK returned error: {msg.errors or msg.result}"
+                    )
+    except Exception as exc:
+        # SDK's CLIConnectionError often wraps an OSError with empty __str__,
+        # producing "Failed to start Claude Code: " — log full traceback + cause
+        # so the real subprocess spawn error is visible.
+        cause = exc.__cause__
+        logger.error(
+            "[run_once] %s: %r | cause=%s: %r",
+            type(exc).__name__, exc, type(cause).__name__ if cause else None, cause,
+            exc_info=True,
+        )
+        raise
     return "".join(parts)
 
 

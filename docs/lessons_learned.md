@@ -50,6 +50,50 @@
 
 ## 🔴 Windows / 啟動 / 進程
 
+### `uvicorn --reload` 在 Windows 上強制 SelectorEventLoop，Claude SDK 無法 spawn 子進程
+
+- **現象**：批量分析全部失敗，log 出現 `CLIConnectionError: Failed to start Claude Code:`（冒號後空字串）。打開完整 traceback 看到 `cause=NotImplementedError`，最深一行是 `asyncio/base_events.py:498` 的 `_make_subprocess_transport`。
+- **根因**：
+  - Claude SDK 透過 `anyio.open_process` → `asyncio.create_subprocess_exec` 啟動 `claude.exe`，**Windows 上只有 `ProactorEventLoop` 支援 subprocess_exec**，`SelectorEventLoop` 會直接拋 `NotImplementedError`
+  - uvicorn ≥ 0.36：`Config.use_subprocess = bool(reload or workers > 1)`，即 `--reload` 模式下 `use_subprocess=True`
+  - `uvicorn/loops/asyncio.py:asyncio_loop_factory` 看到 `use_subprocess=True` 直接回傳 `SelectorEventLoop`（不是 Proactor）
+  - 在 `app/main.py` 裡 `set_event_loop_policy(WindowsProactorEventLoopPolicy())` **沒用**，因為 uvicorn 的 `Server.run()` 在 import 你的 ASGI app 之前就先讀 `loop_factory`
+  - 「為什麼原本好好的」：早期 uvicorn 沒這個分支邏輯，升級後才壞。本次是 import 功能那次 commit 順便升級了 uvicorn / transitive dep
+- **正確做法**：
+  1. 新增 [`backend/run_dev.py`](../backend/run_dev.py)：在 `import uvicorn` **之前**就 monkey-patch `uvicorn.loops.asyncio.asyncio_loop_factory`，強制一律回 `ProactorEventLoop`
+  2. 用 `python -X utf8 run_dev.py` 啟動，**不要再直接呼 `python -m uvicorn ... --reload`**
+  3. `start-ai-note.bat` 已改用 `run_dev.py`
+- **判斷方法**：log 看到 `Failed to start Claude Code:` 後面是空字串 → 加個 logger 把 `__cause__` 印出來，看到 `NotImplementedError` 在 `_make_subprocess_transport` 就是這條
+- **禁忌**：
+  - 不要在 `app/main.py` 改 patch（時序不對，會看似動了但無效）
+  - 不要把 `run_dev.py` 簡化掉、改回 `python -m uvicorn`
+  - 改 uvicorn 版本之前先看 `loops/asyncio.py:asyncio_loop_factory` 的邏輯有沒有變
+- **歷史**：診斷耗時長，因為錯誤訊息空白 + 跟 SDK 認證問題（見下一條）疊加，看起來像認證問題
+
+### Claude SDK 不接 OAuth token，需要 `setup-token` 簽出的 long-lived token
+
+- **現象**：修好上一條 ProactorEventLoop 之後，`claude.exe` 真的啟動了，但所有分析都回 `Claude Code SDK returned error: Not logged in · Please run /login`。直接跑 `claude.exe auth status` 卻顯示 `loggedIn: true`，看起來互相矛盾
+- **根因**：
+  - 互動登入（你在 terminal 用 Claude Code 開對話那種）拿到的是 `oauth_token`（短效、與當前 session 綁定）
+  - SDK 程式呼叫模式（`--output-format stream-json --verbose`）**只認 long-lived token**（`CLAUDE_CODE_OAUTH_TOKEN` 環境變數那種）
+  - 兩個都叫「認證」但是不同 channel，`auth status` 看的是 OAuth token、SDK 看的是 long-lived token
+- **正確做法**：
+  1. 互動式 PowerShell 跑：
+     ```powershell
+     & "E:\AI NOTE\backend\.venv\lib\site-packages\claude_agent_sdk\_bundled\claude.exe" setup-token
+     ```
+     會產一個 `sk-ant-oat01-...` 開頭、一年有效的 long-lived token
+  2. 設成使用者環境變數：
+     ```powershell
+     [Environment]::SetEnvironmentVariable("CLAUDE_CODE_OAUTH_TOKEN", "<token>", "User")
+     ```
+  3. 重啟 backend（新進程才會繼承這個 env var）
+- **禁忌**：
+  - 不要把 token 寫進 `.env` checked-in 進 git
+  - 不要把 token 貼到聊天視窗、issue、log；萬一外流要去 Anthropic console 撤掉重產
+  - 不要以為 `claude /login` 互動登入完就 OK，那只給 `auth status` 用
+- **附註**：`setup-token` 需要真實 TTY（基於 Ink raw mode），無 TTY 環境（CI、background bash）會直接拋 `Raw mode is not supported`，必須在使用者親自開的 terminal 跑
+
 ### `uvicorn --reload` 在 venv 上會 spawn 系統 Python 子程序，搞死 Claude SDK
 
 - **現象**：批量分析時，6,000+ 筆 note 全部秒失敗，error_message 都是「Claude CLI 無法啟動」。`processing` 永遠 0，circuit breaker 一開就 600 秒。重啟一次就會帶出 1,000+ 筆新 error。
