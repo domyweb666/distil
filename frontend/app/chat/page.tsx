@@ -1,0 +1,601 @@
+"use client";
+
+import { useState, useRef, useEffect, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { api, API_PUBLIC_BASE, type Note } from "@/lib/api";
+import { formatAgo } from "@/lib/time";
+import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
+
+// ─── Types ──────────────────────────────────────────────────────────────────
+
+type Role = "user" | "assistant";
+
+interface ChatMessage {
+  role: Role;
+  content: string;
+  referencedNotes?: { id: string; title: string | null }[];
+  streaming?: boolean;
+  error?: boolean;
+}
+
+interface Conversation {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  updatedAt: string;
+}
+
+// ─── localStorage helpers ────────────────────────────────────────────────────
+
+const STORE_KEY = "seednote-conversations-v2";
+
+function loadConversations(): Conversation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]");
+  } catch { return []; }
+}
+
+function saveConversations(convs: Conversation[]) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(STORE_KEY, JSON.stringify(convs.slice(0, 80)));
+}
+
+function newConv(): Conversation {
+  return { id: crypto.randomUUID(), title: "新對話", messages: [], updatedAt: new Date().toISOString() };
+}
+
+// ─── Prompt suggestions ──────────────────────────────────────────────────────
+
+const PROMPTS = [
+  "最近我在想哪些重複出現的主題？",
+  "哪些筆記互相矛盾，我應該重新審視？",
+  "根據我的筆記，有什麼我應該深入研究的？",
+  "幫我把最近的筆記整理成一個知識摘要",
+];
+
+// ─── Main inner component ────────────────────────────────────────────────────
+
+function ChatPageInner() {
+  const searchParams = useSearchParams();
+  const initQ = searchParams.get("q") ?? "";
+
+  const [convs, setConvs] = useState<Conversation[]>(() => {
+    const stored = loadConversations();
+    return stored.length > 0 ? stored : [newConv()];
+  });
+  const [activeId, setActiveId] = useState<string>(() => {
+    const stored = loadConversations();
+    return stored.length > 0 ? stored[0].id : convs[0]?.id ?? "";
+  });
+  const [input, setInput] = useState(initQ);
+  const [streaming, setStreaming] = useState(false);
+  const [previewNote, setPreviewNote] = useState<Note | null>(null);
+  const [loadingNoteId, setLoadingNoteId] = useState<string | null>(null);
+  const [savingMsgIdx, setSavingMsgIdx] = useState<number | null>(null);
+  const [savedMsgIdxs, setSavedMsgIdxs] = useState<Set<number>>(new Set());
+
+  const openNote = useCallback(async (id: string) => {
+    if (!id) return;
+    setLoadingNoteId(id);
+    try {
+      const note = await api.notes.get(id);
+      setPreviewNote(note);
+    } catch { /* silently ignore */ }
+    finally { setLoadingNoteId(null); }
+  }, []);
+
+  const saveAsNote = useCallback(async (msgIdx: number, content: string) => {
+    if (savingMsgIdx !== null) return;
+    setSavingMsgIdx(msgIdx);
+    try {
+      await api.notes.create({ raw_content: content, source_type: "text" });
+      setSavedMsgIdxs((prev) => { const s = new Set(prev); s.add(msgIdx); return s; });
+    } catch { /* silently ignore */ }
+    finally { setSavingMsgIdx(null); }
+  }, [savingMsgIdx]);
+
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  // Infinity so first render never triggers a scroll (initial load should not auto-scroll)
+  const prevMsgCountRef = useRef<number>(Infinity);
+
+  // note stats for indexed count
+  const { data: stats } = useQuery({
+    queryKey: ["notes-stats"],
+    queryFn: () => api.notes.stats(),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+  });
+
+  const active = convs.find((c) => c.id === activeId) ?? convs[0];
+  const messages = active?.messages ?? [];
+
+  // persist whenever convs changes
+  useEffect(() => { saveConversations(convs); }, [convs]);
+
+  useEffect(() => {
+    if (messages.length > prevMsgCountRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages]);
+
+  const patchActive = useCallback((msgs: ChatMessage[], title?: string) => {
+    setConvs((prev) =>
+      prev.map((c) =>
+        c.id === activeId
+          ? { ...c, messages: msgs, updatedAt: new Date().toISOString(), title: title ?? c.title }
+          : c
+      )
+    );
+  }, [activeId]);
+
+  const createNew = useCallback(() => {
+    const c = newConv();
+    setConvs((prev) => [c, ...prev]);
+    setActiveId(c.id);
+    setInput("");
+  }, []);
+
+  const send = useCallback(async (text: string) => {
+    const userMsg = text.trim();
+    if (!userMsg || streaming) return;
+    setInput("");
+
+    const history = messages
+      .filter((m) => !m.streaming && !m.error)
+      .slice(-10)
+      .map(({ role, content }) => ({ role, content }));
+
+    // derive title from first user message
+    const isFirstMsg = messages.length === 0;
+    const title = isFirstMsg ? userMsg.slice(0, 30) : active?.title ?? "對話";
+
+    const next: ChatMessage[] = [
+      ...messages,
+      { role: "user", content: userMsg },
+      { role: "assistant", content: "", streaming: true },
+    ];
+    patchActive(next, title);
+    setStreaming(true);
+
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    try {
+      const res = await fetch(`${API_PUBLIC_BASE}/api/v1/chat/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: userMsg, history }),
+        signal: ctrl.signal,
+      });
+
+      if (!res.body) throw new Error("No stream body");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let aiText = "";
+      let refNotes: { id: string; title: string | null }[] = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const raw = decoder.decode(value, { stream: true });
+        for (const line of raw.split("\n")) {
+          if (!line.startsWith("data: ")) continue;
+          const payload = line.slice(6).trim();
+          if (!payload) continue;
+          try {
+            const evt = JSON.parse(payload);
+            if (evt.type === "delta") {
+              aiText += evt.content ?? "";
+              setConvs((prev) =>
+                prev.map((c) => {
+                  if (c.id !== activeId) return c;
+                  const msgs = [...c.messages];
+                  msgs[msgs.length - 1] = { role: "assistant", content: aiText, streaming: true };
+                  return { ...c, messages: msgs };
+                })
+              );
+            } else if (evt.type === "done") {
+              refNotes = (evt.referenced_notes ?? []).map(
+                (n: { note_id?: string; id?: string; title?: string | null }) => ({
+                  id: n.note_id ?? n.id ?? "",
+                  title: n.title ?? null,
+                })
+              );
+            } else if (evt.type === "error") {
+              aiText = evt.content ?? "發生錯誤";
+              setConvs((prev) =>
+                prev.map((c) => {
+                  if (c.id !== activeId) return c;
+                  const msgs = [...c.messages];
+                  msgs[msgs.length - 1] = { role: "assistant", content: aiText, error: true };
+                  return { ...c, messages: msgs };
+                })
+              );
+              setStreaming(false);
+              return;
+            }
+          } catch { /* noop */ }
+        }
+      }
+
+      setConvs((prev) =>
+        prev.map((c) => {
+          if (c.id !== activeId) return c;
+          const msgs = [...c.messages];
+          msgs[msgs.length - 1] = {
+            role: "assistant",
+            content: aiText || "（無回應）",
+            referencedNotes: refNotes.length > 0 ? refNotes : undefined,
+          };
+          return { ...c, messages: msgs, updatedAt: new Date().toISOString() };
+        })
+      );
+    } catch (e) {
+      const errText = (e as Error).name === "AbortError" ? "（已停止）" : `連線失敗：${(e as Error).message}`;
+      setConvs((prev) =>
+        prev.map((c) => {
+          if (c.id !== activeId) return c;
+          const msgs = [...c.messages];
+          msgs[msgs.length - 1] = { role: "assistant", content: errText, error: (e as Error).name !== "AbortError" };
+          return { ...c, messages: msgs };
+        })
+      );
+    } finally {
+      setStreaming(false);
+      abortRef.current = null;
+    }
+  }, [messages, streaming, activeId, active, patchActive]);
+
+  // auto-submit initQ on mount
+  useEffect(() => {
+    if (initQ && messages.length === 0) send(initQ);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const indexedCount = stats?.ready ?? stats?.total ?? 0;
+
+  return (
+    <>
+    <div className="flex" style={{ height: "calc(100vh - 80px)", background: "var(--canvas)" }}>
+
+      {/* ── Left sidebar ── */}
+      <div
+        className="shrink-0 flex flex-col hairline-r"
+        style={{ width: 220, background: "var(--canvas)" }}
+      >
+        {/* New conversation button */}
+        <div className="px-3 pt-4 pb-3 shrink-0">
+          <button
+            onClick={createNew}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-[13px] transition-colors hover:bg-black/5"
+            style={{
+              background: "var(--paper)",
+              border: "1px solid var(--line)",
+              color: "var(--ink-2)",
+            }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 16, color: "var(--accent)" }}>add</span>
+            新對話
+          </button>
+        </div>
+
+        {/* History label */}
+        <div className="px-4 pb-1 shrink-0">
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: "var(--ink-4)" }}>
+            歷史
+          </span>
+        </div>
+
+        {/* Conversation list */}
+        <div className="flex-1 overflow-y-auto px-2 pb-4">
+          {convs.map((c) => {
+            const isActive = c.id === activeId;
+            return (
+              <button
+                key={c.id}
+                onClick={() => setActiveId(c.id)}
+                className="w-full text-left px-3 py-2.5 rounded-xl mb-0.5 transition-colors group"
+                style={{
+                  background: isActive ? "var(--canvas-dim)" : "transparent",
+                  outline: isActive ? "1.5px solid var(--line)" : "none",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[13px] font-medium truncate flex-1"
+                    style={{ color: isActive ? "var(--ink)" : "var(--ink-2)" }}
+                  >
+                    {c.title}
+                  </span>
+                  {isActive && c.messages.length > 0 && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConvs((prev) => prev.filter((x) => x.id !== c.id));
+                        const remaining = convs.filter((x) => x.id !== c.id);
+                        setActiveId(remaining[0]?.id ?? newConv().id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 w-4 h-4 flex items-center justify-center rounded"
+                      style={{ color: "var(--ink-4)" }}
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 13 }}>close</span>
+                    </button>
+                  )}
+                </div>
+                <div className="font-mono text-[10px] mt-0.5 flex items-center gap-1.5" style={{ color: "var(--ink-4)" }}>
+                  <span>{formatAgo(c.updatedAt)}</span>
+                  {c.messages.length > 0 && (
+                    <><span>·</span><span>{Math.ceil(c.messages.length / 2)} 輪</span></>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── Main panel ── */}
+      <div className="flex-1 flex flex-col overflow-hidden" style={{ background: "var(--paper)" }}>
+
+        {/* Top stats bar */}
+        <div
+          className="shrink-0 px-6 py-2.5 hairline-b flex items-center gap-2"
+          style={{ background: "var(--paper)" }}
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>hub</span>
+          <span className="text-[12.5px]" style={{ color: "var(--ink-3)" }}>
+            與你的知識庫對話
+          </span>
+          {indexedCount > 0 && (
+            <>
+              <span style={{ color: "var(--line)" }}>·</span>
+              <span className="font-mono text-[11px]" style={{ color: "var(--accent)" }}>
+                {indexedCount.toLocaleString()} 則已索引
+              </span>
+            </>
+          )}
+          <div className="flex-1" />
+          <span className="font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>問知識庫</span>
+        </div>
+
+        {/* Messages area */}
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          {messages.length === 0 ? (
+            /* ── Empty state ── */
+            <div className="max-w-[600px] mx-auto pt-10">
+              {/* AI greeting */}
+              <div className="flex items-start gap-3 mb-8">
+                <div
+                  className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
+                  style={{ background: "var(--accent-soft)" }}
+                >
+                  <span className="material-symbols-outlined msf" style={{ fontSize: 16, color: "var(--accent)" }}>
+                    auto_awesome
+                  </span>
+                </div>
+                <div
+                  className="rounded-2xl rounded-tl-sm px-4 py-3 text-[14px]"
+                  style={{ background: "var(--canvas-dim)", color: "var(--ink-2)", lineHeight: 1.75 }}
+                >
+                  你好，我是你的知識庫助手。我閱讀過你所有的{" "}
+                  <span style={{ color: "var(--accent)", fontWeight: 600 }}>
+                    {indexedCount > 0 ? indexedCount.toLocaleString() : ""}
+                  </span>{" "}
+                  則筆記。問我任何問題——我會引用你已有的內容。
+                </div>
+              </div>
+
+              {/* Prompt suggestions */}
+              <div
+                className="font-mono text-[10.5px] uppercase tracking-[0.18em] mb-3"
+                style={{ color: "var(--ink-4)" }}
+              >
+                試試看—
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {PROMPTS.map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => send(p)}
+                    className="text-left px-4 py-3 rounded-xl text-[13px] transition-colors hover-lift"
+                    style={{
+                      background: "var(--canvas)",
+                      border: "1px solid var(--line)",
+                      color: "var(--ink-2)",
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* ── Messages ── */
+            <div className="max-w-[600px] mx-auto space-y-5">
+              {messages.map((msg, i) => (
+                <div key={i} className={msg.role === "user" ? "flex justify-end" : "flex justify-start gap-3"}>
+                  {msg.role === "assistant" && (
+                    <div
+                      className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mt-0.5"
+                      style={{ background: "var(--accent-soft)" }}
+                    >
+                      <span className="material-symbols-outlined msf" style={{ fontSize: 13, color: "var(--accent)" }}>
+                        auto_awesome
+                      </span>
+                    </div>
+                  )}
+                  <div style={{ maxWidth: "82%" }}>
+                    <div
+                      className="rounded-2xl px-4 py-3"
+                      style={{
+                        background: msg.role === "user" ? "var(--ink)" : "var(--canvas-dim)",
+                        color: msg.role === "user" ? "var(--paper)" : "var(--ink-2)",
+                        fontSize: 14,
+                        lineHeight: 1.8,
+                        whiteSpace: "pre-wrap",
+                        borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "4px 16px 16px 16px",
+                        border: msg.error ? "1px solid oklch(0.55 0.18 25)" : "none",
+                      }}
+                    >
+                      {msg.content}
+                      {msg.streaming && (
+                        <span
+                          className="inline-block w-1.5 h-[1em] ml-0.5 align-middle rounded-sm"
+                          style={{ background: "var(--accent)", animation: "live 1s ease-in-out infinite" }}
+                        />
+                      )}
+                    </div>
+                    {/* Referenced notes */}
+                    {msg.referencedNotes && msg.referencedNotes.length > 0 && (
+                      <div className="mt-2 px-1 space-y-0.5">
+                        <div className="font-mono text-[9.5px] uppercase tracking-[0.15em] mb-1" style={{ color: "var(--ink-4)" }}>
+                          引用筆記
+                        </div>
+                        {msg.referencedNotes.map((n) => (
+                          <button
+                            key={n.id}
+                            onClick={() => openNote(n.id)}
+                            disabled={loadingNoteId === n.id}
+                            className="w-full text-left text-[12px] flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-black/5"
+                            style={{ color: loadingNoteId === n.id ? "var(--ink-4)" : "var(--accent)" }}
+                            title="點擊查看筆記內容"
+                          >
+                            <span className="material-symbols-outlined shrink-0" style={{ fontSize: 12 }}>
+                              {loadingNoteId === n.id ? "hourglass_empty" : "sticky_note_2"}
+                            </span>
+                            <span className="truncate">{n.title ?? "(無標題)"}</span>
+                            <span className="material-symbols-outlined shrink-0 ml-auto opacity-50" style={{ fontSize: 10 }}>open_in_new</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Save as note button — only for completed assistant messages */}
+                    {msg.role === "assistant" && !msg.streaming && !msg.error && (
+                      <div className="mt-2 px-1 flex items-center gap-1">
+                        {savedMsgIdxs.has(i) ? (
+                          <span className="flex items-center gap-1 font-mono text-[10.5px]" style={{ color: "var(--accent)" }}>
+                            <span className="material-symbols-outlined msf" style={{ fontSize: 12 }}>check_circle</span>
+                            已存入筆記，AI 將自動建立連結
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => saveAsNote(i, msg.content)}
+                            disabled={savingMsgIdx === i}
+                            className="flex items-center gap-1 font-mono text-[10.5px] px-2 py-0.5 rounded-md transition-colors hover:bg-black/5 disabled:opacity-50"
+                            style={{ color: "var(--ink-4)" }}
+                            title="將這則 AI 回答存入知識庫"
+                          >
+                            <span className="material-symbols-outlined msf" style={{ fontSize: 12 }}>
+                              {savingMsgIdx === i ? "autorenew" : "note_add"}
+                            </span>
+                            {savingMsgIdx === i ? "儲存中…" : "存為筆記"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <div ref={bottomRef} />
+            </div>
+          )}
+        </div>
+
+        {/* ── Input area ── */}
+        <div
+          className="shrink-0 px-6 py-4 hairline-t"
+          style={{ background: "var(--paper)" }}
+        >
+          <div className="max-w-[600px] mx-auto">
+            <div
+              className="flex items-end gap-3 rounded-2xl px-4 py-3 outline-none"
+              style={{
+                background: "var(--canvas-dim)",
+                border: "1px solid var(--line)",
+              }}
+            >
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = "auto";
+                  e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send(input);
+                  }
+                }}
+                placeholder="問關於你的知識庫的任何問題⋯"
+                rows={1}
+                className="flex-1 bg-transparent outline-none resize-none"
+                style={{ fontSize: 14, lineHeight: 1.65, maxHeight: 160, color: "var(--ink)" }}
+              />
+              {streaming ? (
+                <button
+                  onClick={() => abortRef.current?.abort()}
+                  className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
+                  style={{ background: "var(--ink)", color: "var(--paper)" }}
+                >
+                  <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>stop</span>
+                </button>
+              ) : (
+                <button
+                  disabled={!input.trim()}
+                  onClick={() => send(input)}
+                  className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+                  style={{
+                    background: input.trim() ? "var(--ink)" : "var(--canvas)",
+                    color: input.trim() ? "var(--paper)" : "var(--ink-4)",
+                    border: input.trim() ? "none" : "1px solid var(--line)",
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_upward</span>
+                </button>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-center gap-1.5 mt-2 font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
+              <span>⌘ + ↵ 提出</span>
+              <span style={{ color: "var(--line)" }}>·</span>
+              <span>Claude Sonnet 4.6</span>
+              {indexedCount > 0 && (
+                <>
+                  <span style={{ color: "var(--line)" }}>·</span>
+                  <span>引用約 {indexedCount.toLocaleString()} 則筆記</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {/* Note preview modal */}
+    {previewNote && (
+      <NoteDetailModal
+        note={previewNote}
+        onClose={() => setPreviewNote(null)}
+      />
+    )}
+    </>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={null}>
+      <ChatPageInner />
+    </Suspense>
+  );
+}

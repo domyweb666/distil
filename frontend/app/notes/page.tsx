@@ -1,0 +1,406 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { api, type Note } from "@/lib/api";
+import { formatAgo } from "@/lib/time";
+import { NoteCard } from "@/components/notes/NoteCard";
+import { NoteStatusDot } from "@/components/notes/NoteStatusDot";
+import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
+
+const PAGE_SIZE_OPTS = [20, 50, 100, 200] as const;
+
+const STATUS_FILTERS = [
+  { k: "all",        l: "全部",     dot: null              },
+  { k: "pending",    l: "未處理",   dot: "var(--ink-4)"    },
+  { k: "processing", l: "處理中",   dot: "#c58a2e"         },
+  { k: "ready",      l: "已完成",   dot: "var(--accent)"   },
+  { k: "error",      l: "分析失敗", dot: "#b5443a"         },
+] as const;
+
+const SRC_FILTERS = [
+  { k: "all",     l: "全部" },
+  { k: "text",    l: "手寫" },
+  { k: "pdf",     l: "PDF"  },
+  { k: "youtube", l: "影片" },
+  { k: "image",   l: "圖片" },
+] as const;
+
+function SegBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className="text-[12px] px-3 py-1.5 rounded-md transition-colors"
+      style={{
+        background: active ? "var(--paper)" : "transparent",
+        color:      active ? "var(--ink)"   : "var(--ink-3)",
+        boxShadow:  active ? "0 1px 2px rgba(0,0,0,.06)" : "none",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function NotesPage() {
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [srcFilter, setSrcFilter] = useState("all");
+  const [sort, setSort] = useState<"recent" | "links" | "words">("recent");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(20);
+  const [openNote, setOpenNote] = useState<Note | null>(null);
+  const [toast, setToast] = useState<{ msg: string; ok?: boolean } | null>(null);
+  const qc = useQueryClient();
+
+  /* ── Server-side paginated notes ── */
+  const apiStatus = statusFilter !== "all" ? statusFilter : undefined;
+  const { data: notesData, isFetching } = useQuery({
+    queryKey: ["notes", { page, size: pageSize, status: apiStatus, include_tags: true }],
+    queryFn: () => api.notes.list({ page, size: pageSize, status: apiStatus, include_tags: true }),
+    staleTime: 20_000,
+  });
+
+  /* ── Search ── */
+  const { data: searchResults } = useQuery({
+    queryKey: ["search", q],
+    queryFn: () => api.search.query(q),
+    enabled: q.trim().length >= 2,
+    staleTime: 15_000,
+  });
+
+  /* ── Stats (for status counts in pills) ── */
+  const { data: stats } = useQuery({
+    queryKey: ["notes-stats"],
+    queryFn: () => api.notes.stats(),
+    staleTime: 15_000,
+    refetchInterval: 15_000,
+  });
+
+  /* ── Mutations ── */
+  const { mutate: reanalyzeBulk, isPending: reanalyzing } = useMutation({
+    mutationFn: (ids?: string[]) =>
+      api.notes.reanalyzeBulk(ids?.length ? { note_ids: ids } : { scope: "retry_eligible" }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["notes"] });
+      qc.invalidateQueries({ queryKey: ["notes-stats"] });
+      showToast(`已排入 ${res.queued} 則重新分析`, true);
+      exitSelect();
+    },
+  });
+
+  const { mutate: normalizeText, isPending: normalizing } = useMutation({
+    mutationFn: () => api.notes.normalizeTextBulk(),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["notes"] });
+      showToast(`已標記 ${(res.marked_text_cleaned ?? res.updated).toString()} 則為「已清理」`);
+    },
+  });
+
+  const { mutate: deleteNotes } = useMutation({
+    mutationFn: (ids: string[]) => api.notes.deleteBulk(ids),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["notes"] });
+      qc.invalidateQueries({ queryKey: ["notes-stats"] });
+      showToast("已刪除選取的筆記");
+      exitSelect();
+    },
+  });
+
+  /* ── Derived data ── */
+  const rawItems: Note[] = notesData?.items ?? [];
+  const total: number    = notesData?.total ?? 0;
+
+  const pageNotes = useMemo<Note[]>(() => {
+    if (q.trim().length >= 2 && searchResults) return searchResults as Note[];
+    let list = rawItems;
+    if (srcFilter !== "all") list = list.filter((n: Note) => n.source_type === srcFilter);
+    if (sort === "links") list = [...list].sort((a: Note, b: Note) => b.connection_count - a.connection_count);
+    if (sort === "words") list = [...list].sort((a: Note, b: Note) => b.word_count - a.word_count);
+    return list;
+  }, [rawItems, searchResults, q, srcFilter, sort]);
+
+  /* ── Status counts from stats endpoint ── */
+  const statCounts: Record<string, number> = {
+    all:        total,
+    pending:    stats?.pending ?? 0,
+    processing: stats?.processing ?? 0,
+    ready:      stats?.ready ?? 0,
+    error:      stats?.error ?? 0,
+  };
+
+  const totalPages = Math.ceil(total / pageSize);
+
+  /* ── Helpers ── */
+  const showToast = (msg: string, ok = false) => {
+    setToast({ msg, ok });
+    setTimeout(() => setToast(null), 2800);
+  };
+
+  const toggleSel = (id: string) =>
+    setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  const exitSelect = () => { setSelectMode(false); setSelected(new Set()); };
+
+  const changeStatus = (k: string) => { setStatusFilter(k); setPage(1); };
+  const changeSize   = (n: number) => { setPageSize(n);     setPage(1); };
+
+  /* ─────────────────────────────────────────── */
+  return (
+    <div className="px-10 py-8">
+      {/* ── Header ── */}
+      <div className="flex items-end justify-between mb-6">
+        <div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ink-3)" }}>
+            所有筆記 · {total.toLocaleString()}
+          </div>
+          <h1 className="font-serif" style={{ fontSize: 34, letterSpacing: "-0.01em" }}>筆記</h1>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          {/* Action buttons from design */}
+          <button
+            onClick={() => normalizeText()}
+            disabled={normalizing}
+            className="btn btn-ghost"
+            title="標記所有未處理筆記為「已清理文字」，讓 Stage 1 分析器開始處理"
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>
+              {normalizing ? "hourglass_top" : "auto_fix_high"}
+            </span>
+            {normalizing ? "處理中…" : "清理文字"}
+          </button>
+          <button
+            onClick={() => reanalyzeBulk(undefined)}
+            disabled={reanalyzing}
+            className="btn btn-ink"
+            title="將所有分析失敗的筆記重新排入分析佇列"
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>
+              {reanalyzing ? "hourglass_top" : "auto_awesome"}
+            </span>
+            {reanalyzing ? "排入中…" : "AI 批量重新分析"}
+          </button>
+          {!selectMode ? (
+            <button onClick={() => setSelectMode(true)} className="btn btn-ghost">
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check_box</span>選取
+            </button>
+          ) : (
+            <button onClick={exitSelect} className="btn btn-ghost">
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span>取消
+            </button>
+          )}
+          <Link href="/import" className="btn btn-ghost">
+            <span className="material-symbols-outlined" style={{ fontSize: 17 }}>download</span>匯入
+          </Link>
+        </div>
+      </div>
+
+      {/* ── Search ── */}
+      <div className="paper mb-4 flex items-center gap-2 px-4 py-2.5" style={{ border: "1px solid var(--line-2)" }}>
+        <span className="material-symbols-outlined" style={{ fontSize: 19, color: "var(--ink-3)" }}>search</span>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="語意搜尋⋯"
+          className="flex-1 bg-transparent outline-none text-[14px]"
+        />
+        {q && (
+          <button onClick={() => setQ("")} className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--ink-4)" }}>
+            close
+          </button>
+        )}
+      </div>
+
+      {/* ── Status filter pills ── */}
+      <div className="flex items-center gap-1.5 mb-4 flex-wrap">
+        {STATUS_FILTERS.map(({ k, l, dot }) => (
+          <button
+            key={k}
+            onClick={() => changeStatus(k)}
+            className="flex items-center gap-1.5 px-3 h-8 rounded-full text-[12px] transition-colors"
+            style={{
+              background: statusFilter === k ? "var(--ink)" : "transparent",
+              color:      statusFilter === k ? "var(--paper)" : "var(--ink-2)",
+              border: "1px solid " + (statusFilter === k ? "var(--ink)" : "var(--line-2)"),
+            }}
+          >
+            {dot && <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: 999, background: dot }} />}
+            <span className="font-mono font-medium">{(statCounts[k] ?? 0).toLocaleString()}</span>
+            <span>{l}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* ── Source / sort / view / page-size controls ── */}
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <div className="flex-1" />
+        <div className="flex rounded-lg p-0.5" style={{ background: "var(--canvas-dim)" }}>
+          {([ ["recent","最近"], ["links","連結數"], ["words","字數"] ] as const).map(([k,l]) => (
+            <SegBtn key={k} active={sort === k} onClick={() => setSort(k)}>{l}</SegBtn>
+          ))}
+        </div>
+        <div className="flex rounded-lg p-0.5" style={{ background: "var(--canvas-dim)" }}>
+          <SegBtn active={view === "grid"} onClick={() => setView("grid")}>
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>grid_view</span>
+          </SegBtn>
+          <SegBtn active={view === "list"} onClick={() => setView("list")}>
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>view_list</span>
+          </SegBtn>
+        </div>
+        <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>每頁</span>
+        <div className="flex rounded-lg p-0.5" style={{ background: "var(--canvas-dim)" }}>
+          {PAGE_SIZE_OPTS.map((n) => (
+            <SegBtn key={n} active={pageSize === n} onClick={() => changeSize(n)}>{n}</SegBtn>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Selection action bar ── */}
+      {selectMode && (
+        <div className="paper mb-5 flex items-center gap-3 px-4 py-2.5 sticky z-10"
+          style={{ top: 64, background: "var(--ink)", color: "var(--paper)", border: "none" }}>
+          <span className="font-mono text-[12px]">已選 {selected.size} 則</span>
+          <button onClick={() => setSelected(new Set(pageNotes.map((n) => n.id)))}
+            className="text-[12px] opacity-80 hover:opacity-100 underline underline-offset-2">
+            全選本頁
+          </button>
+          {selected.size > 0 && (
+            <button onClick={() => setSelected(new Set())}
+              className="text-[12px] opacity-80 hover:opacity-100 underline underline-offset-2">清除</button>
+          )}
+          <div className="flex-1" />
+          <button disabled={selected.size === 0}
+            onClick={() => reanalyzeBulk(Array.from(selected))}
+            className="flex items-center gap-1.5 px-3 h-8 rounded text-[12px]"
+            style={{ color: selected.size > 0 ? "var(--paper)" : "rgba(255,255,255,.35)" }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>auto_awesome</span>重新分析
+          </button>
+          <button disabled={selected.size === 0}
+            onClick={() => { if (!confirm(`確定刪除 ${selected.size} 則筆記？`)) return; deleteNotes(Array.from(selected)); }}
+            className="flex items-center gap-1.5 px-3 h-8 rounded text-[12px]"
+            style={{ color: selected.size > 0 ? "#f0a59c" : "rgba(255,255,255,.35)" }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除
+          </button>
+        </div>
+      )}
+
+      {/* ── Notes grid / list ── */}
+      {isFetching && pageNotes.length === 0 ? (
+        <div className="grid grid-cols-3 gap-5">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="paper shimmer" style={{ height: 200, borderRadius: 14 }} />
+          ))}
+        </div>
+      ) : pageNotes.length === 0 ? (
+        <div className="paper p-14 text-center" style={{ color: "var(--ink-3)" }}>
+          <div className="font-serif" style={{ fontSize: 20 }}>沒有符合的筆記</div>
+          <div className="text-[13px] mt-2">試試清除篩選或改用其他關鍵字。</div>
+        </div>
+      ) : view === "grid" ? (
+        <div className="grid grid-cols-3 gap-5">
+          {pageNotes.map((n) => (
+            <NoteCard key={n.id} note={n} onOpen={setOpenNote}
+              selectable={selectMode} selected={selected.has(n.id)} onToggleSelect={toggleSel} />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {pageNotes.map((n) => (
+            <div key={n.id}
+              onClick={() => selectMode ? toggleSel(n.id) : setOpenNote(n)}
+              className="paper hover-lift cursor-pointer flex items-center gap-4 px-5 py-3.5"
+              style={{ outline: selectMode && selected.has(n.id) ? "2px solid var(--ink)" : "none", outlineOffset: -2 }}>
+              {selectMode && (
+                <div className="w-5 h-5 rounded flex items-center justify-center shrink-0"
+                  style={{ background: selected.has(n.id) ? "var(--ink)" : "var(--paper)",
+                    border: "1.5px solid " + (selected.has(n.id) ? "var(--ink)" : "var(--line-2)") }}>
+                  {selected.has(n.id) && <span className="material-symbols-outlined" style={{ fontSize: 13, color: "var(--paper)" }}>check</span>}
+                </div>
+              )}
+              <span className="font-mono text-[10px] w-24 shrink-0" style={{ color: "var(--ink-4)" }}>
+                {formatAgo(n.updated_at)}
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="font-serif font-medium truncate" style={{ fontSize: 15 }}>{n.title ?? "(無標題)"}</div>
+                <div className="text-[12.5px] truncate" style={{ color: "var(--ink-3)" }}>{n.summary ?? ""}</div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                {(n.tag_names ?? []).slice(0, 2).map((t) => (
+                  <span key={t} className="chip" style={{ fontSize: 10 }}>{t}</span>
+                ))}
+              </div>
+              <NoteStatusDot status={n.status} />
+              <div className="flex items-center gap-3 font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
+                {n.word_count > 0 && <span>{n.word_count}字</span>}
+                {n.connection_count > 0 && (
+                  <span className="flex items-center gap-0.5">
+                    <span className="material-symbols-outlined" style={{ fontSize: 12 }}>star</span>
+                    {n.connection_count}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Pagination ── */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 mt-8">
+          <button
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="btn btn-ghost"
+            style={{ opacity: page <= 1 ? 0.4 : 1 }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_left</span>
+            上一頁
+          </button>
+          <span className="font-mono text-[12px]" style={{ color: "var(--ink-3)" }}>
+            {page} / {totalPages.toLocaleString()}
+          </span>
+          <button
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="btn btn-ghost"
+            style={{ opacity: page >= totalPages ? 0.4 : 1 }}
+          >
+            下一頁
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_right</span>
+          </button>
+        </div>
+      )}
+
+      {/* ── Toast ── */}
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 paper px-4 py-2.5 flex items-center gap-2 z-50"
+          style={{ background: "var(--ink)", color: "var(--paper)", border: "none", boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)" }}>
+          <span className="material-symbols-outlined msf" style={{ fontSize: 15, color: toast.ok ? "var(--accent)" : "#f0a59c" }}>
+            {toast.ok ? "check_circle" : "info"}
+          </span>
+          <span className="text-[13px]">{toast.msg}</span>
+        </div>
+      )}
+
+      {openNote && (
+        <NoteDetailModal
+          note={openNote}
+          onClose={() => setOpenNote(null)}
+          onOpenRelated={async (id) => {
+            try {
+              const n = await api.notes.get(id);
+              setOpenNote(n);
+            } catch {
+              /* swallow */
+            }
+          }}
+          onNotePatched={(n) => setOpenNote(n)}
+        />
+      )}
+    </div>
+  );
+}

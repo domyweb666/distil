@@ -1,0 +1,40 @@
+import type { Note } from "@/lib/api";
+
+type StatusCfg = { label: string; color: string };
+
+const STATUS_MAP: Record<string, StatusCfg> = {
+  ready:           { label: "已完成",   color: "var(--accent)"  },
+  processing:      { label: "處理中",   color: "#c58a2e"        },
+  linking_pending: { label: "連結中",   color: "#c58a2e"        },
+  pending:         { label: "未處理",   color: "var(--ink-4)"   },
+  error:           { label: "分析失敗", color: "#b5443a"        },
+  junk:            { label: "已廢棄",   color: "var(--ink-4)"   },
+};
+
+interface Props {
+  status: Note["status"];
+}
+
+export function NoteStatusDot({ status }: Props) {
+  const cfg = STATUS_MAP[status] ?? { label: status, color: "var(--ink-4)" };
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 font-mono text-[10.5px]"
+      style={{ color: "var(--ink-3)" }}
+      title={cfg.label}
+    >
+      <span
+        className={status === "processing" || status === "linking_pending" ? "live-dot" : ""}
+        style={{
+          display: "inline-block",
+          width: 6,
+          height: 6,
+          borderRadius: 999,
+          background: cfg.color,
+          flexShrink: 0,
+        }}
+      />
+      {cfg.label}
+    </span>
+  );
+}
