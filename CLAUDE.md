@@ -64,6 +64,14 @@ cd backend && .venv/Scripts/alembic upgrade head
 
 ---
 
+## 寫作風格（禁止 AI 味）
+
+本專案產出任何「給人讀的中文文稿」（README、`docs/*.md`、教學文、PR 描述、使用者面對的錯誤訊息與文案、對話中的文稿草稿）前，**必須先讀並遵守** `~/.claude/skills/domi-longform-to-notion/references/anti-ai-voice.md`。AI 味一票否決。
+
+不適用：程式碼、commit message、技術 log、純結構性清單、API 規格表。
+
+---
+
 ## 風格鐵律
 
 1. **Async-first**：所有 DB / LLM / HTTP 呼叫都用 `async`。禁止同步 DB session。
