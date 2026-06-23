@@ -156,6 +156,15 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def use_leiden_clustering(self) -> bool:
+        """Plan B feature flag：True 時 graph view 改用 Leiden 平行層(領域)上色，
+        舊質心 cluster 路徑與 draft 不受影響。預設 False(沿用舊路徑)。"""
+        raw = load_config().get("use_leiden_clustering", False)
+        if isinstance(raw, bool):
+            return raw
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
     def draft_max_chars_per_note(self) -> int:
         """長文草稿 prompt 內每篇筆記正文上限（字元），避免 72 篇長文單次爆 token。"""
         return max(500, min(20_000, int(get_setting("draft_max_chars_per_note", "2500"))))
@@ -227,6 +236,34 @@ class Settings:
     def capture_api_token(self) -> str:
         return get_setting("capture_api_token", "")
 
+    # ── 自訂 API 端點（ai_mode == "api"）─────────────────────
+    @property
+    def ai_mode(self) -> str:
+        """"claude_code"（本機 CLI / 訂閱）或 "api"（自訂端點）。"""
+        m = (get_setting("ai_mode", "claude_code") or "claude_code").strip()
+        return m if m in ("claude_code", "api") else "claude_code"
+
+    @property
+    def api_protocol(self) -> str:
+        """api 模式的協定："openai"（含 DeepSeek 等相容端點）或 "anthropic"。"""
+        p = (get_setting("api_protocol", "openai") or "openai").strip().lower()
+        return p if p in ("openai", "anthropic") else "openai"
+
+    @property
+    def api_base_url(self) -> str:
+        """自訂端點 Base URL（空字串＝用該 SDK 預設官方端點）。"""
+        return (get_setting("api_base_url", "") or "").strip()
+
+    @property
+    def api_model(self) -> str:
+        """api 模式統一使用的模型名稱（如 deepseek-chat）。"""
+        return (get_setting("api_model", "") or "").strip()
+
+    @property
+    def api_configured(self) -> bool:
+        """api 模式是否已備妥可呼叫（model + key 必填，base_url 可留空用官方端點）。"""
+        return bool(self.api_model and (self.anthropic_api_key or "").strip())
+
     def is_configured(self) -> bool:
         return bool(self.anthropic_api_key)
 
@@ -243,6 +280,14 @@ def claude_code_available() -> bool:
     """Return True if the claude CLI is in PATH (required by Agent SDK)."""
     import shutil
     return shutil.which("claude") is not None
+
+
+def ai_backend_available() -> bool:
+    """AI 後端是否可用（worker 用此閘門決定要不要處理筆記）。
+    claude_code 模式看本機 CLI；api 模式看是否已填 model + key。"""
+    if settings.ai_mode == "api":
+        return settings.api_configured
+    return claude_code_available()
 
 
 # Shortcut helpers used by other modules

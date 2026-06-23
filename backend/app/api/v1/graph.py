@@ -20,6 +20,40 @@ MAX_NODES = 300
 MAX_EDGES = 600
 
 
+async def _leiden_coloring(db: AsyncSession, note_ids_list: list[str]):
+    """Plan B 平行層上色：note → Leiden 領域 id，領域 id → 標籤。
+
+    回傳 (note_cluster, cluster_labels)，格式與舊路徑一致（領域 id 字串化）。
+    """
+    from sqlalchemy import text as _text
+
+    rows = (await db.execute(
+        _text(
+            "SELECT note_id, domain_idx FROM leiden_assignments "
+            "WHERE note_id = ANY(:ids)"
+        ),
+        {"ids": note_ids_list},
+    )).all()
+    note_cluster = {str(nid): f"leiden-{dom}" for nid, dom in rows}
+
+    cluster_labels: dict[str, str] = {}
+    dom_idxs = {dom for _nid, dom in rows}
+    if dom_idxs:
+        meta = (await db.execute(
+            _text(
+                "SELECT idx, name FROM leiden_communities "
+                "WHERE level = 'domain' AND idx = ANY(:idxs)"
+            ),
+            {"idxs": list(dom_idxs)},
+        )).all()
+        for idx, name in meta:
+            cluster_labels[f"leiden-{idx}"] = name or f"領域 {idx}"
+    # 沒有 meta name 時的保底標籤
+    for dom in dom_idxs:
+        cluster_labels.setdefault(f"leiden-{dom}", f"領域 {dom}")
+    return note_cluster, cluster_labels
+
+
 @router.get("/data")
 async def get_graph_data(
     limit: int = Query(MAX_NODES, le=MAX_NODES),
@@ -45,25 +79,30 @@ async def get_graph_data(
     if not note_ids_list:
         return {"nodes": [], "edges": [], "clusters": []}
 
-    # Fetch cluster memberships for coloring
-    cluster_result = await db.execute(
-        select(TopicClusterNote.note_id, TopicClusterNote.cluster_id)
-        .where(TopicClusterNote.note_id.in_(note_ids_list))
-    )
-    note_cluster: dict[str, str] = {
-        str(r.note_id): str(r.cluster_id) for r in cluster_result.fetchall()
-    }
-
-    # Fetch cluster labels (use first few chars of id as fallback)
-    cluster_ids_list = list(set(note_cluster.values()))
-    cluster_labels: dict[str, str] = {}
-    if cluster_ids_list:
-        cl_result = await db.execute(
-            select(TopicCluster.id, TopicCluster.name)
-            .where(TopicCluster.id.in_(cluster_ids_list))
+    # Fetch cluster memberships for coloring.
+    # Plan B feature flag：開啟時改用 Leiden 平行層(領域)上色，舊路徑不受影響。
+    from app.config import settings as _settings
+    if _settings.use_leiden_clustering:
+        note_cluster, cluster_labels = await _leiden_coloring(db, note_ids_list)
+    else:
+        cluster_result = await db.execute(
+            select(TopicClusterNote.note_id, TopicClusterNote.cluster_id)
+            .where(TopicClusterNote.note_id.in_(note_ids_list))
         )
-        for r in cl_result.fetchall():
-            cluster_labels[str(r.id)] = r.name or str(r.id)[:8]
+        note_cluster = {
+            str(r.note_id): str(r.cluster_id) for r in cluster_result.fetchall()
+        }
+
+        # Fetch cluster labels (use first few chars of id as fallback)
+        cluster_ids_list = list(set(note_cluster.values()))
+        cluster_labels = {}
+        if cluster_ids_list:
+            cl_result = await db.execute(
+                select(TopicCluster.id, TopicCluster.name)
+                .where(TopicCluster.id.in_(cluster_ids_list))
+            )
+            for r in cl_result.fetchall():
+                cluster_labels[str(r.id)] = r.name or str(r.id)[:8]
 
     # Fetch connections between the returned notes
     conn_result = await db.execute(

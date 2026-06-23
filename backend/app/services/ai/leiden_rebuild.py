@@ -111,18 +111,22 @@ async def _assign_by_nearest(
     return assigned_domain, assigned_subtopic, unassigned
 
 
-async def compute_shadow_rebuild(
+async def _compute_assignments(
     db: AsyncSession,
-    coarse_res: float = REBUILD_COARSE_RES,
-    fine_res: float = DEFAULT_FINE_RES,
-) -> ShadowReport:
-    """唯讀計算 Leiden 兩層分群 + 小領域折疊 + 孤兒 fallback，與現有分群比對。"""
+    coarse_res: float,
+    fine_res: float,
+):
+    """計算最終 note→領域/子題 歸屬。回傳 (domain_of, subtopic_of, source_of, rep)。
+
+    source_of: note_id -> 'leiden'(圖內直接分群) | 'fallback'(孤兒/小領域補歸)。
+    全程唯讀，不寫 DB。
+    """
     rep = ShadowReport()
 
     edges = await _load_edges(db)
     rep.n_edges = len(edges)
     if not edges:
-        return rep
+        return {}, {}, {}, rep
 
     res = cluster_two_level(edges, coarse_res=coarse_res, fine_res=fine_res)
     domain_of = dict(res.domain_of)
@@ -155,6 +159,10 @@ async def compute_shadow_rebuild(
     subtopic_of = dict(anchor_subtopic)
     domain_of.update(ad)
     subtopic_of.update(as_)
+
+    # 來源標記：錨點 = leiden，補歸 = fallback
+    source_of = {n: "leiden" for n in anchor_domain}
+    source_of.update({n: "fallback" for n in ad})
 
     rep.n_small_domain_notes_refolded = sum(1 for n in small_members if n in ad)
     rep.n_orphans_rescued = sum(1 for n in orphans if n in ad)
@@ -208,6 +216,65 @@ async def compute_shadow_rebuild(
             f" | 例: {' / '.join(sample_titles)}"
         )
 
+    return domain_of, subtopic_of, source_of, rep
+
+
+async def compute_shadow_rebuild(
+    db: AsyncSession,
+    coarse_res: float = REBUILD_COARSE_RES,
+    fine_res: float = DEFAULT_FINE_RES,
+) -> ShadowReport:
+    """唯讀：跑完整 Leiden rebuild 計算並回傳報告（不寫 DB）。"""
+    _d, _s, _src, rep = await _compute_assignments(db, coarse_res, fine_res)
+    return rep
+
+
+async def persist_rebuild(
+    db: AsyncSession,
+    coarse_res: float = REBUILD_COARSE_RES,
+    fine_res: float = DEFAULT_FINE_RES,
+    dry_run: bool = True,
+) -> ShadowReport:
+    """把 Leiden 結果寫進平行層（leiden_assignments / leiden_communities）。
+
+    Option C：只動這兩張新表，wipe + rewrite；完全不碰 TopicCluster /
+    SuperCluster / Draft。dry_run=True（預設）只計算不寫入。
+    """
+    domain_of, subtopic_of, source_of, rep = await _compute_assignments(
+        db, coarse_res, fine_res
+    )
+    if dry_run or not domain_of:
+        return rep
+
+    from app.models.leiden import LeidenAssignment, LeidenCommunity
+
+    # wipe 舊的 Leiden 層（只此兩表）
+    await db.execute(text("DELETE FROM leiden_assignments"))
+    await db.execute(text("DELETE FROM leiden_communities"))
+    await db.flush()
+
+    # 寫 assignment
+    for nid, dom in domain_of.items():
+        db.add(LeidenAssignment(
+            note_id=nid,
+            domain_idx=int(dom),
+            subtopic_idx=int(subtopic_of[nid]),
+            source=source_of.get(nid, "leiden"),
+        ))
+
+    # 寫 community 中繼資料（name 留 NULL，階段 3 才命名）
+    dom_sizes = Counter(domain_of.values())
+    sub_sizes = Counter(subtopic_of.values())
+    for idx, size in dom_sizes.items():
+        db.add(LeidenCommunity(level="domain", idx=int(idx), size=int(size)))
+    for idx, size in sub_sizes.items():
+        db.add(LeidenCommunity(level="subtopic", idx=int(idx), size=int(size)))
+
+    await db.commit()
+    logger.info(
+        "Leiden persist: %d assignments, %d domains, %d subtopics",
+        len(domain_of), len(dom_sizes), len(sub_sizes),
+    )
     return rep
 
 
