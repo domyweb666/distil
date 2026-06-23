@@ -110,7 +110,19 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 
 ---
 
-## 7. 調參建議流程
+## 7. Draft prompt 內建去 AI 味鐵律
+
+5 個產出文章的 prompt（`DRAFT` / `GAP` / `INSIGHT` / `CONTRADICTION` / `CROSS_DOMAIN`）都在「請直接輸出」指令前注入了去 AI 味鐵律，常數是 `llm_prompts.py` 的 `ANTI_AI_VOICE_RULES`。
+
+- 注入點只有一處：`llm_prompts.py` 底部把 `_ANTI_BLOCK` 透過 `.replace()` 塞進 5 個 prompt。新增產文章 prompt 時記得一起注入。
+- 規則涵蓋：禁用詞、禁用句型、用詞/結構/語氣慣性，核心是「抽取，不重寫」。
+- 源頭規則維護在 `~/.claude/skills/domi-longform-to-notion/references/anti-ai-voice.md`，後端這份是隨程式部署的濃縮副本，**兩邊改動要同步**。
+- 非文章 prompt（`ANALYSIS` / `CHAT` / `VERIFY`）不注入，不影響聚類與連結判斷。
+- 改完要重啟 backend 才生效（prompt 是模組載入時組好的字串）。
+
+---
+
+## 8. 調參建議流程
 
 1. 先在**本機**改，跑一輪完整 pipeline（塞 20 篇測試 note）
 2. 觀察：Claude API 用量、cluster 純度、draft 是否過早觸發
@@ -119,7 +131,7 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 
 ---
 
-## 8. 未涵蓋
+## 9. 未涵蓋
 
 - OpenAI embedding cost（目前沒有旋鈕，全量算）
 - 前端的 polling interval / SSE retry（見 `frontend/` 代碼，暫無中央控制）

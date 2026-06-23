@@ -114,6 +114,40 @@ BATCH_VERIFY_PROMPT = """\
 
 MAX_NOTES_IN_PROMPT = 72
 
+# 去 AI 味寫作鐵律。注入到所有「產出給人讀的文章」的 prompt（draft / gap /
+# insight / contradiction / cross-domain）。源頭規則維護在
+# ~/.claude/skills/domi-longform-to-notion/references/anti-ai-voice.md，
+# 這裡是嵌入後端、可隨程式部署的濃縮版；改動請兩邊同步。
+ANTI_AI_VOICE_RULES = """\
+**寫作風格鐵律（最高優先，違反任一條就重寫該段）：**
+
+核心原則「抽取，不重寫」：文章句子要從筆記原文抽出來，不要為了讓段落更有力自己造句。對仗句、排比、抽象主詞、形容詞堆疊——原文有的才保留，你自己加的一律刪。
+
+禁用詞（出現就刪）：
+- 空洞高級詞：擁抱、踏上、開啟、賦能、解鎖、釋放、旅程、蛻變、覺醒、洞見（除非原文有用）
+- 沒講內容的份量詞：深入、核心、關鍵、本質、值得、不容忽視、至關重要
+- 把判斷推給讀者：值得我們深思、引人省思
+
+禁用句型：
+- 對仗陷阱：「不是 X，而是 Y」「不只是 X，更是 Y」「真正的 X 不是 Y 而是 Z」「X 的本質其實是 Y」「從 X 到 Y」式標題
+- 開頭通病：「在這個 XX 的時代」「讓我們一起」「願我們都能」
+- 預言式總結：「最終你會發現」「你會明白」「這就是為什麼…」
+- 三段排比：刻意湊三個、工整到失真的排比
+- 句尾煽情：「你準備好了嗎？」「你看見了嗎？」
+- 破折號濫用：能用逗號就不要用破折號製造停頓
+
+用詞慣性：
+- 不要用抽象名詞當主詞（如「成長是一段旅程」），主詞要是具體的人事物
+- 同一名詞不要堆兩個近義形容詞（「真摯而深刻的」砍一個）
+- 不要濫用「我們」「大家」拉讀者一起背書
+
+結構與語氣：
+- 開頭直接切入結論或反差，不要先鋪陳定義
+- 不要每段都下小總結、不要硬擠收尾金句——寧可不收尾
+- 該下判斷就下，少用「也許」「或許」「在某種程度上」
+
+自查：讀起來像一般 KOL 勵志文，或有明顯「升華感／點題感」＝失敗，砍掉重寫。"""
+
 DRAFT_GENERATION_PROMPT = """\
 你是一位專業的繁體中文文章編輯。以下是多篇同主題的筆記原文（每篇有編號），請幫我整理成一篇結構清晰、好讀的文章草稿（Markdown 格式）。
 
@@ -246,6 +280,22 @@ CONTRADICTION_ANALYSIS_PROMPT = """\
 如果筆記之間確實沒有任何矛盾或張力，請誠實說明，並簡要分析為什麼這些筆記的觀點如此一致。
 
 請直接輸出完整分析（從 # 標題 開始）："""
+
+
+# 把去 AI 味鐵律注入到 5 個產文章 prompt 的「請直接輸出」指令之前（單一注入點）。
+_ANTI_BLOCK = "\n\n" + ANTI_AI_VOICE_RULES + "\n"
+DRAFT_GENERATION_PROMPT = DRAFT_GENERATION_PROMPT.replace(
+    "\n\n請直接輸出完整草稿", _ANTI_BLOCK + "\n請直接輸出完整草稿"
+)
+for _name in (
+    "GAP_ANALYSIS_PROMPT",
+    "INSIGHT_ANALYSIS_PROMPT",
+    "CONTRADICTION_ANALYSIS_PROMPT",
+    "CROSS_DOMAIN_INSIGHT_PROMPT",
+):
+    globals()[_name] = globals()[_name].replace(
+        "\n\n請直接輸出完整分析", _ANTI_BLOCK + "\n請直接輸出完整分析"
+    )
 
 
 def _truncate_for_draft(text: str, max_chars: int) -> str:
