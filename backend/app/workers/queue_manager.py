@@ -54,10 +54,32 @@ async def start():
     # Stage 4 worker: SuperCluster auto-assign
     asyncio.create_task(_supercluster_worker(), name="supercluster-worker-0")
 
+    # Stage 5 worker: Leiden 週期性維護（預設關閉，靠 config 開啟）
+    asyncio.create_task(_leiden_maintenance_worker(), name="leiden-maintenance-0")
+
     logger.info(
         "Queue manager started (%d analysis workers, %d linking workers, 1 draft worker, 1 supercluster worker)",
         ANALYSIS_CONCURRENCY, _LINKING_CONCURRENCY
     )
+
+
+async def _leiden_maintenance_worker():
+    """Stage 5：依 config.leiden_auto_maintain_hours 定期跑 Leiden 維護。
+
+    間隔 0 = 關閉（仍存活，每小時重讀 config，改設定後免重啟即可生效）。
+    """
+    from app.config import settings
+    while True:
+        hours = settings.leiden_auto_maintain_hours
+        if hours <= 0:
+            await asyncio.sleep(3600)  # 關閉狀態：每小時回來看 config 有沒有被打開
+            continue
+        await asyncio.sleep(hours * 3600)
+        try:
+            from app.services.ai.leiden_maintain import run_maintenance
+            await run_maintenance()
+        except Exception as exc:
+            logger.error("Leiden maintenance worker error: %s", exc)
 
 
 async def enqueue(note_id: str):

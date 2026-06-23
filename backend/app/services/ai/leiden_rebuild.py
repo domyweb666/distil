@@ -229,6 +229,46 @@ async def compute_shadow_rebuild(
     return rep
 
 
+def _majority_names(new_of: dict, note_old_name: dict, min_coverage: float = 0.5) -> dict:
+    """每個新社群以成員的「多數舊名」繼承名稱；覆蓋率不足則回 None（留待 LLM 命名）。"""
+    members = defaultdict(list)
+    for n, idx in new_of.items():
+        members[idx].append(note_old_name.get(n))
+    out = {}
+    for idx, names in members.items():
+        present = [x for x in names if x]
+        if not present:
+            out[idx] = None
+            continue
+        name, cnt = Counter(present).most_common(1)[0]
+        out[idx] = name if cnt >= min_coverage * len(names) else None
+    return out
+
+
+async def _carry_over_names(db: AsyncSession, domain_of: dict, subtopic_of: dict):
+    """重建前讀舊 leiden 層，用成員多數舊名繼承到新社群編號（Leiden idx 每次會變）。
+
+    讓週期性維護在穩定狀態下幾乎不必重新呼叫 LLM 命名。回傳 (dom_names, sub_names)。
+    """
+    old_assign = (await db.execute(text(
+        "SELECT note_id, domain_idx, subtopic_idx FROM leiden_assignments"
+    ))).all()
+    if not old_assign:
+        return {}, {}
+    old_dom_name = {idx: nm for idx, nm in (await db.execute(text(
+        "SELECT idx, name FROM leiden_communities WHERE level='domain'"
+    ))).all()}
+    old_sub_name = {idx: nm for idx, nm in (await db.execute(text(
+        "SELECT idx, name FROM leiden_communities WHERE level='subtopic'"
+    ))).all()}
+    note_old_dom = {n: old_dom_name.get(d) for n, d, _s in old_assign}
+    note_old_sub = {n: old_sub_name.get(s) for n, _d, s in old_assign}
+    return (
+        _majority_names(domain_of, note_old_dom),
+        _majority_names(subtopic_of, note_old_sub),
+    )
+
+
 async def persist_rebuild(
     db: AsyncSession,
     coarse_res: float = REBUILD_COARSE_RES,
@@ -248,6 +288,9 @@ async def persist_rebuild(
 
     from app.models.leiden import LeidenAssignment, LeidenCommunity
 
+    # 先用舊層的名稱做沿用（Leiden idx 每次會變，靠成員多數舊名繼承）
+    dom_names, sub_names = await _carry_over_names(db, domain_of, subtopic_of)
+
     # wipe 舊的 Leiden 層（只此兩表）
     await db.execute(text("DELETE FROM leiden_assignments"))
     await db.execute(text("DELETE FROM leiden_communities"))
@@ -262,13 +305,15 @@ async def persist_rebuild(
             source=source_of.get(nid, "leiden"),
         ))
 
-    # 寫 community 中繼資料（name 留 NULL，階段 3 才命名）
+    # 寫 community 中繼資料（沿用得到名稱者帶入，其餘留 NULL 待 LLM 命名）
     dom_sizes = Counter(domain_of.values())
     sub_sizes = Counter(subtopic_of.values())
     for idx, size in dom_sizes.items():
-        db.add(LeidenCommunity(level="domain", idx=int(idx), size=int(size)))
+        db.add(LeidenCommunity(level="domain", idx=int(idx), size=int(size),
+                               name=dom_names.get(idx)))
     for idx, size in sub_sizes.items():
-        db.add(LeidenCommunity(level="subtopic", idx=int(idx), size=int(size)))
+        db.add(LeidenCommunity(level="subtopic", idx=int(idx), size=int(size),
+                               name=sub_names.get(idx)))
 
     await db.commit()
     logger.info(
