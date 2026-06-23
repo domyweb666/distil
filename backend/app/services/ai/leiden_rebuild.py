@@ -47,6 +47,9 @@ class ShadowReport:
     n_orphans: int = 0
     n_orphans_rescued: int = 0          # fallback 成功補歸領域
     n_orphans_unassigned: int = 0
+    # 小領域折疊
+    n_small_domains: int = 0            # < MIN_DOMAIN_SIZE 的領域數
+    n_small_domain_notes_refolded: int = 0
     # 與現有分群比對
     n_current_clusters: int = 0
     current_to_leiden_purity: float = 0.0   # 現有小群有多乾淨落進單一 Leiden 領域
@@ -73,21 +76,20 @@ async def _load_edges(db: AsyncSession):
     return [(a, b, w) for (a, b), w in best.items()]
 
 
-async def _orphan_fallback(db: AsyncSession, domain_of: dict, subtopic_of: dict):
-    """真孤兒（ready 但不在圖內）→ pgvector 找最近的已分群鄰居，繼承領域 / 子題。
+async def _assign_by_nearest(
+    db: AsyncSession,
+    needy: list,
+    anchor_domain: dict,
+    anchor_subtopic: dict,
+):
+    """把 needy notes（孤兒或小領域成員）用 pgvector 找最近的「錨點 note」，
+    繼承其領域 / 子題。錨點 = 已落在大領域的 note。
 
-    回傳 (rescued_domain, rescued_subtopic, n_unassigned)。不寫入 DB。
+    回傳 (assigned_domain, assigned_subtopic, n_unassigned)。不寫入 DB。
     """
-    universe = (await db.execute(text(
-        "SELECT id FROM notes "
-        "WHERE status IN ('ready','linking_pending') AND embedding IS NOT NULL"
-    ))).scalars().all()
-
-    orphans = [n for n in universe if n not in domain_of]
-    rescued_domain, rescued_subtopic = {}, {}
+    assigned_domain, assigned_subtopic = {}, {}
     unassigned = 0
-
-    for i, nid in enumerate(orphans):
+    for i, nid in enumerate(needy):
         rows = (await db.execute(text("""
             SELECT n2.id AS tid
             FROM notes n1, notes n2
@@ -98,25 +100,23 @@ async def _orphan_fallback(db: AsyncSession, domain_of: dict, subtopic_of: dict)
             ORDER BY n1.embedding <=> n2.embedding
             LIMIT :k
         """), {"nid": nid, "k": FALLBACK_NEIGHBOR_K})).scalars().all()
-        # 挑第一個已在圖內的鄰居
-        anchor = next((t for t in rows if t in domain_of), None)
+        anchor = next((t for t in rows if t in anchor_domain), None)
         if anchor is None:
             unassigned += 1
             continue
-        rescued_domain[nid] = domain_of[anchor]
-        rescued_subtopic[nid] = subtopic_of[anchor]
+        assigned_domain[nid] = anchor_domain[anchor]
+        assigned_subtopic[nid] = anchor_subtopic[anchor]
         if (i + 1) % 500 == 0:
-            logger.info("孤兒 fallback 進度 %d/%d", i + 1, len(orphans))
-
-    return rescued_domain, rescued_subtopic, len(orphans), unassigned
+            logger.info("fallback 進度 %d/%d", i + 1, len(needy))
+    return assigned_domain, assigned_subtopic, unassigned
 
 
 async def compute_shadow_rebuild(
     db: AsyncSession,
-    coarse_res: float = DEFAULT_COARSE_RES,
+    coarse_res: float = REBUILD_COARSE_RES,
     fine_res: float = DEFAULT_FINE_RES,
 ) -> ShadowReport:
-    """唯讀計算 Leiden 兩層分群 + 孤兒 fallback，與現有分群比對，回傳報告。"""
+    """唯讀計算 Leiden 兩層分群 + 小領域折疊 + 孤兒 fallback，與現有分群比對。"""
     rep = ShadowReport()
 
     edges = await _load_edges(db)
@@ -131,13 +131,34 @@ async def compute_shadow_rebuild(
     rep.domain_modularity = res.domain_modularity
     rep.nested_purity = res.nested_purity
 
-    # 孤兒 fallback（合併進 domain_of / subtopic_of，僅供報告，不寫 DB）
-    rd, rs, n_orphans, n_unassigned = await _orphan_fallback(db, domain_of, subtopic_of)
-    domain_of.update(rd)
-    subtopic_of.update(rs)
-    rep.n_orphans = n_orphans
-    rep.n_orphans_rescued = len(rd)
-    rep.n_orphans_unassigned = n_unassigned
+    # 大領域 = 錨點來源；小領域成員之後折進最近大領域
+    dom_sizes = Counter(domain_of.values())
+    small_domains = {d for d, c in dom_sizes.items() if c < MIN_DOMAIN_SIZE}
+    rep.n_small_domains = len(small_domains)
+    anchor_domain = {n: d for n, d in domain_of.items() if d not in small_domains}
+    anchor_subtopic = {n: subtopic_of[n] for n in anchor_domain}
+
+    # needy = 小領域成員 + 真孤兒（不在圖內的 ready note）
+    universe = (await db.execute(text(
+        "SELECT id FROM notes "
+        "WHERE status IN ('ready','linking_pending') AND embedding IS NOT NULL"
+    ))).scalars().all()
+    small_members = [n for n, d in domain_of.items() if d in small_domains]
+    orphans = [n for n in universe if n not in domain_of]
+    rep.n_orphans = len(orphans)
+
+    ad, as_, unassigned = await _assign_by_nearest(
+        db, small_members + orphans, anchor_domain, anchor_subtopic
+    )
+    # 重建最終歸屬：錨點 + 被補歸的
+    domain_of = dict(anchor_domain)
+    subtopic_of = dict(anchor_subtopic)
+    domain_of.update(ad)
+    subtopic_of.update(as_)
+
+    rep.n_small_domain_notes_refolded = sum(1 for n in small_members if n in ad)
+    rep.n_orphans_rescued = sum(1 for n in orphans if n in ad)
+    rep.n_orphans_unassigned = sum(1 for n in orphans if n not in ad)
 
     rep.n_domains = len(set(domain_of.values()))
     rep.n_subtopics = len(set(subtopic_of.values()))
@@ -204,6 +225,8 @@ def format_report(rep: ShadowReport, coarse_res: float, fine_res: float) -> str:
         f"巢狀純度:        {rep.nested_purity:.4f}",
         f"最大領域:        {rep.largest_domain} 則   中位: {rep.median_domain:.0f} 則",
         "-" * 64,
+        f"小領域(<{MIN_DOMAIN_SIZE}則): {rep.n_small_domains} 個 → "
+        f"折進大領域的 note {rep.n_small_domain_notes_refolded}",
         f"孤兒(無邊 ready note): {rep.n_orphans}",
         f"  fallback 補歸領域:   {rep.n_orphans_rescued}",
         f"  仍無法歸屬:          {rep.n_orphans_unassigned}",

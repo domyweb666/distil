@@ -21,7 +21,7 @@ from app.services.ai.leiden_rebuild import (  # noqa: E402
 
 async def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--coarse", type=float, default=0.5)
+    ap.add_argument("--coarse", type=float, default=1.0)
     ap.add_argument("--fine", type=float, default=2.0)
     args = ap.parse_args()
 
