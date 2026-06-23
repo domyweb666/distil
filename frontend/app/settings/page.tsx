@@ -68,6 +68,9 @@ type SettingsData = {
   chat_model?: string;
   embedding_model?: string;
   ai_mode?: string;
+  api_protocol?: string;
+  api_base_url?: string;
+  api_model?: string;
 };
 
 const MODEL_CHOICES: { label: string; value: string }[] = [
@@ -167,6 +170,9 @@ export default function SettingsPage() {
   /* Backend settings */
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [aiMode, setAiMode] = useState<"claude_code" | "api">("claude_code");
+  const [apiProtocol, setApiProtocol] = useState<"openai" | "anthropic">("openai");
+  const [apiBaseUrl, setApiBaseUrl] = useState("");
+  const [apiModel, setApiModel] = useState("");
   const [anthropicKey, setAnthropicKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [showAnthropic, setShowAnthropic] = useState(false);
@@ -220,6 +226,9 @@ export default function SettingsPage() {
       .then((data) => {
         setSettings(data);
         if (data.ai_mode === "api" || data.ai_mode === "claude_code") setAiMode(data.ai_mode);
+        if (data.api_protocol === "openai" || data.api_protocol === "anthropic") setApiProtocol(data.api_protocol);
+        if (typeof data.api_base_url === "string") setApiBaseUrl(data.api_base_url);
+        if (typeof data.api_model === "string") setApiModel(data.api_model);
         setArticleThreshold(data.article_threshold);
         setMinClusterNotes(data.min_cluster_notes_for_draft ?? 2);
         setConnectionSimilarity(data.connection_similarity_threshold ?? 0.6);
@@ -283,6 +292,9 @@ export default function SettingsPage() {
           draft_small_cluster_threshold: draftSmallThreshold,
           chat_model: chatModel,
           ai_mode: aiMode,
+          api_protocol: apiProtocol,
+          api_base_url: apiBaseUrl,
+          api_model: apiModel,
         }),
       });
       if (!res.ok) throw new Error(await parseErrorDetail(res));
@@ -295,6 +307,9 @@ export default function SettingsPage() {
       if (updated.draft_small_cluster_model) setDraftSmallModel(updated.draft_small_cluster_model);
       if (typeof updated.draft_small_cluster_threshold === "number") setDraftSmallThreshold(updated.draft_small_cluster_threshold);
       if (updated.chat_model) setChatModel(updated.chat_model);
+      if (updated.api_protocol === "openai" || updated.api_protocol === "anthropic") setApiProtocol(updated.api_protocol);
+      if (typeof updated.api_base_url === "string") setApiBaseUrl(updated.api_base_url);
+      if (typeof updated.api_model === "string") setApiModel(updated.api_model);
       setAnthropicKey("");
       setOpenaiKey("");
       setSaved(true);
@@ -313,7 +328,9 @@ export default function SettingsPage() {
   };
 
   const isReady =
-    aiMode === "claude_code" ? true : settings?.anthropic_api_key_set;
+    aiMode === "claude_code"
+      ? true
+      : Boolean((settings?.anthropic_api_key_set || anthropicKey) && apiModel.trim());
   const hasDeprecated =
     settings &&
     (isLikelyDeprecatedAnthropicModel(settings.analyzer_model || "") ||
@@ -394,7 +411,7 @@ export default function SettingsPage() {
             {(
               [
                 { k: "claude_code" as const, label: "Claude Code", desc: "本機 claude CLI（Max / Pro 訂閱）" },
-                { k: "api" as const,         label: "Anthropic API", desc: "直接呼叫 API，需 API 金鑰" },
+                { k: "api" as const,         label: "自訂 API", desc: "自填端點，支援 DeepSeek 等" },
               ] as const
             ).map(({ k, label, desc }) => (
               <button
@@ -433,7 +450,7 @@ export default function SettingsPage() {
           )}
           {aiMode === "api" && (
             <p className="mt-3 text-[12px]" style={{ color: "var(--ink-3)" }}>
-              直接呼叫 Anthropic API，按用量計費。請在下方填入金鑰。
+              直接呼叫你自訂的 API 端點，按該服務的用量計費。請在下方選協定並填入 Base URL、Model、API Key。
             </p>
           )}
         </div>
@@ -462,8 +479,8 @@ export default function SettingsPage() {
             {aiMode === "claude_code"
               ? "使用 Claude Code 模式（本機 claude CLI），無需 API 金鑰"
               : isReady
-                ? "Anthropic API 金鑰已設定，AI 功能正常運作中"
-                : "尚未填入 Anthropic API 金鑰，請先完成設定"}
+                ? "自訂 API 端點已設定（Model 與 Key 都已備妥），AI 功能正常運作中"
+                : "自訂 API 尚未備妥：請確認已填 Model name 與 API Key"}
           </div>
         )}
 
@@ -559,32 +576,79 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Anthropic key — only shown in API mode */}
+        {/* 自訂 API 端點 — only shown in API mode */}
         {aiMode === "api" && (
-          <div className="paper rounded-2xl px-5 py-4 mb-4">
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>Anthropic</label>
-              {settings?.anthropic_api_key_set && (
-                <span className="flex items-center gap-1 text-[12px]" style={{ color: "var(--accent)" }}>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>check</span>
-                  {settings.anthropic_key_preview}
-                </span>
-              )}
+          <div className="paper rounded-2xl px-5 py-4 mb-4 space-y-4">
+            {/* Protocol */}
+            <div>
+              <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>協定</label>
+              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
+                DeepSeek、OpenRouter、Groq、Ollama、LM Studio 等選 <strong>OpenAI 相容</strong>；Anthropic 相容中轉站選 <strong>Anthropic 相容</strong>。
+              </p>
+              <select
+                value={apiProtocol}
+                onChange={(e) => setApiProtocol(e.target.value as "openai" | "anthropic")}
+                className="w-full paper rounded-xl px-3 py-2 text-[13px]"
+                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+              >
+                <option value="openai">OpenAI 相容（/v1/chat/completions，含 DeepSeek）</option>
+                <option value="anthropic">Anthropic 相容（/v1/messages）</option>
+              </select>
             </div>
-            <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>分析筆記、找連結、生成草稿（必填）</p>
-            <PaperInput
-              type={showAnthropic ? "text" : "password"}
-              placeholder={settings?.anthropic_api_key_set ? "輸入新金鑰以更換" : "sk-ant-..."}
-              value={anthropicKey}
-              onChange={setAnthropicKey}
-              suffix={
-                <button onClick={() => setShowAnthropic(v => !v)} style={{ color: "var(--ink-4)" }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                    {showAnthropic ? "visibility_off" : "visibility"}
+
+            {/* Base URL */}
+            <div>
+              <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>Base URL</label>
+              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
+                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://api.deepseek.com</code>。留空則用該協定官方端點。
+              </p>
+              <PaperInput
+                type="text"
+                placeholder="https://api.deepseek.com"
+                value={apiBaseUrl}
+                onChange={setApiBaseUrl}
+              />
+            </div>
+
+            {/* Model name */}
+            <div>
+              <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>Model name（必填）</label>
+              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
+                此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。
+              </p>
+              <PaperInput
+                type="text"
+                placeholder="deepseek-chat"
+                value={apiModel}
+                onChange={setApiModel}
+              />
+            </div>
+
+            {/* API Key */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>API Key（必填）</label>
+                {settings?.anthropic_api_key_set && (
+                  <span className="flex items-center gap-1 text-[12px]" style={{ color: "var(--accent)" }}>
+                    <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>check</span>
+                    {settings.anthropic_key_preview}
                   </span>
-                </button>
-              }
-            />
+                )}
+              </div>
+              <PaperInput
+                type={showAnthropic ? "text" : "password"}
+                placeholder={settings?.anthropic_api_key_set ? "輸入新金鑰以更換" : "sk-..."}
+                value={anthropicKey}
+                onChange={setAnthropicKey}
+                suffix={
+                  <button onClick={() => setShowAnthropic(v => !v)} style={{ color: "var(--ink-4)" }}>
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                      {showAnthropic ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
+                }
+              />
+            </div>
           </div>
         )}
 
