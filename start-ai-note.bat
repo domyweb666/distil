@@ -23,11 +23,33 @@ docker compose version >nul 2>&1
 if errorlevel 1 (
   docker-compose -f "%COMPOSE%" up -d postgres redis
 ) else (
-  docker compose -f "%COMPOSE%" up -d postgres redis
+  docker compose -f "%COMPOSE%" up -d --wait postgres redis
 )
 if errorlevel 1 (
   echo.
   echo [ERROR] Docker compose failed. Is Docker Desktop running?
+  pause
+  exit /b 1
+)
+
+echo.
+echo [1.5/3] Waiting for PostgreSQL to accept connections ...
+set "PG_READY="
+for /l %%i in (1,1,30) do (
+  if not defined PG_READY (
+    docker compose -f "%COMPOSE%" exec -T postgres pg_isready -q >nul 2>&1
+    if not errorlevel 1 (
+      set "PG_READY=1"
+      echo   PostgreSQL is ready.
+    ) else (
+      echo   ...still starting up ^(attempt %%i/30^)
+      timeout /t 2 /nobreak >nul
+    )
+  )
+)
+if not defined PG_READY (
+  echo.
+  echo [ERROR] PostgreSQL did not become ready in time. Check Docker Desktop.
   pause
   exit /b 1
 )
@@ -55,7 +77,7 @@ echo.
 echo Waiting 8 seconds ...
 timeout /t 8 /nobreak >nul
 
-start "" "http://localhost:3000"
+start "" "http://localhost:3200"
 
 echo.
 echo Backend: http://127.0.0.1:8000 ^(IPv4 only^). Frontend default is same ^(127.0.0.1:8000^).
