@@ -162,6 +162,100 @@ async def name_all_unnamed_superclusters(db: AsyncSession = Depends(get_db)):
     return {"queued": len(rows), "remaining": remaining}
 
 
+# ── 缺口聚合（feature ①）─────────────────────────────────
+
+@router.get("/{supercluster_id}/gaps")
+async def supercluster_gaps(supercluster_id: str, db: AsyncSession = Depends(get_db)):
+    """聚合此領域底下叢集已產出的 gap / contradiction 草稿，回答『這領域少講/矛盾在哪』。
+
+    純讀：撈現有 draft，不觸發任何生成。
+    """
+    from app.models.draft import Draft
+
+    sc = (
+        await db.execute(select(SuperCluster).where(SuperCluster.id == supercluster_id))
+    ).scalar_one_or_none()
+    if sc is None:
+        raise HTTPException(status_code=404, detail="SuperCluster not found")
+
+    # 子叢集 id → name
+    cluster_rows = (
+        await db.execute(
+            select(TopicCluster.id, TopicCluster.name)
+            .where(TopicCluster.supercluster_id == supercluster_id)
+        )
+    ).all()
+    cluster_name = {row.id: row.name for row in cluster_rows}
+    cluster_ids = list(cluster_name.keys())
+
+    items: list[dict] = []
+    if cluster_ids:
+        drafts = (
+            await db.execute(
+                select(Draft)
+                .where(Draft.cluster_id.in_(cluster_ids))
+                .where(Draft.draft_type.in_(("gap", "contradiction")))
+                .where(Draft.status != "pending")
+                .order_by(Draft.updated_at.desc())
+            )
+        ).scalars().all()
+        for d in drafts:
+            items.append({
+                "draft_id": d.id,
+                "draft_type": d.draft_type,
+                "cluster_id": d.cluster_id,
+                "cluster_name": cluster_name.get(d.cluster_id),
+                "title": d.title,
+                "snippet": (d.content or "")[:200].replace("\n", " ").strip(),
+                "updated_at": d.updated_at,
+            })
+
+    return {
+        "supercluster": {"id": sc.id, "name": sc.name},
+        "gap_count": sum(1 for i in items if i["draft_type"] == "gap"),
+        "contradiction_count": sum(1 for i in items if i["draft_type"] == "contradiction"),
+        "items": items,
+    }
+
+
+# ── 領域覆蓋盤點（feature ③）──────────────────────────────
+
+@router.post("/{supercluster_id}/coverage")
+async def trigger_coverage_audit(supercluster_id: str, db: AsyncSession = Depends(get_db)):
+    """觸發 AI 對整個領域做覆蓋盤點（『這主題還缺哪些面向是你完全沒筆記的』）。"""
+    sc = (
+        await db.execute(select(SuperCluster).where(SuperCluster.id == supercluster_id))
+    ).scalar_one_or_none()
+    if sc is None:
+        raise HTTPException(status_code=404, detail="SuperCluster not found")
+
+    from app.workers.tasks.coverage_audit import generate_coverage_audit
+    asyncio.create_task(
+        generate_coverage_audit(supercluster_id),
+        name=f"coverage-{supercluster_id}",
+    )
+    return {"status": "queued", "supercluster_id": supercluster_id}
+
+
+@router.get("/{supercluster_id}/coverage")
+async def get_coverage_audit(supercluster_id: str, db: AsyncSession = Depends(get_db)):
+    """回傳此領域已儲存的覆蓋盤點結果。"""
+    sc = (
+        await db.execute(select(SuperCluster).where(SuperCluster.id == supercluster_id))
+    ).scalar_one_or_none()
+    if sc is None:
+        raise HTTPException(status_code=404, detail="SuperCluster not found")
+    if not sc.coverage_report:
+        raise HTTPException(status_code=404, detail="No coverage audit generated yet")
+
+    return {
+        "supercluster_id": sc.id,
+        "name": sc.name,
+        "report": sc.coverage_report,
+        "generated_at": sc.coverage_generated_at,
+    }
+
+
 # ── Learning Path ─────────────────────────────────────────
 
 @router.post("/{supercluster_id}/learning-path")

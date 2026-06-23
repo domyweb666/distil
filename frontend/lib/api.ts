@@ -262,10 +262,18 @@ export const api = {
       fetchAPI<LearningPath>(`/api/v1/superclusters/${id}/learning-path`),
     analyzePrerequisites: (id: string) =>
       fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/analyze-prerequisites`, { method: "POST", timeoutMs: 120_000 }),
+    gaps: (id: string) =>
+      fetchAPI<SuperClusterGaps>(`/api/v1/superclusters/${id}/gaps`),
+    triggerCoverage: (id: string) =>
+      fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/coverage`, { method: "POST", timeoutMs: 120_000 }),
+    getCoverage: (id: string) =>
+      fetchAPI<CoverageAudit>(`/api/v1/superclusters/${id}/coverage`),
   },
   graph: {
     data: (limit?: number) =>
       fetchAPI<GraphData>(`/api/v1/graph/data${limit ? `?limit=${limit}` : ""}`),
+    domains: () =>
+      fetchAPI<DomainGraphData>("/api/v1/graph/domains"),
   },
   tags: {
     list: () => fetchAPI<TagItem[]>("/api/v1/tags"),
@@ -473,6 +481,58 @@ export type GraphData = {
   nodes: GraphNode[];
   edges: GraphEdge[];
   clusters: { id: string; label: string }[];
+};
+
+// ─── 領域關係鳥瞰圖（GET /graph/domains）──────────────────────
+export type DomainNode = {
+  id: string;
+  name: string;
+  cluster_count: number;
+  concept_score: number;
+  degree: number;
+};
+
+export type DomainEdge = {
+  source: string;
+  target: string;
+  similarity: number;
+};
+
+export type DomainGraphData = {
+  nodes: DomainNode[];
+  edges: DomainEdge[];
+};
+
+// ─── 缺口聚合（GET /superclusters/{id}/gaps）─────────────────
+export type GapItem = {
+  draft_id: string;
+  draft_type: "gap" | "contradiction";
+  cluster_id: string;
+  cluster_name: string | null;
+  title: string | null;
+  snippet: string;
+  updated_at: string;
+};
+
+export type SuperClusterGaps = {
+  supercluster: { id: string; name: string | null };
+  gap_count: number;
+  contradiction_count: number;
+  items: GapItem[];
+};
+
+// ─── 領域覆蓋盤點（GET /superclusters/{id}/coverage）─────────
+export type CoverageReport = {
+  summary: string;
+  covered: string[];
+  missing: { topic: string; why: string }[];
+};
+
+export type CoverageAudit = {
+  supercluster_id: string;
+  name: string | null;
+  report: CoverageReport;
+  generated_at: string | null;
 };
 
 export type TokenCountEntry = {

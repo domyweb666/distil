@@ -6,7 +6,7 @@
 """
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Float, Integer
+from sqlalchemy import String, Float, Integer, JSON
 from sqlalchemy.orm import Mapped, mapped_column
 from pgvector.sqlalchemy import Vector
 from app.db.session import Base
@@ -21,3 +21,7 @@ class SuperCluster(Base):
     cluster_count: Mapped[int] = mapped_column(Integer, default=0)
     concept_score: Mapped[float] = mapped_column(Float, default=0.0)
     last_rebuilt_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
+    # 領域覆蓋盤點（on-demand）：Claude 對整個領域做「還缺哪些面向」的結果。
+    # 注意：rebuild 會重建 supercluster（id 變動），此欄位隨之失效，屬預期行為。
+    coverage_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    coverage_generated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)

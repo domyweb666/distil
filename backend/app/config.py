@@ -165,6 +165,15 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def leiden_auto_maintain_hours(self) -> float:
+        """Plan B 階段 3b：每隔幾小時自動跑一次 Leiden 維護（回補孤兒+重建+命名新社群）。
+        0 = 關閉（預設，手動跑 scripts/leiden_maintain.py）。建議值如 168（每週）。"""
+        try:
+            return max(0.0, float(get_setting("leiden_auto_maintain_hours", "0")))
+        except (TypeError, ValueError):
+            return 0.0
+
+    @property
     def draft_max_chars_per_note(self) -> int:
         """長文草稿 prompt 內每篇筆記正文上限（字元），避免 72 篇長文單次爆 token。"""
         return max(500, min(20_000, int(get_setting("draft_max_chars_per_note", "2500"))))
@@ -227,6 +236,20 @@ class Settings:
     def chat_model(self) -> str:
         raw = get_setting("chat_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+
+    # ── 領域關係鳥瞰圖 / 覆蓋盤點 旋鈕 ───────────────────────
+    @property
+    def domain_graph_similarity_threshold(self) -> float:
+        """領域鳥瞰圖：兩個 supercluster centroid 的 cosine 相似度超過此值才連一條邊。
+        太低 → 滿圖糊成一片；太高 → 看不出關係。預設 0.5。"""
+        return max(0.0, min(0.99, float(get_setting("domain_graph_similarity_threshold", "0.5"))))
+
+    @property
+    def coverage_audit_model(self) -> str:
+        """領域覆蓋盤點用的模型。需要較廣的世界知識來判斷『這主題還缺哪些面向』，
+        預設用 draft_model 等級（Sonnet）。"""
+        raw = get_setting("coverage_audit_model", _DEFAULT_DRAFT_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
 
     @property
     def draft_debounce_minutes(self) -> int:

@@ -338,6 +338,242 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
   );
 }
 
+// ─── GapsPanel（缺口聚合：撈現有 gap/contradiction 草稿）────────────────────────
+
+function GapsPanel({ superclusterId, scName }: { superclusterId: string; scName: string | null }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["sc-gaps", superclusterId],
+    queryFn: () => api.superclusters.gaps(superclusterId),
+    staleTime: 60_000,
+  });
+
+  return (
+    <div className="flex flex-col gap-4 py-6 px-6" style={{ maxWidth: 560 }}>
+      <div>
+        <h2 className="font-serif text-[17px] font-semibold">{scName ?? "（未命名領域）"}</h2>
+        <p className="font-mono text-[11px] mt-0.5" style={{ color: "var(--ink-4)" }}>
+          缺口分析 · 此領域底下叢集已產出的「缺漏」與「矛盾」
+        </p>
+      </div>
+
+      {isLoading && (
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => <div key={i} className="shimmer rounded-xl" style={{ height: 64 }} />)}
+        </div>
+      )}
+
+      {!isLoading && data && (
+        <>
+          <div className="flex items-center gap-2">
+            <span className="chip text-[10px]" style={{ color: "#c58a2e" }}>缺漏 {data.gap_count}</span>
+            <span className="chip text-[10px]" style={{ color: "oklch(0.55 0.14 250)" }}>矛盾 {data.contradiction_count}</span>
+          </div>
+
+          {data.items.length === 0 ? (
+            <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
+              <span className="material-symbols-outlined mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }}>search_insights</span>
+              <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
+                這個領域還沒有缺漏／矛盾分析<br />等叢集成熟產出草稿後會自動出現
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {data.items.map((it) => (
+                <a
+                  key={it.draft_id}
+                  href={`/drafts#${it.draft_id}`}
+                  className="block rounded-xl px-4 py-3.5 hover-lift transition-colors"
+                  style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", textDecoration: "none" }}
+                >
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span
+                      className="chip text-[9.5px]"
+                      style={{ color: it.draft_type === "gap" ? "#c58a2e" : "oklch(0.55 0.14 250)" }}
+                    >
+                      {it.draft_type === "gap" ? "缺漏" : "矛盾"}
+                    </span>
+                    {it.cluster_name && (
+                      <span className="font-mono text-[10px] truncate" style={{ color: "var(--ink-4)" }}>
+                        {it.cluster_name}
+                      </span>
+                    )}
+                    <span className="flex-1" />
+                    <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--ink-4)" }}>{formatAgo(it.updated_at)}</span>
+                  </div>
+                  <p className="font-serif font-medium text-[13.5px] leading-snug mb-1">{it.title ?? "(無標題)"}</p>
+                  {it.snippet && (
+                    <p className="font-mono text-[11px] leading-relaxed" style={{ color: "var(--ink-3)" }}>{it.snippet}…</p>
+                  )}
+                </a>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ─── CoveragePanel（領域覆蓋盤點：on-demand 叫 Claude）──────────────────────────
+
+function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scName: string | null }) {
+  const qc = useQueryClient();
+  const [toast, setToast] = useState<string | null>(null);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["sc-coverage", superclusterId],
+    queryFn: () => api.superclusters.getCoverage(superclusterId),
+    retry: false,
+    staleTime: 120_000,
+  });
+
+  const { mutate: trigger, isPending } = useMutation({
+    mutationFn: () => api.superclusters.triggerCoverage(superclusterId),
+    onSuccess: () => {
+      setToast("已排入覆蓋盤點任務，AI 正在判斷這領域還缺哪些面向，約需 10–20 秒…");
+      setTimeout(() => {
+        qc.invalidateQueries({ queryKey: ["sc-coverage", superclusterId] });
+        setToast(null);
+      }, 15_000);
+    },
+    onError: (err: Error) => {
+      setToast(`盤點失敗：${err.message}`);
+      setTimeout(() => setToast(null), 8_000);
+    },
+  });
+
+  const report = data?.report;
+
+  return (
+    <div className="flex flex-col gap-4 py-6 px-6" style={{ maxWidth: 560 }}>
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="font-serif text-[17px] font-semibold">{scName ?? "（未命名領域）"}</h2>
+          <p className="font-mono text-[11px] mt-0.5" style={{ color: "var(--ink-4)" }}>
+            覆蓋盤點 · 這領域我講透了沒
+          </p>
+        </div>
+        <button
+          onClick={() => trigger()}
+          disabled={isPending}
+          className="btn btn-ghost text-[11px] px-2.5 py-1 rounded-lg"
+          style={{ color: "var(--accent)", border: "1px solid var(--line-2)" }}
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
+            {isPending ? "hourglass_top" : "fact_check"}
+          </span>
+          {isPending ? "盤點中…" : report ? "重新盤點" : "開始盤點"}
+        </button>
+      </div>
+
+      {toast && (
+        <div className="rounded-xl px-4 py-2.5 text-[11.5px] leading-snug flex items-start gap-2"
+          style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>
+          <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 14, color: "var(--accent)", marginTop: 1 }}>info</span>
+          {toast}
+        </div>
+      )}
+
+      {isLoading && <div className="shimmer rounded-xl" style={{ height: 120 }} />}
+
+      {!isLoading && !report && !isPending && (
+        <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
+          <span className="material-symbols-outlined mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }}>fact_check</span>
+          <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
+            尚未盤點此領域<br />點右上角，讓 AI 從外部視角列出你還沒碰的面向
+          </p>
+        </div>
+      )}
+
+      {report && (
+        <div className="space-y-5">
+          {/* 整體涵蓋程度 */}
+          {report.summary && (
+            <div className="rounded-xl px-4 py-3.5" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>
+              <p className="font-mono text-[10px] uppercase tracking-[0.1em] mb-1.5" style={{ color: "var(--ink-4)" }}>整體涵蓋</p>
+              <p className="font-serif text-[13.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>{report.summary}</p>
+            </div>
+          )}
+
+          {/* 已涵蓋 */}
+          {report.covered.length > 0 && (
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.1em] mb-2" style={{ color: "var(--ink-4)" }}>已涵蓋方向</p>
+              <div className="flex flex-wrap gap-1.5">
+                {report.covered.map((c, i) => (
+                  <span key={i} className="chip text-[11px]" style={{ color: "var(--accent)" }}>{c}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 缺的面向 */}
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.1em] mb-2" style={{ color: "#c58a2e" }}>
+              還缺的面向（{report.missing.length}）
+            </p>
+            {report.missing.length === 0 ? (
+              <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>AI 認為這領域涵蓋得相當完整，沒抓到明顯缺口。</p>
+            ) : (
+              <div className="space-y-2.5">
+                {report.missing.map((m, i) => (
+                  <div key={i} className="rounded-xl px-4 py-3" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>
+                    <p className="font-serif font-medium text-[13.5px] mb-1" style={{ color: "var(--ink)" }}>{m.topic}</p>
+                    {m.why && <p className="font-mono text-[11px] leading-relaxed" style={{ color: "var(--ink-3)" }}>{m.why}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {data?.generated_at && (
+            <p className="font-mono text-[10px] text-right" style={{ color: "var(--ink-4)" }}>盤點於 {formatAgo(data.generated_at)}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── DomainDetailPanel（領域右側面板：學習路徑／缺口／覆蓋盤點 分頁）──────────────
+
+function DomainDetailPanel({ superclusterId, scName }: { superclusterId: string; scName: string | null }) {
+  const [tab, setTab] = useState<"path" | "gaps" | "coverage">("path");
+  const TABS: { id: typeof tab; label: string; icon: string }[] = [
+    { id: "path", label: "學習路徑", icon: "school" },
+    { id: "gaps", label: "缺口分析", icon: "search_insights" },
+    { id: "coverage", label: "覆蓋盤點", icon: "fact_check" },
+  ];
+
+  return (
+    <div className="flex flex-col">
+      {/* Tab switcher */}
+      <div className="px-6 pt-6 flex items-center gap-0.5 rounded-full self-start" >
+        <div className="flex items-center gap-0.5 rounded-full px-0.5 py-0.5" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className="rounded-full px-3 py-1 text-[11px] transition-colors flex items-center gap-1"
+              style={{
+                background: tab === t.id ? "var(--ink)" : "transparent",
+                color: tab === t.id ? "var(--paper)" : "var(--ink-3)",
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>{t.icon}</span>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "path" && <LearningPathPanel superclusterId={superclusterId} scName={scName} />}
+      {tab === "gaps" && <GapsPanel superclusterId={superclusterId} scName={scName} />}
+      {tab === "coverage" && <CoveragePanel superclusterId={superclusterId} scName={scName} />}
+    </div>
+  );
+}
+
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
 export default function ClustersPage() {
@@ -352,6 +588,15 @@ export default function ClustersPage() {
   const [renamingScId, setRenamingScId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const qc = useQueryClient();
+
+  // 從領域鳥瞰圖點進來：?domain=<id> → 直接選中該領域並切到領域分頁
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("domain");
+    if (id) {
+      setDomainFilter(id);
+      setLeftTab("domains");
+    }
+  }, []);
 
   const { data: stats, isLoading } = useQuery({
     queryKey: ["cluster-stats"],
@@ -709,7 +954,7 @@ export default function ClustersPage() {
       <div className="flex-1 overflow-y-auto py-8 px-8">
         {!activeId ? (
           domainFilter && domainFilter !== "__unassigned" ? (
-            <LearningPathPanel
+            <DomainDetailPanel
               superclusterId={domainFilter}
               scName={superclusters.find((s: SuperCluster) => s.id === domainFilter)?.name ?? null}
             />

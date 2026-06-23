@@ -54,6 +54,83 @@ async def _leiden_coloring(db: AsyncSession, note_ids_list: list[str]):
     return note_cluster, cluster_labels
 
 
+def _build_domain_edges(nodes: list[dict], threshold: float) -> list[dict]:
+    """純函式：給定領域節點（含已正規化的 centroid 向量），回傳 cosine 相似度
+    超過 threshold 的領域配對邊。nodes 每筆需含 'id' 與 'vec'（numpy 1-D 陣列，
+    已 L2 正規化）。回傳 [{source, target, similarity}, ...]，依相似度 desc。"""
+    import numpy as np
+
+    edges: list[dict] = []
+    n = len(nodes)
+    for i in range(n):
+        vi = nodes[i]["vec"]
+        for j in range(i + 1, n):
+            sim = float(np.dot(vi, nodes[j]["vec"]))
+            if sim >= threshold:
+                edges.append({
+                    "source": nodes[i]["id"],
+                    "target": nodes[j]["id"],
+                    "similarity": round(sim, 3),
+                })
+    edges.sort(key=lambda e: e["similarity"], reverse=True)
+    return edges
+
+
+@router.get("/domains")
+async def get_domain_graph(db: AsyncSession = Depends(get_db)):
+    """領域關係鳥瞰圖：節點=領域(supercluster)，邊=領域間 centroid cosine 相似度。
+
+    即時計算，不存任何邊。相似度門檻由 config.domain_graph_similarity_threshold 控制。
+    """
+    import numpy as np
+    from app.models.supercluster import SuperCluster
+    from app.config import settings as _settings
+
+    rows = (
+        await db.execute(
+            select(
+                SuperCluster.id,
+                SuperCluster.name,
+                SuperCluster.centroid,
+                SuperCluster.cluster_count,
+                SuperCluster.concept_score,
+            )
+            .order_by(SuperCluster.concept_score.desc())
+        )
+    ).fetchall()
+
+    nodes: list[dict] = []
+    vec_nodes: list[dict] = []
+    for r in rows:
+        if r.centroid is None:
+            continue
+        vec = np.asarray(r.centroid, dtype=float)
+        norm = float(np.linalg.norm(vec))
+        if norm == 0.0:
+            continue
+        nodes.append({
+            "id": str(r.id),
+            "name": r.name or f"領域 {str(r.id)[:8]}",
+            "cluster_count": int(r.cluster_count or 0),
+            "concept_score": round(float(r.concept_score or 0.0), 2),
+        })
+        vec_nodes.append({"id": str(r.id), "vec": vec / norm})
+
+    edges = _build_domain_edges(vec_nodes, _settings.domain_graph_similarity_threshold)
+
+    # 每個節點的連結度（給前端做節點大小）
+    degree: dict[str, int] = {}
+    for e in edges:
+        degree[e["source"]] = degree.get(e["source"], 0) + 1
+        degree[e["target"]] = degree.get(e["target"], 0) + 1
+    for nd in nodes:
+        nd["degree"] = degree.get(nd["id"], 0)
+
+    logger.info("Domain graph: %d nodes, %d edges (threshold=%.2f)",
+                len(nodes), len(edges), _settings.domain_graph_similarity_threshold)
+    return {"nodes": nodes, "edges": edges}
+
+
 @router.get("/data")
 async def get_graph_data(
     limit: int = Query(MAX_NODES, le=MAX_NODES),

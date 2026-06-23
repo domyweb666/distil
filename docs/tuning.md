@@ -122,6 +122,18 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 
 ---
 
+## 7.5 領域關係鳥瞰圖 / 覆蓋盤點旋鈕
+
+| 旋鈕 | 預設 | 說明 |
+|------|------|------|
+| `domain_graph_similarity_threshold` | 0.5 | `GET /api/v1/graph/domains` 連邊門檻：兩領域 centroid cosine ≥ 此值才連一條邊。太低滿圖糊成一片，太高看不出關係。即時計算，不存邊。 |
+| `coverage_audit_model` | `claude-sonnet-4-6` | 領域覆蓋盤點（`POST /superclusters/{id}/coverage`）用的模型。需較廣世界知識判斷「還缺哪些面向」，預設 Sonnet 等級。 |
+
+- **缺口聚合**（`GET /superclusters/{id}/gaps`）純讀現有 gap/contradiction draft，無旋鈕、不觸發生成。
+- **覆蓋盤點**走 on-demand（仿 learning-path），結果存 `superclusters.coverage_report`（JSON）。⚠️ supercluster rebuild 會重建領域、id 變動，coverage_report 隨之失效，屬預期行為——rebuild 後需重新觸發盤點。
+
+---
+
 ## 8. 調參建議流程
 
 1. 先在**本機**改，跑一輪完整 pipeline（塞 20 篇測試 note）

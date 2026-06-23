@@ -90,6 +90,8 @@ async def init_db():
         ("drafts", "draft_type", "VARCHAR(20) DEFAULT 'article'"),
         ("drafts", "cluster_ids", "JSON"),
         ("topic_clusters", "supercluster_id", "VARCHAR(36)"),
+        ("superclusters", "coverage_report", "JSON"),
+        ("superclusters", "coverage_generated_at", "VARCHAR(32)"),
     ]
     for table, column, col_type in new_columns:
         try:
