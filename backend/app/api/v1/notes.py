@@ -17,7 +17,7 @@ from app.schemas.note import (
     NormalizeTextBulkBody,
     ReanalyzeNoteResponse,
 )
-from app.config import settings as app_settings, claude_code_available
+from app.config import settings as app_settings, ai_backend_available
 import asyncio
 from datetime import datetime
 from app.workers.tasks.process_note import process_note
@@ -294,7 +294,7 @@ async def reanalyze_notes_bulk(body: ReanalyzeBulkBody, db: AsyncSession = Depen
         )
         target_ids = [str(r[0]) for r in rows.all()]
 
-    analysis_queued = claude_code_available()
+    analysis_queued = ai_backend_available()
     if not target_ids:
         return ReanalyzeBulkResponse(reset=0, queued=0, analysis_queued=analysis_queued)
 
@@ -403,7 +403,7 @@ async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
     note.abstract_weight = 0.0
     note.error_message = None
     await db.commit()
-    analysis_queued = claude_code_available()
+    analysis_queued = ai_backend_available()
     if analysis_queued:
         from app.workers.queue_manager import enqueue
         await enqueue(str(note.id))

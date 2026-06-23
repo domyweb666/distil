@@ -60,6 +60,14 @@ async def run_once(
 
     Raises exceptions on SDK failure — callers should catch and fall back.
     """
+    # api 模式：轉給自訂端點 client（OpenAI / Anthropic 相容）
+    from app.config import settings as _settings
+    if _settings.ai_mode == "api":
+        from app.services.ai import custom_api_client
+        return await custom_api_client.run_once(
+            prompt, system=system, model=model, max_tokens=max_tokens, token_stats=token_stats,
+        )
+
     opts = ClaudeAgentOptions(
         system_prompt=system,
         model=model,
@@ -107,6 +115,16 @@ async def run_stream(
     History serialisation: the Agent SDK query() is one-shot (stateless), so prior
     turns from the client are serialised into the prompt as a transcript.
     """
+    # api 模式：轉給自訂端點 client（OpenAI / Anthropic 相容）
+    from app.config import settings as _settings
+    if _settings.ai_mode == "api":
+        from app.services.ai import custom_api_client
+        async for chunk in custom_api_client.run_stream(
+            prompt, system=system, model=model, history=history,
+        ):
+            yield chunk
+        return
+
     full_prompt = prompt
     if history:
         turns = [

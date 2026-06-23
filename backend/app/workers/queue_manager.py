@@ -78,8 +78,8 @@ async def _analysis_worker(worker_id: int):
     """Persistent worker: pick pending → Stage 1 → pick next."""
     while True:
         try:
-            from app.config import claude_code_available
-            if not claude_code_available():
+            from app.config import ai_backend_available
+            if not ai_backend_available():
                 await asyncio.sleep(_ANALYSIS_POLL)
                 continue
             if analysis_circuit.is_open():
@@ -112,8 +112,8 @@ async def _revert_processing_to_pending(note_id: str) -> None:
 async def _run_analysis(note_id: str):
     """Run Stage 1 (Claude analysis) for a single note."""
     try:
-        from app.config import claude_code_available
-        if not claude_code_available():
+        from app.config import ai_backend_available
+        if not ai_backend_available():
             return
         if analysis_circuit.is_open():
             await _revert_processing_to_pending(note_id)

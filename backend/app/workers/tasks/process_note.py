@@ -115,8 +115,8 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
                 await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "junk", "step": "junk", "step_label": "已移至廢棄區"})
                 return
 
-            from app.config import claude_code_available
-            if not claude_code_available():
+            from app.config import ai_backend_available
+            if not ai_backend_available():
                 note.status = "pending"
                 note.error_message = None
                 await db.commit()
@@ -207,8 +207,8 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
             await db.commit()
             await db.refresh(note)
 
-            from app.config import claude_code_available
-            if not claude_code_available():
+            from app.config import ai_backend_available
+            if not ai_backend_available():
                 note.status = "pending"
                 note.error_message = None
                 await db.commit()

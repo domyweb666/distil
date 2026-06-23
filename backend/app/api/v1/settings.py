@@ -28,6 +28,9 @@ class SettingsPayload(BaseModel):
     draft_small_cluster_threshold: int | None = None
     chat_model: str | None = None
     ai_mode: str = "claude_code"  # "claude_code" | "api"
+    api_protocol: str | None = None  # "openai" | "anthropic"
+    api_base_url: str | None = None
+    api_model: str | None = None
 
 
 class SettingsResponse(BaseModel):
@@ -52,6 +55,9 @@ class SettingsResponse(BaseModel):
     chat_model: str = ""
     embedding_model: str = ""
     ai_mode: str = "claude_code"  # "claude_code" | "api"
+    api_protocol: str = "openai"
+    api_base_url: str = ""
+    api_model: str = ""
 
 
 @router.get("", response_model=SettingsResponse)
@@ -80,6 +86,9 @@ async def get_settings():
         chat_model=settings.chat_model,
         embedding_model="text-embedding-3-small",
         ai_mode=cfg.get("ai_mode", "claude_code"),
+        api_protocol=settings.api_protocol,
+        api_base_url=settings.api_base_url,
+        api_model=settings.api_model,
     )
 
 
@@ -131,6 +140,20 @@ async def update_settings(payload: SettingsPayload):
             cfg.pop("chat_model", None)
     if payload.ai_mode in ("claude_code", "api"):
         cfg["ai_mode"] = payload.ai_mode
+    if payload.api_protocol in ("openai", "anthropic"):
+        cfg["api_protocol"] = payload.api_protocol
+    if payload.api_base_url is not None:
+        v = payload.api_base_url.strip()
+        if v:
+            cfg["api_base_url"] = v
+        else:
+            cfg.pop("api_base_url", None)
+    if payload.api_model is not None:
+        v = payload.api_model.strip()
+        if v:
+            cfg["api_model"] = v
+        else:
+            cfg.pop("api_model", None)
 
     # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
     await asyncio.to_thread(save_config, cfg)
@@ -163,6 +186,9 @@ async def update_settings(payload: SettingsPayload):
         chat_model=settings.chat_model,
         embedding_model="text-embedding-3-small",
         ai_mode=cfg.get("ai_mode", "claude_code"),
+        api_protocol=settings.api_protocol,
+        api_base_url=settings.api_base_url,
+        api_model=settings.api_model,
     )
 
 
