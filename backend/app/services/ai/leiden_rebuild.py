@@ -21,15 +21,18 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.ai.leiden_clusterer import (
-    DEFAULT_COARSE_RES,
     DEFAULT_FINE_RES,
     cluster_two_level,
 )
 
 logger = logging.getLogger(__name__)
 
-# 孤兒 fallback：pgvector 每則取前 N 個最近鄰，挑第一個「已在圖內」的繼承領域
-FALLBACK_NEIGHBOR_K = 20
+# 使用者拍板：領域用 coarse=1.0（較聚焦），見 docs/plan_b_leiden_migration.md
+REBUILD_COARSE_RES = 1.0
+# fallback：pgvector 每則取前 N 個最近鄰，挑第一個落在「大領域錨點」的繼承領域
+FALLBACK_NEIGHBOR_K = 30
+# 小於此大小的領域視為雜訊，折進最近的大領域
+MIN_DOMAIN_SIZE = 5
 
 
 @dataclass
