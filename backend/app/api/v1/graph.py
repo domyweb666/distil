@@ -189,6 +189,97 @@ async def get_domain_graph(db: AsyncSession = Depends(get_db)):
     return {"nodes": nodes, "edges": edges}
 
 
+async def _assemble_graph(db: AsyncSession, note_rows, note_ids_list: list[str]) -> dict:
+    """共用：給定 note_rows + id 清單，組出 {nodes, edges, clusters}（含 Leiden 上色 + 全域 degree）。"""
+    from sqlalchemy import text as _text
+    from app.config import settings as _settings
+
+    if not note_ids_list:
+        return {"nodes": [], "edges": [], "clusters": []}
+
+    if _settings.use_leiden_clustering:
+        note_cluster, cluster_labels = await _leiden_coloring(db, note_ids_list)
+    else:
+        cluster_result = await db.execute(
+            select(TopicClusterNote.note_id, TopicClusterNote.cluster_id)
+            .where(TopicClusterNote.note_id.in_(note_ids_list))
+        )
+        note_cluster = {str(r.note_id): str(r.cluster_id) for r in cluster_result.fetchall()}
+        cluster_ids_list = list(set(note_cluster.values()))
+        cluster_labels = {}
+        if cluster_ids_list:
+            cl_result = await db.execute(
+                select(TopicCluster.id, TopicCluster.name).where(TopicCluster.id.in_(cluster_ids_list))
+            )
+            for r in cl_result.fetchall():
+                cluster_labels[str(r.id)] = r.name or str(r.id)[:8]
+
+    conn_result = await db.execute(
+        select(
+            Connection.id, Connection.source_note_id, Connection.target_note_id,
+            Connection.connection_type, Connection.strength, Connection.explanation,
+        )
+        .where(Connection.source_note_id.in_(note_ids_list))
+        .where(Connection.target_note_id.in_(note_ids_list))
+        .order_by(Connection.strength.desc())
+        .limit(MAX_EDGES)
+    )
+    edges = [
+        {
+            "id": str(r.id), "source": str(r.source_note_id), "target": str(r.target_note_id),
+            "type": r.connection_type, "strength": round(float(r.strength), 3), "explanation": r.explanation,
+        }
+        for r in conn_result.fetchall()
+    ]
+
+    # 全域連結度數（不只畫面內的邊）
+    degree: dict[str, int] = {}
+    deg_rows = (await db.execute(_text(
+        "SELECT note_id, COUNT(*) AS deg FROM ("
+        "  SELECT source_note_id AS note_id FROM connections WHERE source_note_id = ANY(:ids) "
+        "  UNION ALL SELECT target_note_id FROM connections WHERE target_note_id = ANY(:ids)) t "
+        "GROUP BY note_id"
+    ), {"ids": note_ids_list})).all()
+    for nid, deg in deg_rows:
+        degree[str(nid)] = int(deg)
+
+    nodes = [
+        {
+            "id": str(r.id), "title": r.title or "(無標題)", "summary": (r.summary or "")[:120],
+            "source_type": r.source_type, "cluster_id": note_cluster.get(str(r.id)),
+            "degree": degree.get(str(r.id), 0),
+        }
+        for r in note_rows
+    ]
+    clusters = [{"id": cid, "label": label} for cid, label in cluster_labels.items()]
+    return {"nodes": nodes, "edges": edges, "clusters": clusters}
+
+
+@router.get("/local")
+async def get_local_graph(
+    note_id: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """局部圖譜：聚焦一則筆記 + 它直接相連的鄰居（1-hop），以及彼此之間的邊。"""
+    from sqlalchemy import text as _text
+
+    nbr_rows = (await db.execute(_text(
+        "SELECT CASE WHEN source_note_id = :nid THEN target_note_id ELSE source_note_id END AS nbr "
+        "FROM connections WHERE source_note_id = :nid OR target_note_id = :nid"
+    ), {"nid": note_id})).all()
+    all_ids = [note_id] + list({str(r[0]) for r in nbr_rows})
+
+    notes_result = await db.execute(
+        select(Note.id, Note.title, Note.summary, Note.status, Note.source_type)
+        .where(Note.id.in_(all_ids))
+    )
+    note_rows = notes_result.fetchall()
+    note_ids_list = [str(r.id) for r in note_rows]
+    payload = await _assemble_graph(db, note_rows, note_ids_list)
+    payload["focus_id"] = note_id
+    return payload
+
+
 @router.get("/data")
 async def get_graph_data(
     limit: int = Query(MAX_NODES, le=MAX_NODES),
@@ -241,86 +332,4 @@ async def get_graph_data(
     if not note_ids_list:
         return {"nodes": [], "edges": [], "clusters": []}
 
-    # Fetch cluster memberships for coloring.
-    # Plan B feature flag：開啟時改用 Leiden 平行層(領域)上色，舊路徑不受影響。
-    from app.config import settings as _settings
-    if _settings.use_leiden_clustering:
-        note_cluster, cluster_labels = await _leiden_coloring(db, note_ids_list)
-    else:
-        cluster_result = await db.execute(
-            select(TopicClusterNote.note_id, TopicClusterNote.cluster_id)
-            .where(TopicClusterNote.note_id.in_(note_ids_list))
-        )
-        note_cluster = {
-            str(r.note_id): str(r.cluster_id) for r in cluster_result.fetchall()
-        }
-
-        # Fetch cluster labels (use first few chars of id as fallback)
-        cluster_ids_list = list(set(note_cluster.values()))
-        cluster_labels = {}
-        if cluster_ids_list:
-            cl_result = await db.execute(
-                select(TopicCluster.id, TopicCluster.name)
-                .where(TopicCluster.id.in_(cluster_ids_list))
-            )
-            for r in cl_result.fetchall():
-                cluster_labels[str(r.id)] = r.name or str(r.id)[:8]
-
-    # Fetch connections between the returned notes
-    conn_result = await db.execute(
-        select(
-            Connection.id,
-            Connection.source_note_id,
-            Connection.target_note_id,
-            Connection.connection_type,
-            Connection.strength,
-            Connection.explanation,
-        )
-        .where(Connection.source_note_id.in_(note_ids_list))
-        .where(Connection.target_note_id.in_(note_ids_list))
-        .order_by(Connection.strength.desc())
-        .limit(MAX_EDGES)
-    )
-    edges = [
-        {
-            "id": str(r.id),
-            "source": str(r.source_note_id),
-            "target": str(r.target_note_id),
-            "type": r.connection_type,
-            "strength": round(float(r.strength), 3),
-            "explanation": r.explanation,
-        }
-        for r in conn_result.fetchall()
-    ]
-
-    # Build node list — 用「全域」連結度數做大小（不只畫面內的邊），讓樞紐檢視能反映真實連結數
-    degree: dict[str, int] = {}
-    deg_rows = (await db.execute(_text(
-        "SELECT note_id, COUNT(*) AS deg FROM ("
-        "  SELECT source_note_id AS note_id FROM connections WHERE source_note_id = ANY(:ids) "
-        "  UNION ALL SELECT target_note_id FROM connections WHERE target_note_id = ANY(:ids)) t "
-        "GROUP BY note_id"
-    ), {"ids": note_ids_list})).all()
-    for nid, deg in deg_rows:
-        degree[str(nid)] = int(deg)
-
-    nodes = [
-        {
-            "id": str(r.id),
-            "title": r.title or "(無標題)",
-            "summary": (r.summary or "")[:120],
-            "source_type": r.source_type,
-            "cluster_id": note_cluster.get(str(r.id)),
-            "degree": degree.get(str(r.id), 0),
-        }
-        for r in note_rows
-    ]
-
-    # Build cluster list for legend
-    clusters = [
-        {"id": cid, "label": label}
-        for cid, label in cluster_labels.items()
-    ]
-
-    logger.info("Graph data: %d nodes, %d edges, %d clusters", len(nodes), len(edges), len(clusters))
-    return {"nodes": nodes, "edges": edges, "clusters": clusters}
+    return await _assemble_graph(db, note_rows, note_ids_list)

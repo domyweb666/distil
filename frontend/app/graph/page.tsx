@@ -48,7 +48,7 @@ function buildSimulation(
     y: height / 2 + (Math.random() - 0.5) * Math.min(width, height) * 0.6,
     vx: 0,
     vy: 0,
-    radius: Math.max(6, Math.min(18, 6 + n.degree * 2)),
+    radius: Math.max(5, Math.min(22, 5 + Math.sqrt(Math.max(0, n.degree)) * 3)),
     data: n,
   }));
 
@@ -294,8 +294,8 @@ function GraphCanvas({
         ctx.lineWidth = isHovered ? 2 : 1;
         ctx.stroke();
 
-        // Label on hover or high-degree
-        if (isHovered || n.data.degree >= 3) {
+        // Label 只在 hover 時顯示，避免整片文字牆
+        if (isHovered) {
           const label = n.data.title.slice(0, 20) + (n.data.title.length > 20 ? "…" : "");
           ctx.font = `${isHovered ? "bold " : ""}11px "Noto Sans TC", sans-serif`;
           const tw = ctx.measureText(label).width;
@@ -456,12 +456,27 @@ export default function GraphPage() {
   const [filterCluster, setFilterCluster] = useState<string | null>(null);
   const [mode, setMode] = useState<"notes" | "articles">("notes");
   const [view, setView] = useState<"all" | "orphans" | "hubs">("all");
+  const [focusId, setFocusId] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data: fullData, isLoading, error } = useQuery({
     queryKey: ["graph-data", view],
     queryFn: () => api.graph.data(300, view),
     staleTime: 60_000,
   });
+
+  // 局部圖譜：聚焦一則筆記 + 直接鄰居
+  const { data: localData } = useQuery({
+    queryKey: ["graph-local", focusId],
+    queryFn: () => api.graph.local(focusId!),
+    enabled: !!focusId,
+    staleTime: 60_000,
+  });
+
+  // notes 模式下聚焦時改用局部資料（局部尚未載入時暫時 fallback 回全圖，避免閃錯誤畫面）
+  const data = mode === "notes" && focusId ? (localData ?? fullData) : fullData;
+  const focusNode = focusId
+    ? (localData?.nodes ?? fullData?.nodes)?.find((n) => n.id === focusId)
+    : null;
 
   // Article graph data
   const { data: articleDrafts } = useQuery({
@@ -549,6 +564,12 @@ export default function GraphPage() {
       setPreviewNote(note);
     } catch { /* silently ignore */ }
     finally { setLoadingId(null); }
+  }, [mode]);
+
+  // 點節點：notes 模式 → 進入局部圖譜聚焦；articles 模式不處理
+  const handleNodeClick = useCallback((node: GraphNode) => {
+    if (mode === "articles") return;
+    setFocusId(node.id);
   }, [mode]);
 
   if (isLoading) {
@@ -685,6 +706,31 @@ export default function GraphPage() {
 
       {/* Canvas */}
       <div className="flex-1 relative overflow-hidden">
+        {/* 局部圖譜聚焦橫幅 */}
+        {focusId && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3 py-1.5 rounded-full"
+            style={{ background: "var(--paper)", border: "1px solid var(--line)", boxShadow: "0 2px 8px rgba(0,0,0,0.08)" }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--accent)" }}>my_location</span>
+            <span className="text-[12px] font-medium" style={{ color: "var(--ink)" }}>
+              局部圖譜：{(focusNode?.title ?? "").slice(0, 18) || "此筆記"}
+            </span>
+            <span className="font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
+              {Math.max(0, totalNodes - 1)} 個鄰居
+            </span>
+            {focusNode && (
+              <button onClick={() => openNote(focusNode)}
+                className="text-[11px] rounded-full px-2 py-0.5"
+                style={{ background: "var(--accent)", color: "#fff" }}>
+                開啟筆記
+              </button>
+            )}
+            <button onClick={() => setFocusId(null)}
+              className="text-[11px] rounded-full px-2 py-0.5"
+              style={{ background: "var(--canvas-dim)", border: "1px solid var(--line)", color: "var(--ink-2)" }}>
+              ← 返回全圖
+            </button>
+          </div>
+        )}
         {totalNodes === 0 ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-12">
             <span className="material-symbols-outlined mb-4" style={{ fontSize: 48, color: "var(--ink-4)" }}>hub</span>
@@ -702,7 +748,7 @@ export default function GraphPage() {
             nodes={filteredNodes}
             edges={filteredEdges}
             clusterIndex={clusterIndex}
-            onNodeClick={openNote}
+            onNodeClick={handleNodeClick}
             directed={mode === "articles"}
           />
         )}
@@ -728,7 +774,7 @@ export default function GraphPage() {
             連結強度
           </div>
           <div className="text-[10px]" style={{ color: "var(--ink-4)" }}>
-            滾輪縮放 · 拖曳空白處平移 · 點節點看筆記
+            {focusId ? "點鄰居可再聚焦 · 滾輪縮放 · 拖曳平移" : "點節點看局部圖 · 滾輪縮放 · 拖曳平移"}
           </div>
         </div>
       </div>

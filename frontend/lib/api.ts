@@ -279,6 +279,10 @@ export const api = {
     },
     domains: () =>
       fetchAPI<DomainGraphData>("/api/v1/graph/domains"),
+    local: (noteId: string) =>
+      fetchAPI<GraphData & { focus_id: string }>(
+        `/api/v1/graph/local?note_id=${encodeURIComponent(noteId)}`
+      ),
   },
   tags: {
     list: () => fetchAPI<TagItem[]>("/api/v1/tags"),
