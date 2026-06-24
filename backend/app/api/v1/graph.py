@@ -192,21 +192,48 @@ async def get_domain_graph(db: AsyncSession = Depends(get_db)):
 @router.get("/data")
 async def get_graph_data(
     limit: int = Query(MAX_NODES, le=MAX_NODES),
+    view: str = Query("all"),
     db: AsyncSession = Depends(get_db),
 ):
     """Return nodes + edges for the knowledge graph.
 
-    Nodes = notes (only 'ready' status, with embeddings).
-    Edges = connections between notes.
-    Clusters are included as metadata for coloring/grouping.
+    view:
+      all     —— 最新筆記（預設）
+      orphans —— 孤島筆記（0 連結，揪出失聯的知識）
+      hubs    —— 交通樞紐（連結數最多的核心概念）
     """
-    # Fetch analysed notes (ready + linking_pending both have title/summary from Stage 1)
-    notes_result = await db.execute(
-        select(Note.id, Note.title, Note.summary, Note.status, Note.source_type)
-        .where(Note.status.in_(["ready", "linking_pending"]))
-        .order_by(Note.updated_at.desc())
-        .limit(limit)
-    )
+    from sqlalchemy import text as _text
+
+    if view in ("orphans", "hubs"):
+        if view == "orphans":
+            id_rows = (await db.execute(_text(
+                "SELECT n.id FROM notes n "
+                "WHERE n.status IN ('ready','linking_pending') "
+                "AND NOT EXISTS (SELECT 1 FROM connections c "
+                "  WHERE c.source_note_id = n.id OR c.target_note_id = n.id) "
+                "ORDER BY n.updated_at DESC LIMIT :lim"
+            ), {"lim": limit})).all()
+        else:  # hubs：依連結度數排序取前 N
+            id_rows = (await db.execute(_text(
+                "SELECT note_id FROM ("
+                "  SELECT source_note_id AS note_id FROM connections "
+                "  UNION ALL SELECT target_note_id FROM connections) t "
+                "GROUP BY note_id ORDER BY COUNT(*) DESC LIMIT :lim"
+            ), {"lim": limit})).all()
+        ids = [r[0] for r in id_rows]
+        if not ids:
+            return {"nodes": [], "edges": [], "clusters": []}
+        notes_result = await db.execute(
+            select(Note.id, Note.title, Note.summary, Note.status, Note.source_type)
+            .where(Note.id.in_(ids))
+        )
+    else:
+        notes_result = await db.execute(
+            select(Note.id, Note.title, Note.summary, Note.status, Note.source_type)
+            .where(Note.status.in_(["ready", "linking_pending"]))
+            .order_by(Note.updated_at.desc())
+            .limit(limit)
+        )
     note_rows = notes_result.fetchall()
     note_ids_list = [str(r.id) for r in note_rows]
 
@@ -266,11 +293,16 @@ async def get_graph_data(
         for r in conn_result.fetchall()
     ]
 
-    # Build node list — include connection degree for sizing
+    # Build node list — 用「全域」連結度數做大小（不只畫面內的邊），讓樞紐檢視能反映真實連結數
     degree: dict[str, int] = {}
-    for e in edges:
-        degree[e["source"]] = degree.get(e["source"], 0) + 1
-        degree[e["target"]] = degree.get(e["target"], 0) + 1
+    deg_rows = (await db.execute(_text(
+        "SELECT note_id, COUNT(*) AS deg FROM ("
+        "  SELECT source_note_id AS note_id FROM connections WHERE source_note_id = ANY(:ids) "
+        "  UNION ALL SELECT target_note_id FROM connections WHERE target_note_id = ANY(:ids)) t "
+        "GROUP BY note_id"
+    ), {"ids": note_ids_list})).all()
+    for nid, deg in deg_rows:
+        degree[str(nid)] = int(deg)
 
     nodes = [
         {

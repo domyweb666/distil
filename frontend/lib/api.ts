@@ -270,8 +270,13 @@ export const api = {
       fetchAPI<CoverageAudit>(`/api/v1/superclusters/${id}/coverage`),
   },
   graph: {
-    data: (limit?: number) =>
-      fetchAPI<GraphData>(`/api/v1/graph/data${limit ? `?limit=${limit}` : ""}`),
+    data: (limit?: number, view?: string) => {
+      const params = new URLSearchParams();
+      if (limit) params.set("limit", String(limit));
+      if (view && view !== "all") params.set("view", view);
+      const qs = params.toString();
+      return fetchAPI<GraphData>(`/api/v1/graph/data${qs ? `?${qs}` : ""}`);
+    },
     domains: () =>
       fetchAPI<DomainGraphData>("/api/v1/graph/domains"),
   },

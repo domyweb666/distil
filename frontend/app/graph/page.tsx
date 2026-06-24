@@ -455,10 +455,11 @@ export default function GraphPage() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [filterCluster, setFilterCluster] = useState<string | null>(null);
   const [mode, setMode] = useState<"notes" | "articles">("notes");
+  const [view, setView] = useState<"all" | "orphans" | "hubs">("all");
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["graph-data"],
-    queryFn: () => api.graph.data(300),
+    queryKey: ["graph-data", view],
+    queryFn: () => api.graph.data(300, view),
     staleTime: 60_000,
   });
 
@@ -619,6 +620,31 @@ export default function GraphPage() {
             </button>
           ))}
         </div>
+
+        {/* View toggle — only for notes mode：全部 / 孤島 / 樞紐 */}
+        {mode === "notes" && (
+          <div className="flex items-center gap-0.5 rounded-full px-0.5 py-0.5" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>
+            {([
+              { v: "all", label: "全部", icon: "hub" },
+              { v: "orphans", label: "孤島", icon: "scatter_plot" },
+              { v: "hubs", label: "樞紐", icon: "star" },
+            ] as const).map((o) => (
+              <button
+                key={o.v}
+                onClick={() => { setView(o.v); setFilterCluster(null); }}
+                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] transition-colors"
+                style={{
+                  background: view === o.v ? "var(--accent)" : "transparent",
+                  color: view === o.v ? "#fff" : "var(--ink-3)",
+                }}
+                title={o.v === "orphans" ? "0 連結的失聯筆記" : o.v === "hubs" ? "連結最多的核心概念" : "最新筆記"}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>{o.icon}</span>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex-1" />
         {/* Cluster filter — only for notes mode */}
