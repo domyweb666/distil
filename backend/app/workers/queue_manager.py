@@ -31,6 +31,12 @@ _LINKING_POLL          = 10    # seconds between polls for unlinked notes
 _started = False
 
 
+def _processing_paused() -> bool:
+    """讀 config flag（每次重讀檔案）：True 時所有 worker 閒置，免重啟即可切換。"""
+    from app.config import settings
+    return settings.processing_paused
+
+
 async def start():
     """Call once from FastAPI lifespan on startup."""
     global _started
@@ -100,6 +106,9 @@ async def _analysis_worker(worker_id: int):
     """Persistent worker: pick pending → Stage 1 → pick next."""
     while True:
         try:
+            if _processing_paused():
+                await asyncio.sleep(10)
+                continue
             from app.config import ai_backend_available
             if not ai_backend_available():
                 await asyncio.sleep(_ANALYSIS_POLL)
@@ -222,6 +231,9 @@ async def _linking_worker(worker_id: int):
 
     while True:
         try:
+            if _processing_paused():
+                await asyncio.sleep(10)
+                continue
             from app.services.ai import embedder
             if embedder.embedding_service_paused():
                 logger.warning(
@@ -380,6 +392,9 @@ async def _draft_worker():
 
     while True:
         try:
+            if _processing_paused():
+                await asyncio.sleep(10)
+                continue
             await run_draft_check_once(force_bypass_debounce=False)
         except Exception as exc:
             logger.error("Draft worker 0 error: %s", exc)
@@ -405,6 +420,9 @@ async def _supercluster_worker():
 
     while True:
         try:
+            if _processing_paused():
+                await asyncio.sleep(30)
+                continue
             from app.services.ai.supercluster import auto_assign_unassigned
             result = await auto_assign_unassigned()
             if result.get("rebuilt"):

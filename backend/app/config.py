@@ -165,6 +165,15 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def processing_paused(self) -> bool:
+        """True 時暫停所有背景處理 worker（分析/連結/草稿/領域指派），但 API 照常服務。
+        用來臨時止血 token 消耗。預設 False。改 config 後最多 10 秒內生效，免重啟。"""
+        raw = load_config().get("processing_paused", False)
+        if isinstance(raw, bool):
+            return raw
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
     def leiden_auto_maintain_hours(self) -> float:
         """Plan B 階段 3b：每隔幾小時自動跑一次 Leiden 維護（回補孤兒+重建+命名新社群）。
         0 = 關閉（預設，手動跑 scripts/leiden_maintain.py）。建議值如 168（每週）。"""
