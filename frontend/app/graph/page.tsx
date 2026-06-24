@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api, type GraphNode, type GraphEdge, type Note, type Draft, type DraftPrerequisiteEdge } from "@/lib/api";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
@@ -138,12 +139,14 @@ function GraphCanvas({
   edges,
   clusterIndex,
   onNodeClick,
+  onNodeContextMenu,
   directed = false,
 }: {
   nodes: GraphNode[];
   edges: GraphEdge[];
   clusterIndex: Map<string, number>;
   onNodeClick: (node: GraphNode) => void;
+  onNodeContextMenu?: (node: GraphNode, clientX: number, clientY: number) => void;
   directed?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -422,6 +425,15 @@ function GraphCanvas({
         dragNodeRef.current = null;
         isPanningRef.current = false;
       }}
+      onContextMenu={(e) => {
+        const s = getPos(e);
+        const { x, y } = toWorld(s.x, s.y);
+        const node = findNodeAt(x, y);
+        if (node && onNodeContextMenu) {
+          e.preventDefault();
+          onNodeContextMenu(node.data, e.clientX, e.clientY);
+        }
+      }}
     />
     {/* 縮放控制 */}
     <div className="absolute top-4 right-4 flex flex-col gap-1">
@@ -454,9 +466,11 @@ export default function GraphPage() {
   const [previewNote, setPreviewNote] = useState<Note | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [filterCluster, setFilterCluster] = useState<string | null>(null);
+  const router = useRouter();
   const [mode, setMode] = useState<"notes" | "articles">("notes");
   const [view, setView] = useState<"all" | "orphans" | "hubs">("all");
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ node: GraphNode; x: number; y: number } | null>(null);
 
   const { data: fullData, isLoading, error } = useQuery({
     queryKey: ["graph-data", view],
@@ -571,6 +585,11 @@ export default function GraphPage() {
     if (mode === "articles") return;
     setFocusId(node.id);
   }, [mode]);
+
+  // 右鍵節點 → 開選單
+  const handleNodeContextMenu = useCallback((node: GraphNode, x: number, y: number) => {
+    setCtxMenu({ node, x, y });
+  }, []);
 
   if (isLoading) {
     return (
@@ -749,6 +768,7 @@ export default function GraphPage() {
             edges={filteredEdges}
             clusterIndex={clusterIndex}
             onNodeClick={handleNodeClick}
+            onNodeContextMenu={handleNodeContextMenu}
             directed={mode === "articles"}
           />
         )}
@@ -778,6 +798,43 @@ export default function GraphPage() {
           </div>
         </div>
       </div>
+
+      {/* 右鍵選單 */}
+      {ctxMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setCtxMenu(null)} onContextMenu={(e) => { e.preventDefault(); setCtxMenu(null); }} />
+          <div
+            className="fixed z-50 min-w-[160px] rounded-xl py-1 overflow-hidden"
+            style={{
+              left: Math.min(ctxMenu.x, (typeof window !== "undefined" ? window.innerWidth : 9999) - 180),
+              top: ctxMenu.y,
+              background: "var(--paper)", border: "1px solid var(--line)", boxShadow: "0 6px 24px rgba(0,0,0,0.14)",
+            }}
+          >
+            <div className="px-3 py-1.5 text-[11px] truncate" style={{ color: "var(--ink-4)", maxWidth: 220 }}>
+              {ctxMenu.node.title}
+            </div>
+            <div className="h-px my-0.5" style={{ background: "var(--line)" }} />
+            {mode === "articles" ? (
+              <button className="w-full text-left px-3 py-1.5 text-[13px] hover:bg-[var(--canvas-dim)]"
+                onClick={() => { router.push(`/drafts/${ctxMenu.node.id}`); setCtxMenu(null); }}>
+                開啟文章
+              </button>
+            ) : (
+              <>
+                <button className="w-full text-left px-3 py-1.5 text-[13px] hover:bg-[var(--canvas-dim)]"
+                  onClick={() => { openNote(ctxMenu.node); setCtxMenu(null); }}>
+                  開啟筆記
+                </button>
+                <button className="w-full text-left px-3 py-1.5 text-[13px] hover:bg-[var(--canvas-dim)]"
+                  onClick={() => { setFocusId(ctxMenu.node.id); setCtxMenu(null); }}>
+                  聚焦局部圖譜
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Note modal */}
       {previewNote && (
