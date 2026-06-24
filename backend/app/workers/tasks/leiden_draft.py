@@ -117,8 +117,10 @@ def _build_source(notes_for_ai: list[dict]) -> str:
     return _build_source_section(notes_for_ai)
 
 
-async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = True) -> dict:
-    """掃描所有 Leiden 子題，對「筆記數 >= min_notes 且尚未生過 Leiden 草稿」者生草稿。"""
+async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = True,
+                           limit: int | None = None) -> dict:
+    """掃描所有 Leiden 子題，對「筆記數 >= min_notes 且尚未生過 Leiden 草稿」者生草稿。
+    limit 非 None 時只取前 N 個（依筆記數 desc），用來先小批測試品質。"""
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(text(
             "SELECT subtopic_idx, COUNT(*) AS c FROM leiden_assignments "
@@ -127,6 +129,8 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
         done = await _done_subtopics(db)
 
     candidates = [int(idx) for idx, _c in rows if _marker(int(idx)) not in done]
+    if limit is not None:
+        candidates = candidates[:limit]
     results = []
     for idx in candidates:
         results.append(await generate_draft_for_leiden_subtopic(idx, dry_run=dry_run))

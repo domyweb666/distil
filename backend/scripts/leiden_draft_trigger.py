@@ -23,9 +23,10 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--min", type=int, default=8, help="子題至少幾則筆記才生草稿")
     ap.add_argument("--apply", action="store_true", help="真的生成(燒 token)，否則只 dry-run")
+    ap.add_argument("--limit", type=int, default=None, help="只取前 N 個子題(先小批測試品質)")
     args = ap.parse_args()
 
-    r = await scan_and_trigger(min_notes=args.min, dry_run=not args.apply)
+    r = await scan_and_trigger(min_notes=args.min, dry_run=not args.apply, limit=args.limit)
     print("=" * 56)
     print(f"Leiden 草稿觸發 —— {'APPLY(已生成)' if args.apply else 'DRY-RUN(未生成)'}")
     print(f"門檻: 子題 >= {args.min} 則筆記")
