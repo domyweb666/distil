@@ -126,6 +126,26 @@ function DomainCanvas({
   const downPosRef = useRef<{ x: number; y: number } | null>(null);
   const [hovered, setHovered] = useState<SimNode | null>(null);
 
+  // ── Camera (zoom / pan) ──
+  const scaleRef = useRef(1);
+  const offsetRef = useRef({ x: 0, y: 0 });
+  const isPanningRef = useRef(false);
+  const panStartRef = useRef({ sx: 0, sy: 0, ox: 0, oy: 0 });
+  const toWorld = useCallback((sx: number, sy: number) => ({
+    x: (sx - offsetRef.current.x) / scaleRef.current,
+    y: (sy - offsetRef.current.y) / scaleRef.current,
+  }), []);
+  const zoomAround = useCallback((sx: number, sy: number, factor: number) => {
+    const old = scaleRef.current;
+    const next = Math.max(0.2, Math.min(5, old * factor));
+    if (next === old) return;
+    offsetRef.current = {
+      x: sx - ((sx - offsetRef.current.x) / old) * next,
+      y: sy - ((sy - offsetRef.current.y) / old) * next,
+    };
+    scaleRef.current = next;
+  }, []);
+
   const getCanvasSize = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return { w: 800, h: 600 };
@@ -149,7 +169,7 @@ function DomainCanvas({
     const resize = () => {
       canvas.width = canvas.offsetWidth * dpr;
       canvas.height = canvas.offsetHeight * dpr;
-      ctx.scale(dpr, dpr);
+      // 變換每幀於 draw() 內設定（含相機縮放/平移）
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -166,7 +186,11 @@ function DomainCanvas({
         alphaRef.current *= 0.99;
       }
 
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
+      const sc = scaleRef.current;
+      const off = offsetRef.current;
+      ctx.setTransform(dpr * sc, 0, 0, dpr * sc, off.x * dpr, off.y * dpr);
 
       // Edges — 越相似越粗越亮
       for (const e of sim.edges) {
@@ -219,6 +243,19 @@ function DomainCanvas({
     };
   }, []);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomAround(e.clientX - rect.left, e.clientY - rect.top, factor);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [zoomAround]);
+
   const findNodeAt = useCallback((x: number, y: number): SimNode | null => {
     const sim = simRef.current;
     if (!sim) return null;
@@ -236,14 +273,33 @@ function DomainCanvas({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const zoomByButton = (factor: number) => {
+    const c = canvasRef.current;
+    if (!c) return;
+    zoomAround(c.offsetWidth / 2, c.offsetHeight / 2, factor);
+  };
+  const resetView = () => {
+    scaleRef.current = 1;
+    offsetRef.current = { x: 0, y: 0 };
+    alphaRef.current = Math.max(alphaRef.current, 0.3);
+  };
+
   return (
     <>
       <canvas
         ref={canvasRef}
         className="w-full h-full"
-        style={{ cursor: hovered ? "pointer" : "default" }}
+        style={{ cursor: isPanningRef.current ? "grabbing" : hovered ? "pointer" : "grab" }}
         onMouseMove={(e) => {
-          const { x, y } = getPos(e);
+          const s = getPos(e);
+          if (isPanningRef.current) {
+            offsetRef.current = {
+              x: panStartRef.current.ox + (s.x - panStartRef.current.sx),
+              y: panStartRef.current.oy + (s.y - panStartRef.current.sy),
+            };
+            return;
+          }
+          const { x, y } = toWorld(s.x, s.y);
           if (dragNodeRef.current) {
             dragNodeRef.current.x = x;
             dragNodeRef.current.y = y;
@@ -257,23 +313,30 @@ function DomainCanvas({
           setHovered(node);
         }}
         onMouseDown={(e) => {
-          const { x, y } = getPos(e);
-          downPosRef.current = { x, y };
+          const s = getPos(e);
+          downPosRef.current = { x: s.x, y: s.y };
+          const { x, y } = toWorld(s.x, s.y);
           const node = findNodeAt(x, y);
           if (node) {
             isDraggingRef.current = true;
             dragNodeRef.current = node;
+          } else {
+            isPanningRef.current = true;
+            panStartRef.current = { sx: s.x, sy: s.y, ox: offsetRef.current.x, oy: offsetRef.current.y };
           }
         }}
         onMouseUp={(e) => {
+          const wasPanning = isPanningRef.current;
           isDraggingRef.current = false;
           dragNodeRef.current = null;
-          const { x, y } = getPos(e);
+          isPanningRef.current = false;
+          const s = getPos(e);
           const down = downPosRef.current;
           downPosRef.current = null;
-          // 位移 < 5px 視為點擊（而非拖曳）→ 導航
-          const moved = down ? Math.hypot(x - down.x, y - down.y) : 0;
-          if (moved < 5) {
+          const moved = down ? Math.hypot(s.x - down.x, s.y - down.y) : 0;
+          // 位移 < 5px 且非平移 → 視為點擊 → 導航
+          if (moved < 5 && !wasPanning) {
+            const { x, y } = toWorld(s.x, s.y);
             const node = findNodeAt(x, y);
             if (node) onNodeClick(node.data);
           }
@@ -283,9 +346,31 @@ function DomainCanvas({
           setHovered(null);
           isDraggingRef.current = false;
           dragNodeRef.current = null;
+          isPanningRef.current = false;
           downPosRef.current = null;
         }}
       />
+      {/* 縮放控制 */}
+      <div className="absolute top-4 left-4 flex flex-col gap-1">
+        {[
+          { label: "+", fn: () => zoomByButton(1.25), title: "放大" },
+          { label: "−", fn: () => zoomByButton(1 / 1.25), title: "縮小" },
+          { label: "⤢", fn: resetView, title: "重置視角" },
+        ].map((b) => (
+          <button
+            key={b.label}
+            onClick={b.fn}
+            title={b.title}
+            className="flex items-center justify-center rounded-lg transition-colors"
+            style={{
+              width: 32, height: 32, fontSize: 16,
+              background: "var(--paper)", border: "1px solid var(--line)", color: "var(--ink-2)",
+            }}
+          >
+            {b.label}
+          </button>
+        ))}
+      </div>
       {hovered && (
         <div
           className="absolute top-4 right-4 rounded-xl px-3 py-2.5 text-[12px] pointer-events-none"
@@ -293,9 +378,8 @@ function DomainCanvas({
         >
           <p className="font-serif font-medium mb-1" style={{ color: "var(--ink)" }}>{hovered.data.name}</p>
           <p className="font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
-            {hovered.data.cluster_count} 叢集 · 概念分數 {hovered.data.concept_score.toFixed(1)} · {hovered.data.degree} 條關係
+            {hovered.data.cluster_count} 則筆記 · {hovered.data.concept_score.toFixed(0)} 子題 · {hovered.data.degree} 鄰接領域
           </p>
-          <p className="font-mono text-[10px] mt-1" style={{ color: "var(--accent)" }}>點擊查看此領域 →</p>
         </div>
       )}
     </>
@@ -315,6 +399,8 @@ export default function DomainsPage() {
   const edges = useMemo(() => data?.edges ?? [], [data]);
 
   const goToDomain = useCallback((node: DomainNode) => {
+    // Leiden 領域（id 以 leiden- 開頭）尚無對應的叢集頁，點擊不導航
+    if (node.id.startsWith("leiden-")) return;
     router.push(`/clusters?domain=${encodeURIComponent(node.id)}`);
   }, [router]);
 
@@ -366,7 +452,7 @@ export default function DomainsPage() {
         </div>
         <div className="flex-1" />
         <p className="font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
-          節點大小 = 叢集數 · 連線粗細 = 領域相似度
+          節點大小 = 筆記數 · 連線粗細 = 跨領域連結數
         </p>
       </div>
 
@@ -374,7 +460,7 @@ export default function DomainsPage() {
       <div className="flex-1 relative overflow-hidden">
         <DomainCanvas nodes={nodes} edges={edges} onNodeClick={goToDomain} />
         <div className="absolute bottom-4 left-4 text-[10px]" style={{ color: "var(--ink-4)" }}>
-          點擊領域 → 進入該領域的叢集與缺口／覆蓋盤點
+          滾輪縮放 · 拖曳空白處平移 · 點擊領域進入叢集與盤點
         </div>
       </div>
     </div>

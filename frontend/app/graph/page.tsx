@@ -155,6 +155,29 @@ function GraphCanvas({
   const dragNodeRef = useRef<SimNode | null>(null);
   const [hovered, setHovered] = useState<SimNode | null>(null);
 
+  // ── Camera (zoom / pan) ──
+  const scaleRef = useRef(1);
+  const offsetRef = useRef({ x: 0, y: 0 });
+  const isPanningRef = useRef(false);
+  const panStartRef = useRef({ sx: 0, sy: 0, ox: 0, oy: 0 });
+
+  const toWorld = useCallback((sx: number, sy: number) => ({
+    x: (sx - offsetRef.current.x) / scaleRef.current,
+    y: (sy - offsetRef.current.y) / scaleRef.current,
+  }), []);
+
+  const zoomAround = useCallback((sx: number, sy: number, factor: number) => {
+    const old = scaleRef.current;
+    const next = Math.max(0.2, Math.min(5, old * factor));
+    if (next === old) return;
+    // 讓游標所指的世界座標縮放後仍停在游標下
+    offsetRef.current = {
+      x: sx - ((sx - offsetRef.current.x) / old) * next,
+      y: sy - ((sy - offsetRef.current.y) / old) * next,
+    };
+    scaleRef.current = next;
+  }, []);
+
   const getCanvasSize = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return { w: 800, h: 600 };
@@ -181,7 +204,7 @@ function GraphCanvas({
     const resize = () => {
       canvas.width = canvas.offsetWidth * dpr;
       canvas.height = canvas.offsetHeight * dpr;
-      ctx.scale(dpr, dpr);
+      // 變換每幀於 draw() 內設定（含相機縮放/平移），這裡不預先 scale
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -202,7 +225,12 @@ function GraphCanvas({
         alphaRef.current *= 0.99;
       }
 
+      // 清畫面（identity）後，套用相機變換（dpr × 縮放，加平移）
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
+      const sc = scaleRef.current;
+      const off = offsetRef.current;
+      ctx.setTransform(dpr * sc, 0, 0, dpr * sc, off.x * dpr, off.y * dpr);
 
       // Draw edges
       for (const e of sim.edges) {
@@ -291,6 +319,20 @@ function GraphCanvas({
     };
   }, [clusterIndex]);
 
+  // 滾輪縮放（非被動監聽，才能 preventDefault 擋掉頁面捲動）
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomAround(e.clientX - rect.left, e.clientY - rect.top, factor);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [zoomAround]);
+
   const findNodeAt = useCallback((x: number, y: number): SimNode | null => {
     const sim = simRef.current;
     if (!sim) return null;
@@ -308,13 +350,33 @@ function GraphCanvas({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const zoomByButton = (factor: number) => {
+    const c = canvasRef.current;
+    if (!c) return;
+    zoomAround(c.offsetWidth / 2, c.offsetHeight / 2, factor);
+  };
+  const resetView = () => {
+    scaleRef.current = 1;
+    offsetRef.current = { x: 0, y: 0 };
+    alphaRef.current = Math.max(alphaRef.current, 0.3);
+  };
+
   return (
+    <>
     <canvas
       ref={canvasRef}
       className="w-full h-full"
-      style={{ cursor: hovered ? "pointer" : "default" }}
+      style={{ cursor: isPanningRef.current ? "grabbing" : hovered ? "pointer" : "grab" }}
       onMouseMove={(e) => {
-        const { x, y } = getPos(e);
+        const s = getPos(e);
+        if (isPanningRef.current) {
+          offsetRef.current = {
+            x: panStartRef.current.ox + (s.x - panStartRef.current.sx),
+            y: panStartRef.current.oy + (s.y - panStartRef.current.sy),
+          };
+          return;
+        }
+        const { x, y } = toWorld(s.x, s.y);
         if (dragNodeRef.current) {
           dragNodeRef.current.x = x;
           dragNodeRef.current.y = y;
@@ -328,19 +390,27 @@ function GraphCanvas({
         setHovered(node);
       }}
       onMouseDown={(e) => {
-        const { x, y } = getPos(e);
+        const s = getPos(e);
+        const { x, y } = toWorld(s.x, s.y);
         const node = findNodeAt(x, y);
         if (node) {
           isDraggingRef.current = true;
           dragNodeRef.current = node;
+        } else {
+          // 空白處按下 → 平移畫布
+          isPanningRef.current = true;
+          panStartRef.current = { sx: s.x, sy: s.y, ox: offsetRef.current.x, oy: offsetRef.current.y };
         }
       }}
       onMouseUp={(e) => {
         const wasDragging = isDraggingRef.current;
+        const wasPanning = isPanningRef.current;
         isDraggingRef.current = false;
         dragNodeRef.current = null;
-        if (!wasDragging) {
-          const { x, y } = getPos(e);
+        isPanningRef.current = false;
+        if (!wasDragging && !wasPanning) {
+          const s = getPos(e);
+          const { x, y } = toWorld(s.x, s.y);
           const node = findNodeAt(x, y);
           if (node) onNodeClick(node.data);
         }
@@ -350,8 +420,31 @@ function GraphCanvas({
         setHovered(null);
         isDraggingRef.current = false;
         dragNodeRef.current = null;
+        isPanningRef.current = false;
       }}
     />
+    {/* 縮放控制 */}
+    <div className="absolute top-4 right-4 flex flex-col gap-1">
+      {[
+        { label: "+", fn: () => zoomByButton(1.25), title: "放大" },
+        { label: "−", fn: () => zoomByButton(1 / 1.25), title: "縮小" },
+        { label: "⤢", fn: resetView, title: "重置視角" },
+      ].map((b) => (
+        <button
+          key={b.label}
+          onClick={b.fn}
+          title={b.title}
+          className="flex items-center justify-center rounded-lg transition-colors"
+          style={{
+            width: 32, height: 32, fontSize: 16,
+            background: "var(--paper)", border: "1px solid var(--line)", color: "var(--ink-2)",
+          }}
+        >
+          {b.label}
+        </button>
+      ))}
+    </div>
+    </>
   );
 }
 
@@ -609,7 +702,7 @@ export default function GraphPage() {
             連結強度
           </div>
           <div className="text-[10px]" style={{ color: "var(--ink-4)" }}>
-            點擊節點查看筆記
+            滾輪縮放 · 拖曳空白處平移 · 點節點看筆記
           </div>
         </div>
       </div>

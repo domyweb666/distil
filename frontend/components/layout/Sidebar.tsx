@@ -12,6 +12,7 @@ const NAV_ALL = [
   { id: "drafts",        href: "/drafts",          icon: "auto_stories",   label: "草稿",    filled: false, basic: true  },
   { id: "clusters",      href: "/clusters",        icon: "category",       label: "叢集",    filled: false, basic: false },
   { id: "domains",       href: "/domains",         icon: "scatter_plot",   label: "領域圖",  filled: false, basic: false },
+  { id: "graph",         href: "/graph",           icon: "hub",            label: "圖譜",    filled: false, basic: false },
   { id: "gaps",          href: "/gaps",            icon: "search_insights", label: "缺漏",   filled: false, basic: false },
   { id: "contradictions",href: "/contradictions",  icon: "difference",     label: "矛盾",    filled: false, basic: false },
   { id: "insight",       href: "/insights",        icon: "lightbulb",      label: "抽象連結", filled: false, basic: false },
