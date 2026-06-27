@@ -296,19 +296,20 @@ function GraphCanvas({
         ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255,255,255,0.3)";
         ctx.lineWidth = isHovered ? 2 : 1;
         ctx.stroke();
+      }
 
-        // Label 只在 hover 時顯示，避免整片文字牆
-        if (isHovered) {
-          const label = n.data.title.slice(0, 20) + (n.data.title.length > 20 ? "…" : "");
-          ctx.font = `${isHovered ? "bold " : ""}11px "Noto Sans TC", sans-serif`;
-          const tw = ctx.measureText(label).width;
-          const lx = n.x + n.radius + 4;
-          const ly = n.y + 4;
-          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-          ctx.fillRect(lx - 2, ly - 11, tw + 4, 14);
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillText(label, lx, ly);
-        }
+      // Hover 標籤畫在最上層（所有球之後），避免被後畫的球蓋住
+      const hn = hoveredRef.current;
+      if (hn) {
+        const label = hn.data.title.slice(0, 20) + (hn.data.title.length > 20 ? "…" : "");
+        ctx.font = `bold 11px "Noto Sans TC", sans-serif`;
+        const tw = ctx.measureText(label).width;
+        const lx = hn.x + hn.radius + 4;
+        const ly = hn.y + 4;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.fillRect(lx - 2, ly - 11, tw + 4, 14);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText(label, lx, ly);
       }
 
       animRef.current = requestAnimationFrame(draw);
