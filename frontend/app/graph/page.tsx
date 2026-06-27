@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { api, type GraphNode, type GraphEdge, type Note, type Draft, type DraftPrerequisiteEdge } from "@/lib/api";
+import { api, type GraphNode, type GraphEdge, type Note, type Draft, type DraftPrerequisiteEdge, type BlastRadius } from "@/lib/api";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 
 // ─── colour palette for clusters ──────────────────────────────────────────────
@@ -129,7 +129,12 @@ function tickSimulation(
 // ─── Connection type label ─────────────────────────────────────────────────────
 const TYPE_LABEL: Record<string, string> = {
   semantic: "語意", conceptual: "概念", causal: "因果",
-  contrasting: "對比", analogical: "類比",
+  contrasting: "對比", analogical: "類比", keyword: "關鍵字",
+};
+
+const DRAFT_STATUS_LABEL: Record<string, string> = {
+  pending: "待生成", generated: "已生成", user_editing: "編輯中",
+  published: "已發布", archived: "已封存",
 };
 
 // ─── Graph canvas ──────────────────────────────────────────────────────────────
@@ -472,6 +477,15 @@ export default function GraphPage() {
   const [view, setView] = useState<"all" | "orphans" | "hubs">("all");
   const [focusId, setFocusId] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ node: GraphNode; x: number; y: number } | null>(null);
+  const [blastNoteId, setBlastNoteId] = useState<string | null>(null);
+
+  // 影響範圍：一則筆記牽動的叢集與草稿
+  const { data: blastData, isLoading: blastLoading } = useQuery<BlastRadius>({
+    queryKey: ["graph-blast", blastNoteId],
+    queryFn: () => api.graph.blast(blastNoteId!),
+    enabled: !!blastNoteId,
+    staleTime: 60_000,
+  });
 
   const { data: fullData, isLoading, error } = useQuery({
     queryKey: ["graph-data", view],
@@ -831,8 +845,89 @@ export default function GraphPage() {
                   onClick={() => { setFocusId(ctxMenu.node.id); setCtxMenu(null); }}>
                   聚焦局部圖譜
                 </button>
+                <button className="w-full text-left px-3 py-1.5 text-[13px] hover:bg-[var(--canvas-dim)]"
+                  onClick={() => { setBlastNoteId(ctxMenu.node.id); setCtxMenu(null); }}>
+                  影響範圍
+                </button>
               </>
             )}
+          </div>
+        </>
+      )}
+
+      {/* 影響範圍側欄 */}
+      {blastNoteId && (
+        <>
+          <div className="fixed inset-0 z-40" style={{ background: "rgba(0,0,0,0.12)" }}
+            onClick={() => setBlastNoteId(null)} />
+          <div className="fixed top-0 right-0 z-50 h-full w-[340px] flex flex-col"
+            style={{ background: "var(--paper)", borderLeft: "1px solid var(--line)", boxShadow: "-4px 0 24px rgba(0,0,0,0.10)" }}>
+            <div className="shrink-0 px-4 py-3 hairline-b flex items-center gap-2">
+              <span className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--accent)" }}>radar</span>
+              <span className="font-serif font-medium" style={{ fontSize: 15 }}>影響範圍</span>
+              <div className="flex-1" />
+              <button onClick={() => setBlastNoteId(null)}
+                className="text-[12px] rounded-full px-2 py-0.5"
+                style={{ background: "var(--canvas-dim)", border: "1px solid var(--line)", color: "var(--ink-2)" }}>
+                關閉
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              {blastLoading || !blastData ? (
+                <p className="text-[12px]" style={{ color: "var(--ink-4)" }}>計算影響範圍…</p>
+              ) : (
+                <>
+                  <p className="text-[13px] font-medium mb-1" style={{ color: "var(--ink)" }}>
+                    {blastData.title || "(無標題)"}
+                  </p>
+                  <p className="font-mono text-[11px] mb-4" style={{ color: "var(--ink-4)" }}>
+                    直接相連 {blastData.neighbor_count} 則 · 牽動 {blastData.clusters.length} 叢集 · {blastData.drafts.length} 草稿
+                  </p>
+
+                  <div className="text-[11px] font-medium mb-1.5" style={{ color: "var(--ink-3)" }}>牽動的叢集</div>
+                  {blastData.clusters.length === 0 ? (
+                    <p className="text-[12px] mb-4" style={{ color: "var(--ink-4)" }}>尚未歸入任何叢集</p>
+                  ) : (
+                    <div className="flex flex-col gap-1 mb-4">
+                      {blastData.clusters.map((c) => (
+                        <div key={c.id} className="flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-lg"
+                          style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>
+                          <span className="w-1.5 h-1.5 rounded-full"
+                            style={{ background: c.is_direct ? "var(--accent)" : "var(--ink-4)" }} />
+                          <span className="truncate">{c.name}</span>
+                          {c.is_direct && (
+                            <span className="font-mono text-[9.5px] ml-auto shrink-0" style={{ color: "var(--accent)" }}>所屬</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="text-[11px] font-medium mb-1.5" style={{ color: "var(--ink-3)" }}>牽動的草稿</div>
+                  {blastData.drafts.length === 0 ? (
+                    <p className="text-[12px]" style={{ color: "var(--ink-4)" }}>這些叢集還沒生成草稿</p>
+                  ) : (
+                    <div className="flex flex-col gap-1">
+                      {blastData.drafts.map((d) => (
+                        <button key={d.id}
+                          onClick={() => router.push(`/drafts/${d.id}`)}
+                          className="flex items-center gap-2 text-left text-[12px] px-2 py-1.5 rounded-lg hover:bg-[var(--canvas-dim)]"
+                          style={{ border: "1px solid var(--line)" }}>
+                          <span className="truncate flex-1" style={{ color: "var(--ink)" }}>{d.title || "(未命名草稿)"}</span>
+                          <span className="font-mono text-[9.5px] shrink-0 px-1.5 py-0.5 rounded-full"
+                            style={{
+                              background: d.status === "pending" ? "var(--canvas-dim)" : "var(--accent)" + "22",
+                              color: d.status === "pending" ? "var(--ink-4)" : "var(--accent)",
+                            }}>
+                            {DRAFT_STATUS_LABEL[d.status] ?? d.status}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </>
       )}

@@ -156,6 +156,23 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def connector_hybrid_keyword(self) -> bool:
+        """為 True 時，連結器候選召回採「向量 + pg_trgm 關鍵字」混合（RRF 融合），
+        補回向量會平滑掉的專有名詞／書名／人名共現。預設 True。
+        純資料庫查詢、零額外 API 成本；關掉則退回純向量召回（舊行為）。"""
+        raw = load_config().get("connector_hybrid_keyword", True)
+        if isinstance(raw, bool):
+            return raw
+        if raw is None:
+            return True
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
+    def connector_keyword_threshold(self) -> float:
+        """連結器關鍵字通道的 pg_trgm 相似度下限。太低 → 噪音連結；太高 → 召不回。"""
+        return max(0.0, min(1.0, float(get_setting("connector_keyword_threshold", "0.12"))))
+
+    @property
     def use_leiden_clustering(self) -> bool:
         """Plan B feature flag：True 時 graph view 改用 Leiden 平行層(領域)上色，
         舊質心 cluster 路徑與 draft 不受影響。預設 False(沿用舊路徑)。"""

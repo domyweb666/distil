@@ -1,7 +1,7 @@
 """
-2-phase semantic connection detection:
-  Phase 1: numpy cosine similarity pre-filter (in-memory, fast)
-  Phase 2: Claude verifies abstract cross-domain connections (targeted)
+混合召回 + 2 階段語意連結偵測：
+  Phase 1: 向量(pgvector) + 關鍵字(pg_trgm) 召回候選，RRF 融合
+  Phase 2: 僅向量建連結（省呼叫）或 Claude 批次驗證
 """
 import json
 import logging
@@ -12,24 +12,101 @@ from app.config import settings
 from app.models.note import Note
 from app.models.connection import Connection
 from app.services.vector_search import find_similar_notes
+from app.services.keyword_search import find_notes_by_keyword, reciprocal_rank_fusion
 from app.services.ai.llm_prompts import BATCH_VERIFY_PROMPT
 from app.services.ai.claude_code_client import run_once
 
 logger = logging.getLogger(__name__)
 
 
-async def detect_connections(db: AsyncSession, note: Note, token_stats: dict | None = None):
-    if note.embedding is None:
-        return
+async def _recall_candidates(db: AsyncSession, note: Note) -> list[dict]:
+    """混合召回：向量通道 + 關鍵字通道，RRF 融合後截斷到 max_connections_per_note。
 
-    # Phase 1: numpy similarity pre-filter
-    candidates = await find_similar_notes(
+    向量補語意相近、關鍵字補字面共現（專有名詞／書名／人名）。關鍵字通道
+    可由 config 旗標關閉，關閉時等同舊的純向量召回。回傳的每筆含
+    summary / processed_text（供 LLM 驗證）與 similarity（供 strength）。
+    """
+    cap = settings.max_connections_per_note
+    over = max(cap * 2, cap)
+
+    vector_hits = await find_similar_notes(
         db,
         embedding=note.embedding,
         exclude_id=note.id,
         threshold=settings.connection_similarity_threshold,
-        top_k=settings.max_connections_per_note,
+        top_k=over,
     )
+
+    keyword_hits: list[dict] = []
+    if settings.connector_hybrid_keyword:
+        query_text = " ".join(
+            p for p in (note.title, note.summary) if p
+        ).strip() or (note.processed_text or note.raw_content or "")[:300]
+        try:
+            # SAVEPOINT 隔離：關鍵字查詢若失敗（如 pg_trgm 尚未安裝／migration 0004 未跑），
+            # 只回滾到此 savepoint，不波及外層 worker 交易與 note 狀態機。
+            async with db.begin_nested():
+                keyword_hits = await find_notes_by_keyword(
+                    db,
+                    query_text=query_text,
+                    exclude_id=note.id,
+                    threshold=settings.connector_keyword_threshold,
+                    top_k=over,
+                )
+        except Exception as exc:
+            logger.warning("keyword recall channel unavailable, falling back to vector-only: %s", exc)
+            keyword_hits = []
+
+    # 純向量（關鍵字通道關閉或無命中）→ 直接沿用，省去融合開銷
+    if not keyword_hits:
+        return vector_hits[:cap]
+
+    # 合併兩通道的中繼資料
+    meta: dict[str, dict] = {}
+    for c in vector_hits:
+        meta[c["id"]] = {
+            "id": c["id"],
+            "summary": c.get("summary"),
+            "processed_text": c.get("processed_text"),
+            "vector_sim": float(c.get("similarity", 0.0)),
+            "kw_score": 0.0,
+        }
+    for c in keyword_hits:
+        m = meta.setdefault(c["id"], {
+            "id": c["id"],
+            "summary": c.get("summary"),
+            "processed_text": c.get("processed_text"),
+            "vector_sim": 0.0,
+            "kw_score": 0.0,
+        })
+        m["kw_score"] = float(c.get("kw_score", 0.0))
+        if m.get("summary") is None:
+            m["summary"] = c.get("summary")
+        if m.get("processed_text") is None:
+            m["processed_text"] = c.get("processed_text")
+
+    fused = reciprocal_rank_fusion(
+        [[c["id"] for c in vector_hits], [c["id"] for c in keyword_hits]]
+    )
+    ordered_ids = sorted(fused, key=lambda i: fused[i], reverse=True)[:cap]
+
+    out: list[dict] = []
+    for cid in ordered_ids:
+        m = meta[cid]
+        # strength 取兩通道較強者：向量 cosine 與 trigram 字面相似不同尺度，
+        # 純關鍵字命中(向量為 0)會落在較低強度，符合「字面共現是較弱訊號」。
+        m["similarity"] = max(m["vector_sim"], m["kw_score"])
+        m["keyword_only"] = m["vector_sim"] == 0.0
+        out.append(m)
+    return out
+
+
+async def detect_connections(db: AsyncSession, note: Note, token_stats: dict | None = None):
+    if note.embedding is None:
+        return
+
+    # Phase 1: 混合召回（向量 + 關鍵字，RRF 融合）
+    candidates = await _recall_candidates(db, note)
 
     if not candidates:
         return
@@ -50,13 +127,19 @@ async def detect_connections(db: AsyncSession, note: Note, token_stats: dict | N
             if existing.scalar_one_or_none():
                 continue
             sim = float(candidate.get("similarity", 0.5))
+            if candidate.get("keyword_only"):
+                conn_type = "keyword"
+                explanation = "（依關鍵字／專有名詞字面共現建立，未經 LLM 驗證；可於設定關閉「略過連結驗證」恢復）"
+            else:
+                conn_type = "semantic"
+                explanation = "（僅依向量相似度建立，未經 LLM 驗證；可於設定關閉「略過連結驗證」恢復）"
             db.add(
                 Connection(
                     source_note_id=note.id,
                     target_note_id=candidate["id"],
-                    connection_type="semantic",
+                    connection_type=conn_type,
                     strength=min(1.0, max(0.0, sim)),
-                    explanation="（僅依向量相似度建立，未經 LLM 驗證；可於設定關閉「略過連結驗證」恢復）",
+                    explanation=explanation,
                 )
             )
         await db.flush()

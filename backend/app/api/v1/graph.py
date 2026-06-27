@@ -280,6 +280,100 @@ async def get_local_graph(
     return payload
 
 
+@router.get("/blast")
+async def get_blast_radius(
+    note_id: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """影響範圍：一則筆記會牽動哪些既有結構。
+
+    回傳所屬／鄰居叢集、直接相連筆記數、以及由這些叢集生成的草稿（含狀態）。
+    用來判斷「一則新筆記進來，攪動了哪些 cluster 與 draft」。
+    草稿綁定的是質心 topic cluster，故此處一律走 topic_cluster_notes（不受 Leiden flag 影響）。
+    """
+    from sqlalchemy import text as _text
+    from app.models.draft import Draft
+
+    note = (await db.execute(
+        select(Note.id, Note.title).where(Note.id == note_id)
+    )).first()
+    if note is None:
+        return {"note_id": note_id, "title": None, "neighbor_count": 0, "clusters": [], "drafts": []}
+
+    # 1-hop 鄰居
+    nbr_rows = (await db.execute(_text(
+        "SELECT CASE WHEN source_note_id = :nid THEN target_note_id ELSE source_note_id END AS nbr "
+        "FROM connections WHERE source_note_id = :nid OR target_note_id = :nid"
+    ), {"nid": note_id})).all()
+    neighbor_ids = list({str(r[0]) for r in nbr_rows})
+
+    # 本筆記所屬叢集（標記 is_direct），與鄰居所屬叢集
+    own_rows = (await db.execute(
+        select(TopicClusterNote.cluster_id).where(TopicClusterNote.note_id == note_id)
+    )).all()
+    own_cluster_ids = {str(r[0]) for r in own_rows}
+
+    neighbor_cluster_ids: set[str] = set()
+    if neighbor_ids:
+        nbr_cl_rows = (await db.execute(
+            select(TopicClusterNote.cluster_id)
+            .where(TopicClusterNote.note_id.in_(neighbor_ids))
+        )).all()
+        neighbor_cluster_ids = {str(r[0]) for r in nbr_cl_rows}
+
+    affected_cluster_ids = own_cluster_ids | neighbor_cluster_ids
+    clusters: list[dict] = []
+    if affected_cluster_ids:
+        cl_rows = (await db.execute(
+            select(TopicCluster.id, TopicCluster.name)
+            .where(TopicCluster.id.in_(list(affected_cluster_ids)))
+        )).all()
+        clusters = [
+            {
+                "id": str(r.id),
+                "name": r.name or str(r.id)[:8],
+                "is_direct": str(r.id) in own_cluster_ids,
+            }
+            for r in cl_rows
+        ]
+        clusters.sort(key=lambda c: (not c["is_direct"], c["name"]))
+
+    # 受牽動的草稿：cluster_id 直屬，或 insight 的 cluster_ids 與受影響叢集有交集
+    drafts_by_id: dict[str, dict] = {}
+    if affected_cluster_ids:
+        direct_rows = (await db.execute(
+            select(Draft.id, Draft.title, Draft.draft_type, Draft.status, Draft.cluster_id)
+            .where(Draft.cluster_id.in_(list(affected_cluster_ids)))
+        )).all()
+        for r in direct_rows:
+            drafts_by_id[str(r.id)] = {
+                "id": str(r.id), "title": r.title, "draft_type": r.draft_type, "status": r.status,
+            }
+        # insight 草稿：cluster_ids 為 JSON 陣列，數量少，於 Python 端過濾交集
+        insight_rows = (await db.execute(
+            select(Draft.id, Draft.title, Draft.draft_type, Draft.status, Draft.cluster_ids)
+            .where(Draft.cluster_ids.isnot(None))
+        )).all()
+        for r in insight_rows:
+            ids = {str(x) for x in (r.cluster_ids or [])}
+            if ids & affected_cluster_ids:
+                drafts_by_id[str(r.id)] = {
+                    "id": str(r.id), "title": r.title, "draft_type": r.draft_type, "status": r.status,
+                }
+
+    drafts = list(drafts_by_id.values())
+    # 已生成的排前面，pending 排後
+    drafts.sort(key=lambda d: (d["status"] == "pending", d["title"] or ""))
+
+    return {
+        "note_id": note_id,
+        "title": note.title,
+        "neighbor_count": len(neighbor_ids),
+        "clusters": clusters,
+        "drafts": drafts,
+    }
+
+
 @router.get("/data")
 async def get_graph_data(
     limit: int = Query(MAX_NODES, le=MAX_NODES),

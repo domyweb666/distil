@@ -283,6 +283,8 @@ export const api = {
       fetchAPI<GraphData & { focus_id: string }>(
         `/api/v1/graph/local?note_id=${encodeURIComponent(noteId)}`
       ),
+    blast: (noteId: string) =>
+      fetchAPI<BlastRadius>(`/api/v1/graph/blast?note_id=${encodeURIComponent(noteId)}`),
   },
   tags: {
     list: () => fetchAPI<TagItem[]>("/api/v1/tags"),
@@ -510,6 +512,29 @@ export type DomainEdge = {
 export type DomainGraphData = {
   nodes: DomainNode[];
   edges: DomainEdge[];
+};
+
+// ─── 影響範圍 / blast radius（GET /graph/blast）────────────────
+export type BlastCluster = {
+  id: string;
+  name: string;
+  /** 此筆記是否直接隸屬該叢集（vs 經由鄰居牽動） */
+  is_direct: boolean;
+};
+
+export type BlastDraft = {
+  id: string;
+  title: string | null;
+  draft_type: DraftType;
+  status: Draft["status"];
+};
+
+export type BlastRadius = {
+  note_id: string;
+  title: string | null;
+  neighbor_count: number;
+  clusters: BlastCluster[];
+  drafts: BlastDraft[];
 };
 
 // ─── 缺口聚合（GET /superclusters/{id}/gaps）─────────────────

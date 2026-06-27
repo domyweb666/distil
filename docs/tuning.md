@@ -62,6 +62,23 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 
 ---
 
+## 2.5 混合召回（向量 + pg_trgm 關鍵字）
+
+借鑑 CodeGraph：向量召回擅長語意相近，但會把專有名詞／書名／人名平滑掉；pg_trgm（字元三連）字面召回補這塊。連結器候選改為「兩通道 RRF 融合」，搜尋框（`GET /api/v1/search`）改為 trigram 排序 + 精確子字串加權。**純資料庫查詢，零額外 API 成本。**
+
+中文無空格，`tsvector` 斷詞不可靠，故選 `pg_trgm` 而非全文索引。索引由 migration `0004` 建立（`notes.title` / `notes.summary` 的 GIN trigram）。
+
+| 旋鈕 | 預設 | 作用 | 調高 | 調低 |
+| --- | --- | --- | --- | --- |
+| `connector_hybrid_keyword` | `True` | 連結器是否加關鍵字召回通道（RRF 融合） | — | 設 `False` 退回純向量召回（舊行為） |
+| `connector_keyword_threshold` | `0.12` | 關鍵字通道的 trigram 相似度下限（clamp 0.0–1.0） | 候選更乾淨、可能漏字面共現 | 召回更多、噪音連結↑ |
+
+- **成本影響有限**：候選最終仍截斷到 `max_connections_per_note`，LLM 驗證次數不變；`skip_connector_llm_verification=True`（預設）時只是多幾條向量/字面連結。
+- 純關鍵字命中（向量為 0）的連結 `connection_type="keyword"`、strength 取較低值，標註「依字面共現建立」。
+- 搜尋框的語意向量搜尋自 2026-04 起停用（省 OpenAI），此次升級**不恢復向量**，只把 ILIKE 換成 trigram 排序，仍為零 API 成本。
+
+---
+
 ## 3. Analyzer 輸入截斷
 
 **寫死在 `backend/app/services/ai/analyzer.py`**，非 config。

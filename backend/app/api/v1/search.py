@@ -1,12 +1,10 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func, or_, case
 
 from app.db.session import get_db
 from app.models.note import Note
 from app.schemas.note import NoteOut
-from app.services.ai.embedder import generate_embedding
-from app.services.vector_search import find_similar_notes
 
 router = APIRouter()
 
@@ -17,45 +15,35 @@ async def hybrid_search(
     limit: int = Query(10, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ):
-    # 1. 精準關鍵字搜尋 (Keyword Search - ILIKE)
-    keyword_results = await db.execute(
-        select(Note).where(
-            (Note.status == "ready") & (
-                (Note.raw_content.ilike(f"%{q}%")) | 
-                (Note.title.ilike(f"%{q}%")) | 
-                (Note.summary.ilike(f"%{q}%"))
-            )
-        ).limit(limit)
+    """關鍵字搜尋（pg_trgm 字面相似度排序 + 精確子字串加權）。
+
+    語意向量搜尋自 2026-04 起停用以節省 OpenAI 費用；此處純走資料庫，零 API 成本。
+    trigram 對中文（無空格）與專有名詞／書名／人名召回優於 tsvector，並讓 ILIKE 走 GIN 索引。
+    """
+    qs = q.strip()
+    like = f"%{qs}%"
+
+    # 字面相似度（trigram）：標題與摘要取較高者
+    sim_score = func.greatest(
+        func.similarity(func.coalesce(Note.title, ""), qs),
+        func.similarity(func.coalesce(Note.summary, ""), qs),
     )
-    exact_matches = keyword_results.scalars().all()
-    exact_match_ids = {n.id for n in exact_matches}
+    # 精確子字串命中（標題／摘要／內文）：短查詢落在長文時 trigram 分數偏低，給固定加權拉上來
+    exact_hit = or_(
+        Note.title.ilike(like),
+        Note.summary.ilike(like),
+        Note.raw_content.ilike(like),
+    )
+    rank = sim_score + case((exact_hit, 0.5), else_=0.0)
 
-    # 2. 模糊語意搜尋 (Semantic Search - pgvector) 
-    # (2026-04 應使用者要求停用，改為純字詞精準搜尋以節省 API 費用並提升符合度預期)
-    semantic_matches = []
-    
-    """
-    query_embedding = await generate_embedding(q)
-    if query_embedding:
-        similar = await find_similar_notes(
-            db,
-            embedding=query_embedding,
-            exclude_id="00000000-0000-0000-0000-000000000000",
-            threshold=0.5,
-            top_k=limit,
-        )
-        if similar:
-            ids = [s["id"] for s in similar if s["id"] not in exact_match_ids]
-            if ids:
-                result = await db.execute(select(Note).where(Note.id.in_(ids)))
-                notes_map = {n.id: n for n in result.scalars().all()}
-                semantic_matches = [notes_map[nid] for nid in ids if nid in notes_map]
-    """
-
-    # 3. 陣列融合 (Combine and deduplicate)
-    # 精準配對優先，語意配對隨後補上數量
-    combined = exact_matches + semantic_matches
-    final_notes = combined[:limit]
+    result = await db.execute(
+        select(Note)
+        .where(Note.status == "ready")
+        .where(or_(sim_score >= 0.1, exact_hit))
+        .order_by(rank.desc(), Note.updated_at.desc())
+        .limit(limit)
+    )
+    final_notes = result.scalars().all()
 
     return [
         NoteOut(
