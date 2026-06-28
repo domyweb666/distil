@@ -596,10 +596,34 @@ export default function DraftsPage() {
   }, []);
   const [showAI, setShowAI] = useState(true);
   const [showLeft, setShowLeft] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const [wordGoal, setWordGoal] = useState(0); // 0 = 關閉；其餘為目標字數
   const [dirty, setDirty] = useState(false);
   const [genToast, setGenToast] = useState<string | null>(null);
   const dirtyRef = useRef(false);
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+
+  // 專注模式：一鍵收起左右兩欄，Esc 退出
+  const enterFocus = useCallback(() => { setShowLeft(false); setShowAI(false); setFocusMode(true); }, []);
+  const exitFocus = useCallback(() => { setShowLeft(true); setShowAI(true); setFocusMode(false); }, []);
+  useEffect(() => {
+    if (!focusMode) return;
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") exitFocus(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [focusMode, exitFocus]);
+
+  // 字數目標：記住上次設定
+  useEffect(() => {
+    const v = Number(localStorage.getItem("draftWordGoal") || "0");
+    if (v > 0) setWordGoal(v);
+  }, []);
+  useEffect(() => { localStorage.setItem("draftWordGoal", String(wordGoal)); }, [wordGoal]);
+  const cycleWordGoal = useCallback(() => {
+    const steps = [0, 600, 1200, 2400];
+    setWordGoal((g) => steps[(steps.indexOf(g) + 1) % steps.length] ?? 0);
+  }, []);
+
   const [sourceNote, setSourceNote] = useState<Note | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; draft: Draft } | null>(null);
@@ -1063,6 +1087,18 @@ export default function DraftsPage() {
                 </span>
               </button>
 
+              {/* Focus mode toggle */}
+              <button
+                onClick={() => (focusMode ? exitFocus() : enterFocus())}
+                title={focusMode ? "退出專注模式 (Esc)" : "專注模式：收起兩側欄"}
+                className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
+                style={{ color: focusMode ? "var(--accent)" : "var(--ink-3)" }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                  {focusMode ? "fullscreen_exit" : "fullscreen"}
+                </span>
+              </button>
+
               {/* Divider */}
               <div className="shrink-0 w-px h-4" style={{ background: "var(--line-2)" }} />
 
@@ -1087,9 +1123,14 @@ export default function DraftsPage() {
               <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
                 引用 {activeDraft.note_count} 則
               </span>
-              <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
-                · {wordCount.toLocaleString()} 字
-              </span>
+              <button
+                onClick={cycleWordGoal}
+                className="font-mono text-[11px] shrink-0 rounded px-1 hover:bg-black/5"
+                style={{ color: wordGoal && wordCount >= wordGoal ? "var(--accent)" : "var(--ink-4)" }}
+                title="點擊切換字數目標（關閉 / 600 / 1200 / 2400）"
+              >
+                · {wordCount.toLocaleString()}{wordGoal ? ` / ${wordGoal.toLocaleString()}` : ""} 字{wordGoal && wordCount >= wordGoal ? " ✓" : ""}
+              </button>
 
               {/* Auto-save */}
               <div className="flex items-center gap-1 shrink-0">

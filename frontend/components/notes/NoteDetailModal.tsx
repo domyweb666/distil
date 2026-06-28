@@ -545,6 +545,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
   const [editMode, setEditMode] = useState(false);
   const [rawContent, setRawContent] = useState(note.raw_content ?? "");
   const [autoSaved, setAutoSaved] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const tagInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLElement>(null);
@@ -756,9 +757,11 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
         onClick={(e) => e.stopPropagation()}
         className="paper overflow-y-auto relative"
         style={{ outline: "none",
-          width: "min(720px, 94vw)",
-          maxHeight: "92vh",
+          width: expanded ? "min(1100px, 96vw)" : "min(720px, 94vw)",
+          height: expanded ? "96vh" : undefined,
+          maxHeight: expanded ? "96vh" : "92vh",
           boxShadow: "0 40px 100px -20px rgba(0,0,0,.35)",
+          transition: "width 0.18s ease, height 0.18s ease",
         }}
       >
         {/* Header */}
@@ -792,6 +795,16 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             )}
           </div>
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => setExpanded((v) => !v)}
+              className="w-8 h-8 rounded-lg hover:bg-black/5 flex items-center justify-center"
+              aria-label={expanded ? "縮小" : "展開"}
+              title={expanded ? "縮小" : "展開（更大的書寫空間）"}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                {expanded ? "close_fullscreen" : "open_in_full"}
+              </span>
+            </button>
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-lg hover:bg-black/5 flex items-center justify-center"
