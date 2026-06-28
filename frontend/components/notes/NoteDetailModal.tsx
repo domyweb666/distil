@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note, type NoteConnection } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
+import { NoteMarkdownEditor } from "./NoteMarkdownEditor";
 import { NoteStatusDot } from "./NoteStatusDot";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -500,23 +501,8 @@ function NoteEditForm({
           />
         </div>
 
-        {/* Content textarea */}
-        <textarea
-          value={rawContent}
-          onChange={(e) => onRawContentChange(e.target.value)}
-          className="w-full bg-transparent outline-none font-serif resize-none"
-          style={{
-            fontSize: 15,
-            lineHeight: 1.75,
-            color: "var(--ink-2)",
-            minHeight: 220,
-            padding: "14px 16px",
-            background: "var(--canvas-dim)",
-            border: "none",
-            borderRadius: 10,
-          }}
-          placeholder="筆記內容⋯"
-        />
+        {/* Content — markdown 編輯器（存純文字 markdown） */}
+        <NoteMarkdownEditor value={rawContent} onChange={onRawContentChange} />
       </div>
 
       {/* Footer */}
