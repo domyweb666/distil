@@ -18,8 +18,18 @@ import UnderlineExt from "@tiptap/extension-underline";
 import LinkExt from "@tiptap/extension-link";
 import TextAlignExt from "@tiptap/extension-text-align";
 import PlaceholderExt from "@tiptap/extension-placeholder";
+import { Markdown } from "tiptap-markdown";
+import { FootnoteRefs } from "@/lib/footnoteRefs";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
+
+// tiptap-markdown 沒附 TS 型別，包一層存取 markdown 序列化
+type MarkdownStorage = { markdown: { getMarkdown: () => string } };
+function editorMarkdown(e: TiptapEditor): string {
+  const md = (e.storage as unknown as MarkdownStorage).markdown.getMarkdown();
+  // tiptap-markdown 會把 [n] 跳脫成 \[n\]；只還原我們的來源註腳格式，其他跳脫不動
+  return md.replace(/\\\[(\d+)\\\]/g, "[$1]");
+}
 
 function statusLabel(d: Draft): string {
   switch (d.status) {
@@ -724,19 +734,21 @@ export default function DraftsPage() {
       LinkExt.configure({ openOnClick: false }),
       TextAlignExt.configure({ types: ["heading", "paragraph"] }),
       PlaceholderExt.configure({ placeholder: "開始撰寫⋯" }),
+      // 存回 markdown 而非 HTML（html:true 讓舊的 HTML 草稿仍能載入，漸進遷移）
+      Markdown.configure({ html: true, tightLists: true, bulletListMarker: "-", linkify: false, breaks: true, transformPastedText: true }),
+      FootnoteRefs,
     ],
-    content: bodyHtml,
+    content: bodyRaw,
     immediatelyRender: false,
     editorProps: {
-      // Intercept anchor clicks INSIDE the editor at the ProseMirror level,
-      // before the browser or TipTap can navigate away.
+      // 攔截正文裡 [n] 註腳（現在是 decoration，不是 <a>）的點擊，捲到對應來源卡
       handleClick(_view, _pos, event) {
-        const anchor = (event.target as HTMLElement).closest("a[href^='#']") as HTMLAnchorElement | null;
-        if (!anchor) return false;
+        const ref = (event.target as HTMLElement).closest(".footnote-ref") as HTMLElement | null;
+        if (!ref) return false;
         event.preventDefault();
-        const targetId = anchor.getAttribute("href")?.slice(1);
-        if (targetId && scrollRef.current) {
-          const el = document.getElementById(targetId);
+        const n = ref.getAttribute("data-footnote");
+        if (n && scrollRef.current) {
+          const el = document.getElementById(`source-ref-${n}`);
           if (el) {
             const containerTop = scrollRef.current.getBoundingClientRect().top;
             const elTop = el.getBoundingClientRect().top;
@@ -753,8 +765,8 @@ export default function DraftsPage() {
       // debounce 自動存：打字停下約 1.2 秒後寫回，不必等失焦
       autosaveRef.current?.schedule(() => {
         if (!activeDraftRef.current || !dirtyRef.current) return;
-        const html = e.getHTML();
-        const full = sourcesBlockRef.current ? `${html}\n\n${sourcesBlockRef.current}` : html;
+        const md = editorMarkdown(e);
+        const full = sourcesBlockRef.current ? `${md}\n\n${sourcesBlockRef.current}` : md;
         saveDraftRef.current?.({ content: full });
       });
     },
@@ -772,7 +784,7 @@ export default function DraftsPage() {
 
     if (draftChanged && editor && !editor.isDestroyed) {
       isSettingContentRef.current = true;
-      editor.commands.setContent(bodyHtml);
+      editor.commands.setContent(bodyRaw); // bodyRaw 是 markdown，由 tiptap-markdown 解析
       isSettingContentRef.current = false;
     }
     if (titleRef.current && (draftChanged || externalTitleChanged)) {
@@ -785,7 +797,7 @@ export default function DraftsPage() {
         setDirty(false);
       }
     }
-  }, [activeDraftId, activeTitle, bodyHtml, editor]);
+  }, [activeDraftId, activeTitle, bodyRaw, editor]);
 
   const { mutate: deleteDraft } = useMutation({
     mutationFn: (id: string) => api.drafts.delete(id),
@@ -1333,8 +1345,8 @@ export default function DraftsPage() {
                 </button>
                 <button onClick={() => {
                   if (!activeDraft || !editor) return;
-                  const html = editor.getHTML();
-                  const full = sourcesBlock ? `${html}\n\n${sourcesBlock}` : html;
+                  const md = editorMarkdown(editor);
+                  const full = sourcesBlock ? `${md}\n\n${sourcesBlock}` : md;
                   saveDraft({ content: full });
                 }}
                   disabled={saving}
