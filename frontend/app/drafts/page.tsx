@@ -4,6 +4,7 @@ import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { useAutosave } from "@/lib/useAutosave";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 import {
   markdownToHtmlBody,
@@ -603,6 +604,9 @@ export default function DraftsPage() {
   const sourcesBlockRef = useRef<string>("");
   const activeDraftRef = useRef<Draft | null>(null as Draft | null);
   const isSettingContentRef = useRef(false);
+  const autosave = useAutosave(1200);
+  const autosaveRef = useRef(autosave);
+  useEffect(() => { autosaveRef.current = autosave; });
 
   const [leftWidth, setLeftWidth] = useState<number>(() => {
     if (typeof window === "undefined") return 240;
@@ -742,16 +746,21 @@ export default function DraftsPage() {
         return true; // tell ProseMirror: event fully handled, stop further processing
       },
     },
-    onUpdate: () => {
+    onUpdate: ({ editor: e }) => {
       if (isSettingContentRef.current) return;
       setDirty(true);
       dirtyRef.current = true;
+      // debounce 自動存：打字停下約 1.2 秒後寫回，不必等失焦
+      autosaveRef.current?.schedule(() => {
+        if (!activeDraftRef.current || !dirtyRef.current) return;
+        const html = e.getHTML();
+        const full = sourcesBlockRef.current ? `${html}\n\n${sourcesBlockRef.current}` : html;
+        saveDraftRef.current?.({ content: full });
+      });
     },
-    onBlur: ({ editor: e }) => {
-      if (!activeDraftRef.current || !dirtyRef.current) return;
-      const html = e.getHTML();
-      const full = sourcesBlockRef.current ? `${html}\n\n${sourcesBlockRef.current}` : html;
-      saveDraftRef.current?.({ content: full });
+    onBlur: () => {
+      // 失焦時把尚未觸發的 debounce 存檔立刻 flush
+      autosaveRef.current?.flush();
     },
   }, []);
 

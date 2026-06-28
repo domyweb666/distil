@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note, type NoteConnection } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { useAutosave } from "@/lib/useAutosave";
 import { NoteStatusDot } from "./NoteStatusDot";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -431,6 +432,7 @@ interface EditFormProps {
   onSave: () => void;
   onCancel: () => void;
   saving: boolean;
+  autoSaved: boolean;
   assigningTag: boolean;
 }
 
@@ -446,6 +448,7 @@ function NoteEditForm({
   onSave,
   onCancel,
   saving,
+  autoSaved,
   assigningTag,
 }: EditFormProps) {
   return (
@@ -523,6 +526,12 @@ function NoteEditForm({
       >
         <button onClick={onCancel} className="btn btn-ghost">取消</button>
         <div className="flex items-center gap-2">
+          {autoSaved && (
+            <span className="flex items-center gap-1 text-[11px]" style={{ color: "var(--ink-4)" }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>cloud_done</span>
+              已自動儲存
+            </span>
+          )}
           <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
             {rawContent.length} 字
           </span>
@@ -549,9 +558,11 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
   const qc = useQueryClient();
   const [editMode, setEditMode] = useState(false);
   const [rawContent, setRawContent] = useState(note.raw_content ?? "");
+  const [autoSaved, setAutoSaved] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const tagInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLElement>(null);
+  const lastSavedRef = useRef(note.raw_content ?? "");
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [isRelinking, setIsRelinking] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -604,6 +615,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
   useEffect(() => {
     setEditMode(false);
     setRawContent(note.raw_content ?? "");
+    lastSavedRef.current = note.raw_content ?? "";
     setTagInput("");
     setShowDeleteConfirm(false);
     setIsReanalyzing(false);
@@ -647,9 +659,32 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["notes"] });
       qc.invalidateQueries({ queryKey: ["note-tags", note.id] });
+      lastSavedRef.current = rawContent;
       setEditMode(false);
     },
   });
+
+  // 自動儲存（不關閉編輯模式，只把內容寫回）
+  const { mutate: autosaveNote } = useMutation({
+    mutationFn: (content: string) => api.notes.update(note.id, { raw_content: content }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["notes"] });
+      setAutoSaved(true);
+      setTimeout(() => setAutoSaved(false), 1800);
+    },
+  });
+  const autosave = useAutosave(1200);
+  const handleRawContentChange = useCallback(
+    (v: string) => {
+      setRawContent(v);
+      autosave.schedule(() => {
+        if (v === lastSavedRef.current) return;
+        lastSavedRef.current = v;
+        autosaveNote(v);
+      });
+    },
+    [autosave, autosaveNote]
+  );
 
   const { mutate: reanalyze, isPending: triggeringReanalyze } = useMutation({
     mutationFn: () => api.notes.reanalyze(note.id),
@@ -786,16 +821,23 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
           <NoteEditForm
             note={displayNote}
             rawContent={rawContent}
-            onRawContentChange={setRawContent}
+            onRawContentChange={handleRawContentChange}
             tagInput={tagInput}
             onTagInputChange={setTagInput}
             tagInputRef={tagInputRef}
             displayTags={displayTags}
             onRemoveTag={removeTag}
             onSubmitTag={submitTag}
-            onSave={() => saveNote()}
-            onCancel={() => { setEditMode(false); setRawContent(note.raw_content ?? ""); setTagInput(""); }}
+            onSave={() => { autosave.cancel(); saveNote(); }}
+            onCancel={() => {
+              autosave.cancel();
+              setEditMode(false);
+              setRawContent(note.raw_content ?? "");
+              lastSavedRef.current = note.raw_content ?? "";
+              setTagInput("");
+            }}
             saving={saving}
+            autoSaved={autoSaved}
             assigningTag={assigningTag}
           />
         ) : (
