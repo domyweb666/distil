@@ -1,4 +1,4 @@
-# tuning.md — SeedNote 閾值與成本旋鈕
+# tuning.md — Distil 閾值與成本旋鈕
 
 > 所有在 `backend/app/config.py` 的 `Settings` 裡、可影響 AI 品質或成本的參數一覽。  
 > 改這些之前請先讀過副作用說明。

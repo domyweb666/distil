@@ -1,60 +1,68 @@
-# Handoff：導入 Leiden 兩層聚類取代質心貪婪分群（Plan A 回補 + Plan B 階段 0–3b 完成，3c 待決）
+# Handoff：Plan B Leiden 全做完(0–3b)+ graph view 大改造；3c 草稿測試失敗待除錯
 
-> 產出時間：2026-06-24 06:44
-> 前一會話最後狀態，給下一個會話接續用
+> 產出時間：2026-07-01 04:56
+> 前一會話最後狀態，給下一個會話接續用。上一份在 .vibe/handoff/archive/2026-06-24-0644.md
 
-## ✅ 這次完成了什麼
+## ⚠️ 最重要：下一步從這裡開始
 
-- **起因**：比對 GitHub `safishamsi/graphify` 後，確認可借鏡 Leiden 社群偵測改善 SeedNote 的聚類碎片化
-- **Plan A 連結回補**：診斷出 50% note 是孤兒（根因＝connector 只在進來時連一次、單向、不回補），寫 `backfill_relink.py` 回補 15224 條邊，孤兒 3690→735，圖密度 ×4
-- **階段 0**：`leiden_clusterer.py` 純函式兩層 Leiden + 7 個 smoke test（`tests/test_leiden_clusterer.py`）全過
-- **階段 1**：`leiden_rebuild.py` shadow rebuild（唯讀），孤兒/小領域用 pgvector 質心 fallback 補歸
-- **階段 2（Option C 平行層）**：新表 `leiden_assignments` / `leiden_communities`，`use_leiden_clustering` feature flag，graph.py flag 開時改用 Leiden 領域上色。**完全不碰舊 cluster/SuperCluster/draft**
-- **階段 3a 命名**：`leiden_name.py` 自動命名，139 社群全有可讀名字（例：銷售文案與人性心理、時間複利投資智慧、AI協作與人性優勢）
-- **階段 3b 治本**：`leiden_maintain.py` 週期性維護（回補孤兒→重建→命名新社群）+ persist_rebuild 名稱 carry-over（穩定狀態維護幾乎免 LLM，實測一輪僅 2 次新命名 vs 133）；config `leiden_auto_maintain_hours`（預設 0）+ queue_manager Stage 5 worker
+**3c（Leiden 子題生草稿）的小批測試失敗了，要先除錯：**
+- 跑 `scripts/leiden_draft_trigger.py --apply --limit 3` → **0 篇草稿、輸出 0 bytes、進程死掉沒留錯誤，還留 18 個 claude.exe 殭屍**
+- 機制本身 dry-run 完全 OK（66 子題符合門檻），問題出在 `--apply` 實際呼叫 ai_generate 時
+- **除錯步驟**：
+  1. 先清殭屍：`Get-Process claude | Stop-Process -Force`
+  2. 用 unbuffered + 單 1 篇重跑看真錯誤：
+     `cd backend && .venv/Scripts/python -X utf8 -u scripts/leiden_draft_trigger.py --apply --limit 1`
+  3. 懷疑點：standalone script 呼叫 claude-agent-sdk 時的 event loop / circuit breaker / SDK init timeout（命名時曾踩過一次 "Control request timeout: initialize"）。對照 leiden_name.py（同樣走 run_once，那支成功了）找差異
+  4. 修好後生 3 篇 → 打開 drafts 頁跟舊 cluster 草稿比品質 → 決定要不要全做（66 篇會燒不少 token）
 
-成果：**2883 個碎片群 → 52~58 個有名字的領域 + 81 子題**，孤兒自動修復、命名自動沿用，全程非破壞、flag 預設關。
+## ✅ 這次會話完成了什麼（都已 commit 在 master）
 
-## 🚧 還沒做完 / 待決定
+- **Plan B 階段 0–3b 全做完**（Leiden 取代質心貪婪聚類，走 Option C 平行層、非破壞）
+  - 0 純函式模組 + smoke test；1 shadow rebuild + 孤兒/小領域 fallback；2 平行層 + flag + graph 上色；3a 命名（139 社群）；3b 週期維護 + 名稱 carry-over
+- **重跑 coarse=0.8**（領域更合併，銷售文案類併成 1087 則大領域）
+- **graph view 大改造**：
+  - 縮放/平移/縮放鈕；標籤改 hover 才顯示（消文字牆）；半徑 sqrt 縮放
+  - view 切換：全部 / 孤島(0連結) / 樞紐(連結最多)；全域 degree
+  - **局部圖譜**：點節點→看它+1-hop 鄰居，可逐層聚焦，有開筆記/返回鈕
+  - **節點右鍵選單**：文章圖→開啟文章(`/drafts/{id}`)，筆記圖→開筆記+聚焦局部圖
+  - **/domains 改讀 Leiden 領域**（51 領域泡泡，大小=筆記數，邊=跨領域連結數）
+- **背景處理暫停開關** `processing_paused`（config flag，免重啟）
+- **3c 機制建好**（leiden_draft.py + leiden_draft_trigger.py，dry-run 證明可跑）
 
-- **階段 3c（draft 搬到 Leiden 層）— 尚未做，刻意暫停**。把 draft 觸發從舊質心 cluster 換成 Leiden 領域/子題。這是動心臟、最不可逆的一步。
-  - 卡在「該不該現在做」：Claude 建議先讓 Leiden 在 graph view 實跑 1~2 週驗證分群品質，再動 draft。使用者尚未在真實 graph view 用過。
-  - 做的話也要走 Option C：平行觸發路徑 + flag，不碰舊 draft 觸發邏輯。
+## 📌 關鍵決策（別再爭論）
 
-## 📌 關鍵決策（這次定下來的，下次別再爭論）
-
-- 走 **Option C 平行層**，不取代舊資料（draft 有外鍵會斷鏈，全砍重建不可逆）
-- 領域用 **coarse resolution = 1.0**、子題 fine = 2.0；小領域（<5則）折進最近大領域
-- 孤兒/小領域用 **pgvector 質心 fallback** 補歸最近大領域錨點
-- 回補維持 **門檻 0.65 + top-6**（比使用者正式 0.72 鬆，使用者同意保留以利 Leiden 召回）
-- 名稱 **carry-over**（成員多數舊名繼承），避免每次維護重燒 LLM
-- `max_connections_per_note` 已由 3 改 **6**（config.json）
+- Leiden 走 **Option C 平行層**，不碰舊 cluster/draft
+- 領域 **coarse=1.0→0.8**（使用者要更合併）、子題 fine=2.0；小領域<5折進大領域
+- 名稱 **carry-over**（穩定狀態維護幾乎免 LLM）
+- graph 全局圖是門面，真價值在「Leiden 分群餵 draft(3c)」+ 孤島/樞紐/局部圖工具用
+- 草稿生成要花 token → 先小批測品質再決定全做
 
 ## 📂 下個會話最重要的檔案
 
-- `backend/app/services/ai/leiden_clusterer.py` — 純函式兩層 Leiden（核心演算法）
-- `backend/app/services/ai/leiden_rebuild.py` — shadow/persist rebuild + 名稱 carry-over
-- `backend/app/services/ai/leiden_maintain.py` — 週期性維護（治本）
-- `backend/app/services/ai/leiden_name.py` — 自動命名
-- `backend/app/models/leiden.py` — 平行層兩張表
-- `backend/app/api/v1/graph.py` — `_leiden_coloring`（flag 開時生效）
-- `docs/plan_b_leiden_migration.md` — 完整設計文件（含 3c 計畫）
-- `backend/scripts/` — 全部 PoC/工具：leiden_poc / leiden_resolution_scan / connection_sparsity_diag / backfill_relink / leiden_rebuild_shadow / leiden_rebuild_apply / leiden_name_apply / leiden_maintain
+- `backend/app/workers/tasks/leiden_draft.py` ← 3c 生成器（要除錯的對象）
+- `backend/scripts/leiden_draft_trigger.py` ← 觸發 runner（--apply --limit N）
+- `backend/app/services/ai/leiden_{clusterer,rebuild,name,maintain}.py` ← Leiden 核心
+- `backend/app/api/v1/graph.py` ← /data(view) /local /domains + _leiden_coloring
+- `backend/scripts/leiden_maintain.py` ← 手動維護(回補+重建+命名)
+- `frontend/app/graph/page.tsx` ← 縮放/局部圖/右鍵選單
+- `docs/plan_b_leiden_migration.md` ← 完整設計
+- 記憶：`project_leiden_clustering_poc.md` 有完整階段紀錄
 
-## ⏭️ 下一步從哪繼續
+## 🔧 目前環境狀態
 
-**先進入「實際使用驗證」階段，不要直接做 3c：**
+- Docker postgres + redis：本會話有拉起（新視窗請先確認還在：`docker compose -f docker/docker-compose.yml ps`，沒在就 `up -d postgres redis`）
+- backend/frontend：本會話跑著但會話結束可能已停。啟動：backend 走 `run_dev.py`（不可直接 uvicorn，需 ProactorEventLoop）；frontend `npm run dev`（port 3000 被佔→自動 3200）
+- config.json：`use_leiden_clustering=true`、`processing_paused=true`、`max_connections_per_note=6`、`leiden_auto_maintain_hours=0`(關)
+- 啟用 Leiden 上色已生效；要恢復處理筆記把 processing_paused 改 false
 
-1. 在 `~/.ainote/config.json` 設 `"use_leiden_clustering": true`，重啟 backend
-2. 在 graph view 用幾天，確認 52~58 個領域分得夠好
-3. 滿意 → 設 `"leiden_auto_maintain_hours": 168`（每週自動維護，免重啟，最多 1 小時內生效）
-4. 驗證 1~2 週、Leiden 品質穩定後 → **才開始階段 3c**（draft 搬 Leiden 層，走 Option C 平行觸發 + flag）
+## ⏭️ 下一步指令（給新視窗）
 
-手動重跑分群：`cd backend && .venv/Scripts/python -X utf8 scripts/leiden_maintain.py`
+1. 讀這份 .vibe/HANDOFF.md
+2. 清殭屍 claude.exe → 用 `-u --limit 1` 重跑 3c 抓錯（見上方「最重要」）
+3. 修好 → 生 3 篇 → 比品質 → 決定 3c 全做或調顆粒度
+4. 若不碰 3c：可挑做 graph #2(領域成熟→輸出訊號) 或恢復背景處理
 
-## 🗑️ 這次會話的雜訊（下次別重新討論）
+## 🗑️ 雜訊（別重議）
 
-- 一度用 coarse=0.5，領域太寬（最大 1000+ 則、中位 2 則碎片尾巴）→ 已改 1.0 定案，別退回 0.5
-- backfill 第一次 apply 撞 race condition（背景 pipeline 同時寫）→ 已加 `ON CONFLICT DO NOTHING` 解決
-- 程式碼預設值（threshold 0.65、skip_verification True）與使用者實際 config（0.72、false）不同 → 已釐清，以 config.json 實際值為準
-- 使用者與 Claude **並行開發、自己也會 commit**（如 04a6691 領域鳥瞰圖、9a26e71 自訂 API 引擎）→ 提交前先 `git status`，別重複 add
+- git reflog 一度看似我的 commit 被 reset 掉，已查證 `b56cdae` 是現在 HEAD 祖先，**全部工作都在 master，沒丟**。editor/retrieval 的 commit 疊在我的工作之上，共存
+- coarse 0.5 太寬、backfill race、預設值 vs 實際 config 不符——都已解決

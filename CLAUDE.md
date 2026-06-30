@@ -1,4 +1,4 @@
-# CLAUDE.md — SeedNote / AI NOTE
+# CLAUDE.md — Distil / AI NOTE
 
 > 這份文件是給 **Claude Code** 讀的員工手冊。啟動時會預先載入。  
 > 使用者偏好簡潔、快速迭代、勇敢去做，不喜歡過度解釋。
@@ -7,7 +7,7 @@
 
 ## 專案定位
 
-**SeedNote (AI NOTE)** — 個人知識管理系統。使用者把零散筆記（文字、PDF、網頁、YouTube 轉錄）餵給它，系統自動：抽取語義 → 聚類 → 跨領域連結 → 在概念成熟時產出結構化草稿（draft）。
+**Distil (AI NOTE)** — 個人知識管理系統。使用者把零散筆記（文字、PDF、網頁、YouTube 轉錄）餵給它，系統自動：抽取語義 → 聚類 → 跨領域連結 → 在概念成熟時產出結構化草稿（draft）。
 
 核心資料流：`Note → Cluster → SuperCluster → Draft / LearningPath`
 

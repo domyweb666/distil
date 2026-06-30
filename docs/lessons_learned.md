@@ -1,4 +1,4 @@
-# lessons_learned.md — SeedNote 踩坑紀錄
+# lessons_learned.md — Distil 踩坑紀錄
 
 > AI 的「免疫系統」。修過一次的坑、走過的彎路、絕對不要再踩的地雷。  
 > 格式：**現象 → 根因 → 正確做法**。新條目加在對應分類最上方。

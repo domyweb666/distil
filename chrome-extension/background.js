@@ -18,7 +18,7 @@ function notify(title, message) {
 chrome.runtime.onInstalled.addListener(async () => {
   chrome.contextMenus.create({
     id: MENU_ID,
-    title: "存到 SeedNote",
+    title: "存到 Distil",
     contexts: ["selection"],
   });
   const { backendUrl } = await chrome.storage.sync.get("backendUrl");
@@ -54,7 +54,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (res.status === 201) {
       const data = await res.json().catch(() => ({}));
       const preview = (data.title || data.summary || text).slice(0, 60);
-      notify("✅ 已存入 SeedNote", preview);
+      notify("✅ 已存入 Distil", preview);
       return;
     }
     if (res.status === 409) {
@@ -70,8 +70,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   } catch (err) {
     notify(
       "❌ 連線失敗",
-      `無法連到 ${backend}，請確認 SeedNote 後端是否啟動。`
+      `無法連到 ${backend}，請確認 Distil 後端是否啟動。`
     );
-    console.error("[SeedNote Clipper]", err);
+    console.error("[Distil Clipper]", err);
   }
 });

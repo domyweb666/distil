@@ -1,4 +1,4 @@
-# design.md — SeedNote 系統藍圖
+# design.md — Distil 系統藍圖
 
 > 目的：讓 Claude 在動程式碼前，先看得懂「資料怎麼流、worker 怎麼分工」。  
 > 本檔聚焦**邏輯骨架**，具體閾值與成本旋鈕在 [`tuning.md`](tuning.md)。
@@ -143,6 +143,20 @@ worker / service
 - 樣式全部 Tailwind，不寫額外 CSS 檔
 - SSE 訂閱通知 → 更新 React Query cache
 - `frontend-legacy/` 是舊版，不要動
+
+### 8.1 編輯器儲存格式（硬約束）
+
+兩個編輯器的儲存格式有約束，動之前先看清楚：
+
+| 編輯器 | 元件 | 技術 | 存什麼 |
+| --- | --- | --- | --- |
+| 草稿 | `app/drafts/page.tsx` | TipTap + `tiptap-markdown` | **markdown** |
+| 筆記 | `components/notes/NoteMarkdownEditor.tsx` | CodeMirror 6 | **純文字 markdown** |
+
+- **草稿改存 markdown**（早期版本存 HTML）：`DraftVersion.content` 寫回 markdown，不是 `editor.getHTML()`。舊草稿仍是 HTML，`splitDraftContent` / `markdownToHtmlBody` 對兩種格式都相容，使用者下次存檔時才漸進轉成 markdown，不需一次性轉檔。唯讀檢視頁（gaps / contradictions / insights）走 `markdownToHtmlBody`，不受影響。
+- 正文 `[n]` 來源註腳用 ProseMirror **decoration** 標記（`lib/footnoteRefs.ts`），不寫進文件——否則序列化會污染成 `[1](#source-ref-1)`。序列化時 `editorMarkdown()` 把 tiptap-markdown 跳脫的 `\[n\]` 還原成 `[n]`。
+- **筆記永遠存純文字 markdown，不可改成富文本 HTML**：`Note.raw_content` 直接餵 analyzer / embedding，存 HTML 會讓 pipeline 吃到標籤。
+- 自動儲存共用 `lib/useAutosave.ts`（debounce + 失焦 / unmount flush）。
 
 ---
 
