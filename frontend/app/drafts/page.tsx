@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect, memo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -72,6 +72,51 @@ function contentPreview(d: Draft): string {
   const plain = body.replace(/<[^>]+>/g, "").replace(/#+\s/g, "").replace(/\n+/g, " ").trim();
   return plain.slice(0, 60);
 }
+
+// 左側草稿清單的單筆項目。memo 化：只有 isActive / preview / draft 變動才重繪，
+// 避免父層因打字、autosave 等狀態變化時把整列（最多數百筆）全部重繪造成卡頓。
+const DraftListItem = memo(function DraftListItem({
+  d, isActive, preview, onSelect, onCtx,
+}: {
+  d: Draft;
+  isActive: boolean;
+  preview: string;
+  onSelect: (id: string) => void;
+  onCtx: (e: React.MouseEvent, d: Draft) => void;
+}) {
+  return (
+    <button
+      onClick={() => onSelect(d.id)}
+      onContextMenu={(e) => onCtx(e, d)}
+      className="w-full text-left px-3 py-3 transition-colors"
+      style={{
+        background: isActive ? "var(--canvas-dim)" : "transparent",
+        borderLeft: `2px solid ${isActive ? "var(--ink)" : "transparent"}`,
+      }}>
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <span className="chip text-[10px]" style={{ ...statusChipStyle(d), padding: "1px 7px" }}>
+          {statusLabel(d)}
+        </span>
+        <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
+          {formatAgo(d.updated_at)}
+        </span>
+      </div>
+      <div className="font-medium leading-snug" style={{ fontSize: 13, color: "var(--ink)" }}>
+        {d.title ?? "(無標題草稿)"}
+      </div>
+      {preview && (
+        <div className="text-[11.5px] mt-1 leading-relaxed" style={{ color: "var(--ink-3)",
+          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+          {preview}
+        </div>
+      )}
+      <div className="font-mono text-[10px] mt-1" style={{ color: "var(--ink-4)" }}>
+        {d.note_count} 則來源
+        {d.draft_type !== "article" && ` · ${typeLabel(d.draft_type)}`}
+      </div>
+    </button>
+  );
+});
 
 // ─── RelatedArticlesSection ────────────────────────────────────────────────────
 
@@ -705,6 +750,20 @@ export default function DraftsPage() {
     return base.filter((d) => !["published", "archived"].includes(d.status));
   }, [filter, statusFilter, allDrafts, articles, gaps, contras, insights]);
 
+  // 預先算好每筆草稿的清單預覽，避免每次 render 對全部草稿重跑 regex（切換/打字卡頓主因）
+  const previewMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const d of allDrafts) m.set(d.id, contentPreview(d));
+    return m;
+  }, [allDrafts]);
+
+  // 穩定的 callback，讓 DraftListItem 的 memo 生效
+  const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
+  const handleCtxDraft = useCallback((e: React.MouseEvent, d: Draft) => {
+    e.preventDefault();
+    setCtxMenu({ x: e.clientX, y: e.clientY, draft: d });
+  }, []);
+
   const activeDraft = useMemo(
     () => allDrafts.find((d) => d.id === activeId) ?? visibleDrafts[0] ?? null,
     [activeId, allDrafts, visibleDrafts]
@@ -1002,42 +1061,16 @@ export default function DraftsPage() {
               <p className="text-[12px]" style={{ color: "var(--ink-4)" }}>尚無草稿</p>
             </div>
           ) : (
-            visibleDrafts.map((d) => {
-              const isActive = d.id === (activeDraft?.id ?? null);
-              const preview = contentPreview(d);
-              return (
-                <button key={d.id}
-                  onClick={() => { setActiveId(d.id); setDirty(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, draft: d }); }}
-                  className="w-full text-left px-3 py-3 transition-colors"
-                  style={{
-                    background: isActive ? "var(--canvas-dim)" : "transparent",
-                    borderLeft: `2px solid ${isActive ? "var(--ink)" : "transparent"}`,
-                  }}>
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <span className="chip text-[10px]" style={{ ...statusChipStyle(d), padding: "1px 7px" }}>
-                      {statusLabel(d)}
-                    </span>
-                    <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
-                      {formatAgo(d.updated_at)}
-                    </span>
-                  </div>
-                  <div className="font-medium leading-snug" style={{ fontSize: 13, color: "var(--ink)" }}>
-                    {d.title ?? "(無標題草稿)"}
-                  </div>
-                  {preview && (
-                    <div className="text-[11.5px] mt-1 leading-relaxed" style={{ color: "var(--ink-3)",
-                      display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                      {preview}
-                    </div>
-                  )}
-                  <div className="font-mono text-[10px] mt-1" style={{ color: "var(--ink-4)" }}>
-                    {d.note_count} 則來源
-                    {d.draft_type !== "article" && ` · ${typeLabel(d.draft_type)}`}
-                  </div>
-                </button>
-              );
-            })
+            visibleDrafts.map((d) => (
+              <DraftListItem
+                key={d.id}
+                d={d}
+                isActive={d.id === activeDraftId}
+                preview={previewMap.get(d.id) ?? ""}
+                onSelect={handleSelectDraft}
+                onCtx={handleCtxDraft}
+              />
+            ))
           )}
         </div>
 
@@ -1157,23 +1190,26 @@ export default function DraftsPage() {
                 >
                   <span className="material-symbols-outlined" style={{ fontSize: 18 }}>more_horiz</span>
                 </button>
+                {/* pt-1 當作 hover 橋接，補上按鈕與選單之間的空隙，避免滑過去時選單消失 */}
                 <div
-                  className="absolute right-0 top-full mt-1 paper rounded-xl py-1 hidden group-focus-within:block group-hover:block"
-                  style={{ width: 140, zIndex: 20, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
+                  className="absolute right-0 top-full pt-1 hidden group-focus-within:block group-hover:block"
+                  style={{ zIndex: 20 }}
                 >
-                  {exportUrl && (
-                    <a href={exportUrl} download
-                      className="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
-                      style={{ color: "var(--ink-2)" }}>
-                      <span className="material-symbols-outlined" style={{ fontSize: 15 }}>download</span>匯出 .docx
-                    </a>
-                  )}
-                  <button
-                    onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft.id); }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
-                    style={{ color: "oklch(0.5 0.18 25)" }}>
-                    <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除草稿
-                  </button>
+                  <div className="paper rounded-xl py-1" style={{ width: 140, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}>
+                    {exportUrl && (
+                      <a href={exportUrl} download
+                        className="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
+                        style={{ color: "var(--ink-2)" }}>
+                        <span className="material-symbols-outlined" style={{ fontSize: 15 }}>download</span>匯出 .docx
+                      </a>
+                    )}
+                    <button
+                      onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft.id); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
+                      style={{ color: "oklch(0.5 0.18 25)" }}>
+                      <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除草稿
+                    </button>
+                  </div>
                 </div>
               </div>
 
