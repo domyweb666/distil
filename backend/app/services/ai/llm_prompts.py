@@ -310,5 +310,5 @@ def _length_hints(n_notes: int) -> dict[str, int]:
     para_min = max(3, min(6, 2 + n // 25))
     para_max = max(para_min + 1, min(14, 5 + n // 8))
     word_min = 600 + n * 95
-    word_max = 1000 + 280 * n  # 不鎖死上限，字數目標跟著素材量放大
+    word_max = min(10000, 1000 + 280 * n)  # 上限 10000（定案）：明確要求超過 ~1 萬字會爆 CLI 單 turn；此為軟 hint，素材多時模型仍可自然寫長
     return {"para_min": para_min, "para_max": para_max, "word_min": word_min, "word_max": word_max}
