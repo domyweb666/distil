@@ -10,6 +10,7 @@ const NAV_ALL = [
   { id: "home",          href: "/",               icon: "edit_note",      label: "首頁",    filled: true,  basic: true  },
   { id: "notes",         href: "/notes",           icon: "inventory_2",    label: "筆記",    filled: false, basic: true  },
   { id: "drafts",        href: "/drafts",          icon: "auto_stories",   label: "草稿",    filled: false, basic: true  },
+  { id: "writing-styles",href: "/writing-styles",  icon: "brush",          label: "寫作風格", filled: false, basic: true  },
   { id: "clusters",      href: "/clusters",        icon: "category",       label: "叢集",    filled: false, basic: false },
   { id: "domains",       href: "/domains",         icon: "scatter_plot",   label: "領域圖",  filled: false, basic: false },
   { id: "graph",         href: "/graph",           icon: "hub",            label: "圖譜",    filled: false, basic: false },

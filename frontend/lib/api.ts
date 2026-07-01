@@ -216,6 +216,28 @@ export const api = {
       fetchAPI<{ related: RelatedDraft[] }>(`/api/v1/drafts/${id}/related`),
     prerequisites: () =>
       fetchAPI<{ edges: DraftPrerequisiteEdge[] }>("/api/v1/drafts/prerequisites"),
+    /** 用指定風格重寫草稿內文（Sonnet 潤飾整篇，長 timeout） */
+    applyStyle: (id: string, styleId: string) =>
+      fetchAPI<Draft>(`/api/v1/drafts/${id}/apply-style`, {
+        method: "POST",
+        body: JSON.stringify({ style_id: styleId }),
+        timeoutMs: 180_000,
+      }),
+  },
+  writingStyles: {
+    list: () => fetchAPI<WritingStyle[]>("/api/v1/writing-styles"),
+    get: (id: string) => fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}`),
+    create: (body: { name?: string | null; sample_text?: string | null }) =>
+      fetchAPI<WritingStyle>("/api/v1/writing-styles", { method: "POST", body: JSON.stringify(body) }),
+    update: (id: string, body: { name?: string | null; sample_text?: string | null }) =>
+      fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    addSample: (id: string, text: string) =>
+      fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}/samples`, { method: "POST", body: JSON.stringify({ text }) }),
+    /** 讀當前樣本萃取風格畫像＋算進度（同步等待 LLM，長 timeout） */
+    train: (id: string) =>
+      fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}/train`, { method: "POST", timeoutMs: 120_000 }),
+    delete: (id: string) =>
+      fetch(`${API_BASE}/api/v1/writing-styles/${id}`, { method: "DELETE" }),
   },
   settings: {
     rebuildEmbeddings: () =>
@@ -366,6 +388,35 @@ export type Draft = {
   concept_score: number;
   /** concept_score / article_threshold, clamped to [0, 1] */
   threshold_progress: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Claude 從樣本萃取出的結構化風格畫像 */
+export type StyleProfile = {
+  tone?: string;
+  sentence_style?: string;
+  vocabulary?: string[];
+  punctuation_habits?: string;
+  opening_habits?: string;
+  ending_habits?: string;
+  signature_moves?: string[];
+  person_and_stance?: string;
+  confidence?: number;
+  missing?: string;
+};
+
+export type WritingStyle = {
+  id: string;
+  name: string | null;
+  sample_text: string | null;
+  sample_char_count: number;
+  style_profile: StyleProfile | null;
+  /** 綜合進度 0–100 */
+  readiness: number;
+  /** Claude 對「還缺什麼」的一句話 */
+  readiness_note: string | null;
+  status: "draft" | "ready";
   created_at: string;
   updated_at: string;
 };

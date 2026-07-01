@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,7 +12,9 @@ from app.db.session import get_db
 from app.models.draft import Draft
 from app.models.draft_version import DraftVersion
 from app.models.cluster import TopicCluster, TopicClusterNote
+from app.models.writing_style import WritingStyle
 from app.schemas.draft import DraftOut, DraftUpdate
+from app.schemas.writing_style import ApplyStyleIn
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -111,6 +114,26 @@ async def _draft_to_out(draft: Draft, db: AsyncSession) -> dict:
     if isinstance(raw_cids, list) and raw_cids:
         cluster_names = await _cluster_names_map(db, [str(c) for c in raw_cids])
     return _draft_dict_from_row(draft, stats, cluster_names)
+
+
+# 與前端 lib/draftContent.ts splitDraftContent 對齊：把「來源筆記」區塊從正文切出，
+# 讓風格潤飾只改正文，來源清單（含 [n] 註腳與 note id）原封不動。
+_SOURCES_MD_RE = re.compile(r"\n---\s*\n+\s*##\s*來源筆記\s*\n", re.IGNORECASE)
+_SOURCES_H2_RE = re.compile(r"<h2[^>]*>\s*來源筆記\s*</h2>", re.IGNORECASE)
+
+
+def _split_sources(raw: str) -> tuple[str, str]:
+    """回傳 (正文, 來源區塊)；沒有來源區塊時來源為空字串。"""
+    if not raw:
+        return "", ""
+    m = _SOURCES_MD_RE.search(raw)
+    if m:
+        rest = raw[m.end():].lstrip()
+        return raw[:m.start()].rstrip(), f"---\n\n## 來源筆記\n\n{rest}"
+    h = _SOURCES_H2_RE.search(raw)
+    if h:
+        return raw[:h.start()].rstrip(), raw[h.start():].lstrip()
+    return raw, ""
 
 
 async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "auto"):
@@ -454,6 +477,49 @@ async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
 
     logger.info("重新生成 %s：cluster=%s", draft_type, cluster_id[:8])
     return {"status": "regenerating", "cluster_id": cluster_id, "draft_type": draft_type}
+
+
+@router.post("/{draft_id}/apply-style", response_model=DraftOut)
+async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = Depends(get_db)):
+    """用指定風格重寫草稿內文：只換聲音、不動資訊。舊內容存進版本歷史可還原。
+
+    同步等待 LLM（Sonnet 潤飾整篇可能 20–60 秒），前端以長 timeout + loading 呈現。
+    """
+    from app.services.ai.writing_style_service import polish_draft
+
+    result = await db.execute(select(Draft).where(Draft.id == draft_id))
+    draft = result.scalar_one_or_none()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    if not (draft.content or "").strip():
+        raise HTTPException(status_code=400, detail="草稿沒有內容可潤飾")
+    if draft.status in ("published", "archived"):
+        raise HTTPException(status_code=400, detail="完稿或封存中的草稿請先「退回編輯」再潤飾")
+
+    style_result = await db.execute(
+        select(WritingStyle).where(WritingStyle.id == payload.style_id)
+    )
+    style = style_result.scalar_one_or_none()
+    if not style:
+        raise HTTPException(status_code=404, detail="Writing style not found")
+    if not style.style_profile:
+        raise HTTPException(status_code=400, detail="此風格尚未訓練，請先在風格頁完成訓練")
+
+    # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
+    body, sources_block = _split_sources(draft.content)
+    styled_body = await polish_draft(style.style_profile, body)
+    if not styled_body:
+        raise HTTPException(status_code=502, detail="風格潤飾失敗（內容可能過長或 LLM 錯誤），已保留原文")
+    styled = f"{styled_body}\n\n{sources_block}" if sources_block else styled_body
+
+    # 先存當前版本再覆寫，隨時可一鍵還原
+    await _save_version(db, draft, version_type="before_style_polish")
+    draft.content = styled
+    draft.updated_at = datetime.utcnow().isoformat()
+    await db.commit()
+    await db.refresh(draft)
+    logger.info("風格潤飾完成：draft=%s style=%s", draft_id[:8], (style.name or style.id[:8]))
+    return await _draft_to_out(draft, db)
 
 
 @router.delete("/{draft_id}", status_code=204)

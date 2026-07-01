@@ -6,6 +6,7 @@ import { api, type Draft, type DraftType, type Note, type RelatedDraft, API_PUBL
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
+import { StyleRefineDialog } from "@/components/drafts/StyleRefineDialog";
 import {
   markdownToHtmlBody,
   splitDraftContent,
@@ -923,6 +924,31 @@ export default function DraftsPage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["drafts"] }); },
   });
 
+  // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
+  const [styleDialogOpen, setStyleDialogOpen] = useState(false);
+  const { mutate: applyStyle, isPending: styling } = useMutation({
+    mutationFn: (styleId: string) => api.drafts.applyStyle(activeDraft!.id, styleId),
+    onSuccess: (updated) => {
+      // 同 id 內容變動不會觸發編輯器 reload，手動把新內文寫進 TipTap
+      const { body } = splitDraftContent(updated.content ?? "");
+      if (editor && !editor.isDestroyed) {
+        isSettingContentRef.current = true;
+        editor.commands.setContent(body);
+        isSettingContentRef.current = false;
+      }
+      dirtyRef.current = false;
+      setDirty(false);
+      qc.invalidateQueries({ queryKey: ["drafts"] });
+      setStyleDialogOpen(false);
+      setGenToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
+      setTimeout(() => setGenToast(null), 6000);
+    },
+    onError: (e) => {
+      setGenToast(e instanceof Error ? e.message : "風格潤飾失敗");
+      setTimeout(() => setGenToast(null), 6000);
+    },
+  });
+
   const wordCount = useMemo(() => {
     if (!bodyRaw) return 0;
     return bodyRaw
@@ -1213,6 +1239,18 @@ export default function DraftsPage() {
                 </div>
               </div>
 
+              {/* 風格潤飾 */}
+              <button
+                onClick={() => setStyleDialogOpen(true)}
+                disabled={styling || !(activeDraft.content ?? "").trim() || activeDraft.status === "published" || activeDraft.status === "archived"}
+                className="btn shrink-0"
+                style={{ fontSize: 12, background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid transparent" }}
+                title="用你訓練的寫作風格重寫整篇"
+              >
+                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>brush</span>
+                {styling ? "潤飾中…" : "風格潤飾"}
+              </button>
+
               {/* Publish */}
               <button
                 onClick={() => publishDraft(activeDraft.id)}
@@ -1477,6 +1515,14 @@ export default function DraftsPage() {
           }}
         />
       )}
+
+      {/* ── 風格潤飾 dialog ── */}
+      <StyleRefineDialog
+        open={styleDialogOpen}
+        onClose={() => setStyleDialogOpen(false)}
+        onApply={(styleId) => applyStyle(styleId)}
+        applying={styling}
+      />
     </div>
   );
 }

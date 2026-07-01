@@ -110,6 +110,7 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 | `draft_model` | `claude-sonnet-4-6` | 大 cluster 的 draft 生成 |
 | `draft_small_cluster_model` | `claude-haiku-4-5-20251001` | 小 cluster 的 draft |
 | `chat_model` | `claude-haiku-4-5-20251001` | `/chat` 介面 |
+| `writing_style_model` | `claude-sonnet-4-6` | 風格潤稿：萃取風格畫像 + 潤飾草稿。風格改寫吃品質，用 Sonnet 等級 |
 
 所有模型字串都經過 `_normalize_anthropic_model()`。若使用者 config.json 仍寫著已下架的 legacy ID（如 `claude-3-5-haiku-20241022`），會自動映射到現行預設。Legacy ID 清單在 `config.py` 的 `_LEGACY_MODEL_MARKERS`，未來下架新 ID 時請往這裡加。
 
@@ -145,6 +146,24 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 |------|------|------|
 | `domain_graph_similarity_threshold` | 0.5 | `GET /api/v1/graph/domains` 連邊門檻：兩領域 centroid cosine ≥ 此值才連一條邊。太低滿圖糊成一片，太高看不出關係。即時計算，不存邊。 |
 | `coverage_audit_model` | `claude-sonnet-4-6` | 領域覆蓋盤點（`POST /superclusters/{id}/coverage`）用的模型。需較廣世界知識判斷「還缺哪些面向」，預設 Sonnet 等級。 |
+
+---
+
+## 7.6 風格潤稿旋鈕
+
+使用者貼自己的文稿 → Claude 萃取「風格畫像」→ 在草稿一鍵改寫成該風格。沒有真正的模型訓練，「進度%」是代理指標。
+
+| 旋鈕 | 預設 | clamp | 說明 |
+|------|------|-------|------|
+| `writing_style_model` | `claude-sonnet-4-6` | — | 萃取畫像與潤飾草稿的模型（見上表）。 |
+| `writing_style_target_chars` | `3000` | ≥ 500 | 視為「樣本量已足夠」的目標字數。進度的「樣本量分」以此為分母。 |
+| `writing_style_max_chars` | `20000` | 2000–60000 | 單次送進 LLM 的字數上限：樣本萃取超過則截斷、草稿潤飾超過則拒絕（不截使用者內容），防 token 暴衝。 |
+
+**進度公式**（`writing_style_service.compute_readiness`）：
+`readiness = 0.5 × min(100, 樣本字數 / target_chars × 100) + 0.5 × Claude 回報的 confidence`。
+兩者都是 0–100，取加權平均。Claude 的 confidence 反映「特徵夠不夠鮮明、可否被模仿」，樣本量分反映「量夠不夠」。
+
+**同步 endpoint**：訓練（`POST /writing-styles/{id}/train`）與潤飾（`POST /drafts/{id}/apply-style`）都是同步等待 LLM，前端用長 timeout + loading。刻意不走背景 worker，避免碰 worker 狀態機。潤飾前會把原文存進 `draft_versions`（`version_type=before_style_polish`），可從版本歷史還原。
 
 - **缺口聚合**（`GET /superclusters/{id}/gaps`）純讀現有 gap/contradiction draft，無旋鈕、不觸發生成。
 - **覆蓋盤點**走 on-demand（仿 learning-path），結果存 `superclusters.coverage_report`（JSON）。⚠️ supercluster rebuild 會重建領域、id 變動，coverage_report 隨之失效，屬預期行為——rebuild 後需重新觸發盤點。

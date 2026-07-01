@@ -230,6 +230,23 @@ class Settings:
         """叢集筆記數 < 此值時改用 draft_small_cluster_model（Haiku）。設 0 強制永遠用 draft_model。"""
         return max(0, int(get_setting("draft_small_cluster_threshold", "10")))
 
+    # ── 風格潤稿 旋鈕 ───────────────────────────────────────
+    @property
+    def writing_style_model(self) -> str:
+        """萃取風格畫像與潤飾草稿用的模型。風格改寫吃品質，預設用 draft_model（Sonnet）。"""
+        raw = get_setting("writing_style_model", _DEFAULT_DRAFT_MODEL)
+        return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
+
+    @property
+    def writing_style_target_chars(self) -> int:
+        """視為「樣本量已足夠」的目標字數；進度的樣本量分以此為分母。"""
+        return max(500, int(get_setting("writing_style_target_chars", "3000")))
+
+    @property
+    def writing_style_max_chars(self) -> int:
+        """單次送進 LLM 的字數上限（樣本萃取截斷用、草稿潤飾超過則拒絕），防 token 暴衝。"""
+        return max(2000, min(60_000, int(get_setting("writing_style_max_chars", "20000"))))
+
     # ── Cross-domain insight 旋鈕 ───────────────────────────
     # 跨叢集抽象連結的配對與筆記抽樣參數。詳見 docs/tuning.md。
 

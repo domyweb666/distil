@@ -11,3 +11,4 @@ from app.models.draft_version import DraftVersion
 from app.models.learning_path import LearningPath
 from app.models.draft_prerequisite import DraftPrerequisite
 from app.models.leiden import LeidenAssignment, LeidenCommunity
+from app.models.writing_style import WritingStyle
