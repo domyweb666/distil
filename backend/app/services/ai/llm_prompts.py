@@ -309,7 +309,6 @@ def _length_hints(n_notes: int) -> dict[str, int]:
     n = max(1, min(n_notes, MAX_NOTES_IN_PROMPT))
     para_min = max(3, min(6, 2 + n // 25))
     para_max = max(para_min + 1, min(14, 5 + n // 8))
-    # Tighter targets → fewer output tokens per draft.
     word_min = 600 + n * 95
-    word_max = min(10000, 1000 + 280 * n)
+    word_max = 1000 + 280 * n  # 不鎖死上限，字數目標跟著素材量放大
     return {"para_min": para_min, "para_max": para_max, "word_min": word_min, "word_max": word_max}

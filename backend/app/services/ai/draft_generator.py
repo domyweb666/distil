@@ -58,10 +58,13 @@ async def _generate_with_prompt(
             prompt = prompt.replace("{" + k + "}", str(v))
 
         effective_model = model or settings.draft_model
+        # 輸出上限跟著字數目標動態放大，否則 word_max 只是提示、實際會被 max_tokens 砍斷。
+        # 繁中約 1 字 ≥ 1 token，抓 1.8 倍留餘裕；32000 是防暴衝的安全頂，非內容上限。
+        max_out = min(32000, int(hints["word_max"] * 1.8) + 1200)
         content = await run_once(
             prompt,
             model=effective_model,
-            max_tokens=4096,
+            max_tokens=max_out,
             token_stats=token_stats,
         )
         content = content.strip()
@@ -170,10 +173,13 @@ async def generate_cross_domain_insight(
             prompt = prompt.replace("{" + k + "}", str(v))
 
         effective_model = model or settings.draft_model
+        # 輸出上限跟著字數目標動態放大，否則 word_max 只是提示、實際會被 max_tokens 砍斷。
+        # 繁中約 1 字 ≥ 1 token，抓 1.8 倍留餘裕；32000 是防暴衝的安全頂，非內容上限。
+        max_out = min(32000, int(hints["word_max"] * 1.8) + 1200)
         content = await run_once(
             prompt,
             model=effective_model,
-            max_tokens=4096,
+            max_tokens=max_out,
             token_stats=token_stats,
         )
         content = content.strip()
