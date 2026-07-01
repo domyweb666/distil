@@ -3,12 +3,18 @@ Plan B 階段 3c：從 Leiden 子題生成草稿（Option C 平行路徑）。
 
 與舊的 per-cluster 草稿觸發完全並存：
   - 舊路徑：TopicCluster.concept_score >= article_threshold → _generate_from_cluster
-  - 新路徑（本檔）：Leiden 子題筆記數 >= 門檻 → 從 leiden_assignments 抓筆記生草稿
+  - 新路徑（本檔）：Leiden (領域, 子題) 配對筆記數 >= 門檻 → 從 leiden_assignments 抓筆記生草稿
 
-Leiden 草稿用 Draft.cluster_id = NULL + cluster_ids = ["leiden-sub-{idx}"] 標記，
-跟舊草稿區隔、可去重。重用既有 draft_generator 的 ai_generate，不改生成邏輯。
+定址一律用 (domain_idx, subtopic_idx) 複合鍵：領域與子題是兩次獨立的 Leiden 分割，
+同一個 subtopic_idx 會橫跨多個領域（distinct subtopic 84 個 vs 配對 170 個），
+只用 subtopic_idx 會把不同領域的筆記混進同一篇草稿。
 
-預設 dry_run：只回報「會生哪些子題」，不呼叫 LLM、不寫 Draft。
+Leiden 草稿用 Draft.cluster_id = NULL + cluster_ids = ["leiden-{domain}-sub-{sub}"] 標記，
+跟舊草稿區隔、可去重。article 生成後接力 gap / contradiction / 跨領域 insight，
+與舊路徑 generate_draft.py 的鏈式生成對齊；差別是這裡同步 await（standalone 腳本
+的 event loop 會在 main 結束時關閉，fire-and-forget 的 create_task 會被砍掉）。
+
+預設 dry_run：只回報「會生哪些配對」，不呼叫 LLM、不寫 Draft。
 """
 import logging
 
@@ -17,34 +23,49 @@ from app.db.session import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
-LEIDEN_SUB_MARKER = "leiden-sub-"
-DEFAULT_MIN_NOTES = 8  # 子題至少幾則筆記才值得生草稿
+LEIDEN_MARKER_PREFIX = "leiden-"
+LEGACY_SUB_MARKER = "leiden-sub-"  # 舊格式：只帶 subtopic（定址碰撞修復前的產物）
+DEFAULT_MIN_NOTES = 8   # 配對至少幾則筆記才值得生草稿
+MIN_PEER_NOTES = 3      # 跨領域 insight 的 peer 配對至少要有幾則筆記
 
 
-def _marker(subtopic_idx: int) -> str:
-    return f"{LEIDEN_SUB_MARKER}{subtopic_idx}"
+def _marker(domain_idx: int, subtopic_idx: int) -> str:
+    return f"leiden-{domain_idx}-sub-{subtopic_idx}"
 
 
-async def _done_subtopics(db) -> set[str]:
-    """已生過 Leiden 草稿的子題 marker 集合（去重用）。"""
+async def _done_markers(db) -> set[str]:
+    """已生過 Leiden article 草稿的 marker 集合（去重用）。
+
+    只看 article：insight 草稿的 cluster_ids 會帶 peer 配對的 marker，
+    不能因為當過 peer 就被當成已生成。"""
     from app.models.draft import Draft
     rows = (await db.execute(
-        select(Draft.cluster_ids).where(Draft.cluster_id.is_(None)).where(Draft.cluster_ids.isnot(None))
+        select(Draft.cluster_ids)
+        .where(Draft.cluster_id.is_(None))
+        .where(Draft.cluster_ids.isnot(None))
+        .where(Draft.draft_type == "article")
     )).scalars().all()
     done = set()
     for ids in rows:
         if isinstance(ids, list):
             for x in ids:
-                if isinstance(x, str) and x.startswith(LEIDEN_SUB_MARKER):
+                if isinstance(x, str) and x.startswith(LEIDEN_MARKER_PREFIX):
                     done.add(x)
     return done
 
 
-async def _fetch_subtopic_notes(db, subtopic_idx: int):
+def _is_done(domain_idx: int, subtopic_idx: int, done: set[str]) -> bool:
+    # 舊格式 marker 沒帶領域，視為該 subtopic 全領域已生過（保留的舊樣本不重生）
+    return (_marker(domain_idx, subtopic_idx) in done
+            or f"{LEGACY_SUB_MARKER}{subtopic_idx}" in done)
+
+
+async def _fetch_pair_notes(db, domain_idx: int, subtopic_idx: int):
     from app.models.note import Note
     rows = (await db.execute(text(
-        "SELECT note_id FROM leiden_assignments WHERE subtopic_idx = :idx"
-    ), {"idx": subtopic_idx})).scalars().all()
+        "SELECT note_id FROM leiden_assignments "
+        "WHERE domain_idx = :d AND subtopic_idx = :s"
+    ), {"d": domain_idx, "s": subtopic_idx})).scalars().all()
     if not rows:
         return []
     notes = (await db.execute(
@@ -53,28 +74,60 @@ async def _fetch_subtopic_notes(db, subtopic_idx: int):
     return notes
 
 
-async def generate_draft_for_leiden_subtopic(subtopic_idx: int, dry_run: bool = True) -> dict:
-    """從單一 Leiden 子題生草稿。dry_run=True 只回報，不呼叫 LLM、不寫 DB。"""
+async def _community_name(db, level: str, idx: int) -> str | None:
+    return (await db.execute(text(
+        "SELECT name FROM leiden_communities WHERE level = :lv AND idx = :idx"
+    ), {"lv": level, "idx": idx})).scalar()
+
+
+def _note_dict(n) -> dict:
+    return {"id": str(n.id), "title": n.title or "", "summary": n.summary,
+            "processed_text": n.processed_text, "raw_content": n.raw_content}
+
+
+async def _save_draft(*, title: str, content: str, draft_type: str,
+                      cluster_ids: list[str]) -> str:
+    """建 Draft + ai_generated 版本，回傳 draft id。"""
     from app.models.draft import Draft
     from app.models.draft_version import DraftVersion
+    async with AsyncSessionLocal() as db:
+        draft = Draft(
+            cluster_id=None,
+            title=title,
+            content=content,
+            draft_type=draft_type,
+            status="generated",
+            cluster_ids=cluster_ids,
+        )
+        db.add(draft)
+        await db.flush()
+        db.add(DraftVersion(draft_id=draft.id, title=draft.title,
+                            content=draft.content, version_type="ai_generated"))
+        await db.commit()
+        return str(draft.id)
+
+
+async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
+                                             dry_run: bool = True,
+                                             chain: bool = True) -> dict:
+    """從單一 Leiden (領域, 子題) 配對生草稿。dry_run=True 只回報，不呼叫 LLM、不寫 DB。
+
+    chain=True 時 article 成功後接力 gap / contradiction / 跨領域 insight。"""
     from app.services.ai.draft_generator import MAX_NOTES_IN_PROMPT, generate_draft as ai_generate
     from app.services.token_tracker import token_tracker
     from app.config import settings as _settings
 
     async with AsyncSessionLocal() as db:
-        notes = await _fetch_subtopic_notes(db, subtopic_idx)
-        # 子題名稱（給回報用）
-        name = (await db.execute(text(
-            "SELECT name FROM leiden_communities WHERE level='subtopic' AND idx=:idx"
-        ), {"idx": subtopic_idx})).scalar()
+        notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
+        # 名稱（給回報用）：子題名，領域名補脈絡
+        sub_name = await _community_name(db, "subtopic", subtopic_idx)
+        dom_name = await _community_name(db, "domain", domain_idx)
 
-    notes_data = [
-        {"id": str(n.id), "title": n.title or "", "summary": n.summary,
-         "processed_text": n.processed_text, "raw_content": n.raw_content}
-        for n in notes
-    ]
+    notes_data = [_note_dict(n) for n in notes]
+    base = {"domain": domain_idx, "subtopic": subtopic_idx,
+            "domain_name": dom_name, "name": sub_name, "notes": len(notes_data)}
     if dry_run:
-        return {"subtopic": subtopic_idx, "name": name, "notes": len(notes_data), "generated": False}
+        return {**base, "generated": False}
 
     notes_for_ai = notes_data[: min(len(notes_data), MAX_NOTES_IN_PROMPT)]
     threshold = _settings.draft_small_cluster_threshold
@@ -87,29 +140,186 @@ async def generate_draft_for_leiden_subtopic(subtopic_idx: int, dry_run: bool = 
     if stats:
         token_tracker.record("draft", stats)
     if not generated:
-        logger.warning("Leiden 子題 %s 生成回傳 None", subtopic_idx)
-        return {"subtopic": subtopic_idx, "name": name, "notes": len(notes_data), "generated": False}
+        logger.warning("Leiden 配對 (%s,%s) 生成回傳 None", domain_idx, subtopic_idx)
+        return {**base, "generated": False}
 
+    marker = _marker(domain_idx, subtopic_idx)
     source_section = _build_source(notes_for_ai)
-    full_content = generated["content"] + "\n\n" + source_section
+    await _save_draft(
+        title=generated["title"],
+        content=generated["content"] + "\n\n" + source_section,
+        draft_type="article",
+        cluster_ids=[marker],
+    )
+    logger.info("Leiden 配對 (%s,%s) 草稿生成: %s", domain_idx, subtopic_idx, generated["title"])
+
+    if chain:
+        await _chain_analyses(domain_idx, subtopic_idx, marker, notes_for_ai,
+                              sub_name or dom_name, draft_model)
+
+    return {**base, "generated": True, "title": generated["title"]}
+
+
+async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,
+                          notes_for_ai: list[dict], seed_name: str | None,
+                          draft_model: str) -> None:
+    """article 完成後的接力棒：gap / contradiction / 跨領域 insight。
+
+    對齊舊路徑 _generate_from_cluster 的自動鏈式生成；任一棒失敗只記 log 不中斷。"""
+    from app.services.ai.draft_generator import (
+        generate_gap_analysis as ai_generate_gap,
+        generate_contradiction_analysis as ai_generate_contradiction,
+    )
+    from app.services.token_tracker import token_tracker
+
+    for draft_type, fn in (("gap", ai_generate_gap),
+                           ("contradiction", ai_generate_contradiction)):
+        try:
+            stats: dict = {}
+            generated = await fn(notes_for_ai, token_stats=stats, model=draft_model)
+            if stats:
+                token_tracker.record("draft", stats)
+            if not generated:
+                logger.warning("Leiden %s (%s,%s) 生成回傳 None", draft_type, domain_idx, subtopic_idx)
+                continue
+            await _save_draft(
+                title=generated["title"],
+                content=generated["content"] + "\n\n" + _build_source(notes_for_ai),
+                draft_type=draft_type,
+                cluster_ids=[marker],
+            )
+            logger.info("Leiden %s (%s,%s): %s", draft_type, domain_idx, subtopic_idx, generated["title"])
+        except Exception as exc:
+            logger.error("Leiden %s (%s,%s) failed: %s", draft_type, domain_idx, subtopic_idx, exc)
+
+    try:
+        await _generate_cross_domain_insight_for_pair(domain_idx, subtopic_idx, marker, seed_name)
+    except Exception as exc:
+        logger.error("Leiden cross_domain_insight (%s,%s) failed: %s", domain_idx, subtopic_idx, exc)
+
+
+async def _find_peer_pairs(db, domain_idx: int, subtopic_idx: int,
+                           dist_min: float, dist_max: float, k: int) -> list[dict]:
+    """用「配對筆記 embedding 平均」當質心，找不同領域、距離落在帶內的 peer 配對。"""
+    rows = (await db.execute(text("""
+        WITH cent AS (
+            SELECT la.domain_idx AS d, la.subtopic_idx AS s,
+                   AVG(n.embedding) AS c, COUNT(*) AS cnt
+            FROM leiden_assignments la
+            JOIN notes n ON n.id = la.note_id
+            WHERE n.embedding IS NOT NULL
+            GROUP BY la.domain_idx, la.subtopic_idx
+        )
+        SELECT p.d, p.s, p.cnt, (p.c <=> seed.c) AS dist
+        FROM cent p, cent seed
+        WHERE seed.d = :d AND seed.s = :s
+          AND p.d != :d
+          AND p.cnt >= :min_notes
+          AND (p.c <=> seed.c) BETWEEN :dmin AND :dmax
+        ORDER BY dist
+        LIMIT :k
+    """), {"d": domain_idx, "s": subtopic_idx, "min_notes": MIN_PEER_NOTES,
+           "dmin": dist_min, "dmax": dist_max, "k": k})).all()
+    return [{"domain": int(d), "subtopic": int(s), "notes": int(cnt), "distance": float(dist)}
+            for d, s, cnt, dist in rows]
+
+
+async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx: int,
+                                                  marker: str, seed_name: str | None) -> None:
+    """Leiden 版跨領域抽象連結：seed 配對 + K 個「不同領域」的 peer 配對。
+
+    對齊舊路徑 generate_cross_domain_insight（那邊以 SuperCluster 界定跨領域，
+    這邊以 Leiden domain_idx 界定）。找不到 peer 時放寬距離上限一次，再沒有就 skip。"""
+    from app.services.ai.draft_generator import generate_cross_domain_insight as ai_generate_cdi
+    from app.services.token_tracker import token_tracker
+    from app.workers.tasks.generate_draft import _build_cross_domain_source_section
+    from app.services.notifications import notification_manager
+    from app.config import settings as _settings
 
     async with AsyncSessionLocal() as db:
-        draft = Draft(
-            cluster_id=None,
-            title=generated["title"],
-            content=full_content,
-            draft_type="article",
-            status="generated",
-            cluster_ids=[_marker(subtopic_idx)],
+        peers = await _find_peer_pairs(
+            db, domain_idx, subtopic_idx,
+            _settings.cross_domain_distance_min,
+            _settings.cross_domain_distance_max,
+            _settings.cross_domain_peer_k,
         )
-        db.add(draft)
-        await db.flush()
-        db.add(DraftVersion(draft_id=draft.id, title=draft.title,
-                            content=draft.content, version_type="ai_generated"))
-        await db.commit()
-    logger.info("Leiden 子題 %s 草稿生成: %s", subtopic_idx, generated["title"])
-    return {"subtopic": subtopic_idx, "name": name, "notes": len(notes_data),
-            "generated": True, "title": generated["title"]}
+        if not peers:
+            logger.info("Leiden cdi (%s,%s): 帶內無 peer，放寬 max→0.60", domain_idx, subtopic_idx)
+            peers = await _find_peer_pairs(
+                db, domain_idx, subtopic_idx,
+                _settings.cross_domain_distance_min,
+                max(_settings.cross_domain_distance_max, 0.60),
+                max(2, _settings.cross_domain_peer_k - 1),
+            )
+        if not peers:
+            logger.info("Leiden cdi (%s,%s): no_cross_domain_peer, skip", domain_idx, subtopic_idx)
+            return
+
+        seed_notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
+        if len(seed_notes) < 2:
+            return
+        seed_cap = _settings.cross_domain_seed_notes_cap
+        peer_cap = _settings.cross_domain_peer_notes_cap
+
+        domains: list[dict] = [{
+            "code": "A",
+            "name": seed_name or "(未命名)",
+            "notes": [_note_dict(n) for n in seed_notes[:seed_cap]],
+        }]
+        markers: list[str] = [marker]
+        code_ord = ord("B")
+        for peer in peers:
+            peer_notes = await _fetch_pair_notes(db, peer["domain"], peer["subtopic"])
+            if not peer_notes:
+                continue
+            peer_name = (await _community_name(db, "subtopic", peer["subtopic"])
+                         or await _community_name(db, "domain", peer["domain"]))
+            domains.append({
+                "code": chr(code_ord),
+                "name": peer_name or "(未命名)",
+                "notes": [_note_dict(n) for n in peer_notes[:peer_cap]],
+            })
+            markers.append(_marker(peer["domain"], peer["subtopic"]))
+            code_ord += 1
+
+    if len(domains) < 2:
+        logger.info("Leiden cdi (%s,%s): peers 無筆記, skip", domain_idx, subtopic_idx)
+        return
+
+    logger.info(
+        "Leiden cdi: seed=(%s,%s) peers=%s distances=%s",
+        domain_idx, subtopic_idx,
+        [(p["domain"], p["subtopic"]) for p in peers],
+        [f"{p['distance']:.2f}" for p in peers],
+    )
+
+    token_stats: dict = {}
+    generated = await ai_generate_cdi(domains, token_stats=token_stats,
+                                      model=_settings.draft_model)
+    if token_stats:
+        token_tracker.record("draft", token_stats)
+    if not generated:
+        logger.warning("Leiden cdi (%s,%s): AI returned None", domain_idx, subtopic_idx)
+        return
+
+    source_section = _build_cross_domain_source_section(generated["flat_notes"])
+    draft_id = await _save_draft(
+        title=generated["title"],
+        content=generated["content"] + "\n\n" + source_section,
+        draft_type="insight",
+        cluster_ids=markers,
+    )
+    logger.info("Leiden cross-domain insight created: %s (seed=(%s,%s) + %d peers)",
+                generated["title"], domain_idx, subtopic_idx, len(markers) - 1)
+    await notification_manager.broadcast({
+        "type": "insight_analysis_ready",
+        "draft_id": draft_id,
+        "draft_type": "insight",
+        "title": generated["title"],
+        "note_count": len(generated["flat_notes"]),
+        "cross_domain": True,
+        "cluster_ids": markers,
+    })
 
 
 def _build_source(notes_for_ai: list[dict]) -> str:
@@ -118,25 +328,25 @@ def _build_source(notes_for_ai: list[dict]) -> str:
 
 
 async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = True,
-                           limit: int | None = None) -> dict:
-    """掃描所有 Leiden 子題，對「筆記數 >= min_notes 且尚未生過 Leiden 草稿」者生草稿。
+                           limit: int | None = None, chain: bool = True) -> dict:
+    """掃描所有 Leiden (領域, 子題) 配對，對「筆記數 >= min_notes 且尚未生過」者生草稿。
     limit 非 None 時只取前 N 個（依筆記數 desc），用來先小批測試品質。"""
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(text(
-            "SELECT subtopic_idx, COUNT(*) AS c FROM leiden_assignments "
-            "GROUP BY subtopic_idx HAVING COUNT(*) >= :m ORDER BY c DESC"
+            "SELECT domain_idx, subtopic_idx, COUNT(*) AS c FROM leiden_assignments "
+            "GROUP BY domain_idx, subtopic_idx HAVING COUNT(*) >= :m ORDER BY c DESC"
         ), {"m": min_notes})).all()
-        done = await _done_subtopics(db)
+        done = await _done_markers(db)
 
-    candidates = [int(idx) for idx, _c in rows if _marker(int(idx)) not in done]
+    candidates = [(int(d), int(s)) for d, s, _c in rows if not _is_done(int(d), int(s), done)]
     if limit is not None:
         candidates = candidates[:limit]
     results = []
-    for idx in candidates:
-        results.append(await generate_draft_for_leiden_subtopic(idx, dry_run=dry_run))
+    for d, s in candidates:
+        results.append(await generate_draft_for_leiden_subtopic(d, s, dry_run=dry_run, chain=chain))
 
     return {
-        "eligible_subtopics": len(rows),
+        "eligible_pairs": len(rows),
         "already_done": len(done),
         "to_generate": len(candidates),
         "dry_run": dry_run,
