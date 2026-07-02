@@ -44,7 +44,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
 
   const { data: draftsData } = useQuery({
     queryKey: ["search-drafts", q],
-    queryFn: () => api.drafts.list("article"),
+    queryFn: () => api.drafts.listAll("article"),
     enabled: open && q.trim().length >= 2,
     staleTime: 60_000,
   });

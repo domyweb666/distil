@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { api, type Draft } from "@/lib/api";
+import { api, type DraftListItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { markdownToHtmlBody, splitDraftContent } from "@/lib/draftContent";
 import { AnalysisDiagnostic } from "@/components/ui/AnalysisDiagnostic";
@@ -61,7 +61,7 @@ function ContraCard({
   active,
   onClick,
 }: {
-  draft: Draft;
+  draft: DraftListItem;
   active: boolean;
   onClick: () => void;
 }) {
@@ -111,7 +111,7 @@ export default function ContradictionsPage() {
 
   const { data: contras, isFetching } = useQuery({
     queryKey: ["drafts", "contradiction"],
-    queryFn: () => api.drafts.list("contradiction"),
+    queryFn: () => api.drafts.listAll("contradiction"),
     staleTime: 30_000,
   });
 
@@ -143,9 +143,19 @@ export default function ContradictionsPage() {
   const list = (contras ?? []).filter((d) => d.status !== "archived");
   const active = list.find((d) => d.id === activeId) ?? list[0] ?? null;
 
+  // 清單只帶 preview，全文從詳情端點抓
+  const { data: activeDetail } = useQuery({
+    queryKey: ["draft", active?.id ?? null],
+    queryFn: () => api.drafts.get(active!.id),
+    enabled: !!active,
+    staleTime: 30_000,
+  });
+
   const { bodyHtml, insightHtml, viewA, viewB } = (() => {
-    if (!active?.content) return { bodyHtml: "", insightHtml: "", viewA: "", viewB: "" };
-    const { body } = splitDraftContent(active.content);
+    if (!activeDetail?.content || activeDetail.id !== active?.id) {
+      return { bodyHtml: "", insightHtml: "", viewA: "", viewB: "" };
+    }
+    const { body } = splitDraftContent(activeDetail.content);
     const insight = extractInsight(body);
     const { a, b } = extractViewpoints(body);
     return {
