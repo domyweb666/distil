@@ -143,6 +143,21 @@
 
 ---
 
+## 🔴 DB / Migration
+
+### Alembic migration 檔存在 ≠ 實際 DB 有跑過（search 500 半年沒人發現）
+
+- **現象**：`/api/v1/search` 一直回 500（`function similarity(...) does not exist`）；查 DB 發現 0001 的 HNSW 向量索引、0004 的 pg_trgm extension 統統不存在，13k 筆的向量查詢一直在全表掃描
+- **根因**：實際 DB 是靠 `init_db()` 的 `Base.metadata.create_all` 建表的，alembic migration 從未在這顆 DB 上執行；migration 檔看起來都在，但只是「紙上索引」
+- **做法**：
+  - 這個專案的 schema 事實來源是 `backend/app/db/session.py` 的 `init_db()`（extension、補欄位、索引都在 Step 0–3），不是 alembic
+  - 新增 extension / 索引時往 `init_db()` 加（`IF NOT EXISTS`），alembic 檔可以同步維護但別假設它跑過
+  - 懷疑索引沒生效時直接查：`SELECT indexname FROM pg_indexes WHERE tablename='notes'`
+- **參考**：2026-07-03 已把 pg_trgm、兩顆 HNSW、created_at/updated_at、drafts 複合索引全部補進 `init_db()` 並對現行 DB 建齊
+- **禁忌**：不要只看 `migrations/versions/` 有檔案就認定索引存在
+
+---
+
 ## 🔴 Config / 環境
 
 ### `~/.ainote/config.json` 是 bootstrap，不是次要設定
