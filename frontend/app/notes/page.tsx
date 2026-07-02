@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api, type Note } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -43,7 +44,7 @@ function SegBtn({ active, onClick, children }: { active: boolean; onClick: () =>
   );
 }
 
-export default function NotesPage() {
+function NotesPageContent() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [srcFilter, setSrcFilter] = useState("all");
@@ -56,6 +57,30 @@ export default function NotesPage() {
   const [openNote, setOpenNote] = useState<Note | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok?: boolean } | null>(null);
   const qc = useQueryClient();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
+  const deepLinkId = searchParams.get("id");
+  const openedFromUrl = useRef<string | null>(null);
+  useEffect(() => {
+    if (!deepLinkId) { openedFromUrl.current = null; return; }
+    if (openedFromUrl.current === deepLinkId) return;
+    openedFromUrl.current = deepLinkId;
+    let cancelled = false;
+    // fetch 全文再開：modal 只在 note.id 變更時重播內容，開了才補資料會顯示殘缺版
+    api.notes.get(deepLinkId)
+      .then((n) => { if (!cancelled) setOpenNote(n); })
+      .catch(() => { if (!cancelled) showToast("找不到這則筆記"); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkId]);
+
+  const closeNote = () => {
+    setOpenNote(null);
+    // 清掉 ?id= 讓同一筆可以再次從搜尋點開
+    if (searchParams.get("id")) router.replace("/notes", { scroll: false });
+  };
 
   /* ── Server-side paginated notes ── */
   const apiStatus = statusFilter !== "all" ? statusFilter : undefined;
@@ -414,7 +439,7 @@ export default function NotesPage() {
       {openNote && (
         <NoteDetailModal
           note={openNote}
-          onClose={() => setOpenNote(null)}
+          onClose={closeNote}
           onOpenRelated={async (id) => {
             try {
               const n = await api.notes.get(id);
@@ -427,5 +452,13 @@ export default function NotesPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function NotesPage() {
+  return (
+    <Suspense fallback={null}>
+      <NotesPageContent />
+    </Suspense>
   );
 }
