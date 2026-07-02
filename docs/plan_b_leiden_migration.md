@@ -93,3 +93,25 @@ Leiden 在 connection 圖上的 modularity 達 0.83–0.92，把同主題 note �
 - coarse / fine resolution 初始值（PoC 用 0.5 / 2.0，巢狀純度 0.993）
 - rebuild 觸發方式：純手動 script ／ 排程 ／ 累積 N 篇新 note 自動
 - 是否保留舊質心路徑當 fallback（建議：保留，feature flag）
+
+---
+
+## 補記（2026-07-02）：子題命名改配對定址 + 撞名去重進正式流程
+
+草稿層在 commit d4e52da 改用 (domain_idx, subtopic_idx) 複合定址後，命名層跟上：
+
+- **`leiden_communities` 子題層一列一個 (domain_idx, idx) 配對**（新欄位 `domain_idx`，
+  domain 層恆 NULL；欄位由 `session.py init_db` 的 new_columns 機制自動補）。
+  根因：子題是獨立分割、會橫跨多領域（84 子題 vs 170 配對，最多橫跨 7 領域），
+  全域一列一名會讓名字只代表最大領域那塊（實例：配對 (4,82) 內容是「時機 Kairos」，
+  卻掛全域名「社羣演算法與輿論心理」）。
+- **`leiden_name.py` 按配對抽代表筆記、按配對定名**；`persist_rebuild` 的名稱
+  carry-over 也改按配對多數繼承（舊全域列當 fallback，轉換期相容）。
+- **同名偵測 + 對比重命名包進正式流程**：`name_all_communities()` 尾巴預設跑
+  `dedupe_names()` —— 同 level 撞名的社群整群帶樣本丟 draft_model（Sonnet）
+  逼出有區別的名字。每群獨立 Haiku 命名看不到隔壁、必然偶發撞名，此前領域層
+  撞名靠一次性腳本修，現在維護重建（`run_maintenance`）後自動收斂。
+- **LLM 回傳解析用 regex 抓 `"編號": "名稱"` 配對**，不裸 `json.loads`
+  （run_once 回傳格式非決定性：單一 dict / 逐行多物件 / 夾雜說明文字）。
+- 一次性資料轉換：`scripts/leiden_pair_names_migrate.py`（84 全域列 → 170 配對列，
+  單領域子題沿用舊名、跨領域配對重新命名）。smoke test：`scripts/leiden_name_smoke.py`。

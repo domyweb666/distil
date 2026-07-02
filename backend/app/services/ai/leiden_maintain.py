@@ -78,12 +78,13 @@ async def run_maintenance() -> dict:
     async with AsyncSessionLocal() as db:
         added = await backfill_orphan_edges(db)
         rep = await persist_rebuild(db, dry_run=False)
-    named = await name_all_communities(only_unnamed=True)
+    naming = await name_all_communities(only_unnamed=True)  # 含同名偵測+對比重命名
     summary = {
         "orphan_edges_added": added,
         "domains": rep.n_domains,
         "subtopics": rep.n_subtopics,
-        "newly_named": named,
+        "newly_named": naming["named"],
+        "renamed_dupes": naming["renamed_dupes"],
     }
     logger.info("Leiden 維護完成: %s", summary)
     return summary

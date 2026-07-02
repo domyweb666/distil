@@ -5,7 +5,8 @@ Plan B 階段 3a runner：替 Leiden 領域 / 子題自動命名。
     .venv/Scripts/python -X utf8 scripts/leiden_name_apply.py            # 只命名未命名的
     .venv/Scripts/python -X utf8 scripts/leiden_name_apply.py --all      # 全部重新命名
 
-會呼叫 LLM（Haiku），約 領域數+子題數 次。只寫 leiden_communities.name。
+會呼叫 LLM：命名走 Haiku（約 領域數 + 子題配對數 次），命名完自動做
+同名偵測，撞名群再各花一次 Sonnet 對比重命名。只寫 leiden_communities.name。
 """
 import argparse
 import asyncio
@@ -24,8 +25,8 @@ async def main():
     ap.add_argument("--all", action="store_true", help="連已命名的也重命名")
     args = ap.parse_args()
 
-    n = await name_all_communities(only_unnamed=not args.all)
-    print(f"已處理 {n} 個社群。")
+    r = await name_all_communities(only_unnamed=not args.all)
+    print(f"已命名 {r['named']} 個社群，撞名重命名 {r['renamed_dupes']} 個。")
 
     # 列出命名結果（領域優先，依大小）
     async with AsyncSessionLocal() as db:

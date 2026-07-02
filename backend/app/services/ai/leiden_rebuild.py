@@ -248,7 +248,10 @@ def _majority_names(new_of: dict, note_old_name: dict, min_coverage: float = 0.5
 async def _carry_over_names(db: AsyncSession, domain_of: dict, subtopic_of: dict):
     """重建前讀舊 leiden 層，用成員多數舊名繼承到新社群編號（Leiden idx 每次會變）。
 
-    讓週期性維護在穩定狀態下幾乎不必重新呼叫 LLM 命名。回傳 (dom_names, sub_names)。
+    讓週期性維護在穩定狀態下幾乎不必重新呼叫 LLM 命名。
+    子題名稱跟著 (domain, subtopic) 配對走；舊格式（domain_idx=NULL 的全域列）
+    只在該配對沒有專屬名稱時當 fallback。
+    回傳 (dom_names, sub_pair_names)，後者以 (domain_idx, subtopic_idx) 為鍵。
     """
     old_assign = (await db.execute(text(
         "SELECT note_id, domain_idx, subtopic_idx FROM leiden_assignments"
@@ -258,14 +261,20 @@ async def _carry_over_names(db: AsyncSession, domain_of: dict, subtopic_of: dict
     old_dom_name = {idx: nm for idx, nm in (await db.execute(text(
         "SELECT idx, name FROM leiden_communities WHERE level='domain'"
     ))).all()}
-    old_sub_name = {idx: nm for idx, nm in (await db.execute(text(
-        "SELECT idx, name FROM leiden_communities WHERE level='subtopic'"
-    ))).all()}
+    old_sub_rows = (await db.execute(text(
+        "SELECT idx, domain_idx, name FROM leiden_communities WHERE level='subtopic'"
+    ))).all()
+    old_pair_name = {(d, s): nm for s, d, nm in old_sub_rows if d is not None}
+    old_global_sub = {s: nm for s, d, nm in old_sub_rows if d is None}
     note_old_dom = {n: old_dom_name.get(d) for n, d, _s in old_assign}
-    note_old_sub = {n: old_sub_name.get(s) for n, _d, s in old_assign}
+    note_old_sub = {
+        n: old_pair_name.get((d, s)) or old_global_sub.get(s)
+        for n, d, s in old_assign
+    }
+    pair_of = {n: (domain_of[n], subtopic_of[n]) for n in domain_of}
     return (
         _majority_names(domain_of, note_old_dom),
-        _majority_names(subtopic_of, note_old_sub),
+        _majority_names(pair_of, note_old_sub),
     )
 
 
@@ -306,19 +315,20 @@ async def persist_rebuild(
         ))
 
     # 寫 community 中繼資料（沿用得到名稱者帶入，其餘留 NULL 待 LLM 命名）
+    # subtopic 層一列一個 (domain, subtopic) 配對，名稱與草稿定址對齊
     dom_sizes = Counter(domain_of.values())
-    sub_sizes = Counter(subtopic_of.values())
+    pair_sizes = Counter((domain_of[n], subtopic_of[n]) for n in domain_of)
     for idx, size in dom_sizes.items():
         db.add(LeidenCommunity(level="domain", idx=int(idx), size=int(size),
                                name=dom_names.get(idx)))
-    for idx, size in sub_sizes.items():
-        db.add(LeidenCommunity(level="subtopic", idx=int(idx), size=int(size),
-                               name=sub_names.get(idx)))
+    for (dom, sub), size in pair_sizes.items():
+        db.add(LeidenCommunity(level="subtopic", idx=int(sub), domain_idx=int(dom),
+                               size=int(size), name=sub_names.get((dom, sub))))
 
     await db.commit()
     logger.info(
-        "Leiden persist: %d assignments, %d domains, %d subtopics",
-        len(domain_of), len(dom_sizes), len(sub_sizes),
+        "Leiden persist: %d assignments, %d domains, %d subtopic pairs",
+        len(domain_of), len(dom_sizes), len(pair_sizes),
     )
     return rep
 

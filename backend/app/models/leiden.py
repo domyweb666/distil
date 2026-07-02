@@ -25,12 +25,18 @@ class LeidenAssignment(Base):
 
 
 class LeidenCommunity(Base):
-    """領域 / 子題的中繼資料。命名（name）留到階段 3 才補，預設 NULL。"""
+    """領域 / 子題的中繼資料。命名（name）留到階段 3 才補，預設 NULL。
+
+    subtopic 層一列一個 (domain_idx, idx) 配對：領域與子題是兩次獨立分割，
+    同一 subtopic_idx 會橫跨多個領域，名稱必須跟著配對走（與草稿定址一致）。
+    domain 層的 domain_idx 恆為 NULL。
+    """
     __tablename__ = "leiden_communities"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     level: Mapped[str] = mapped_column(String(16), nullable=False)  # domain | subtopic
     idx: Mapped[int] = mapped_column(Integer, nullable=False)
+    domain_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     size: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())

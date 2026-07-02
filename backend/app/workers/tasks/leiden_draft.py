@@ -74,7 +74,17 @@ async def _fetch_pair_notes(db, domain_idx: int, subtopic_idx: int):
     return notes
 
 
-async def _community_name(db, level: str, idx: int) -> str | None:
+async def _community_name(db, level: str, idx: int,
+                          domain_idx: int | None = None) -> str | None:
+    """查社群名。子題名跟著 (domain, subtopic) 配對走（每列一配對）；
+    找不到配對列時 fallback 舊全域列（domain_idx IS NULL，轉換前的殘留）。"""
+    if level == "subtopic" and domain_idx is not None:
+        return (await db.execute(text(
+            "SELECT name FROM leiden_communities "
+            "WHERE level = 'subtopic' AND idx = :idx "
+            "  AND (domain_idx = :d OR domain_idx IS NULL) "
+            "ORDER BY (domain_idx IS NULL) LIMIT 1"
+        ), {"idx": idx, "d": domain_idx})).scalar()
     return (await db.execute(text(
         "SELECT name FROM leiden_communities WHERE level = :lv AND idx = :idx"
     ), {"lv": level, "idx": idx})).scalar()
@@ -120,7 +130,7 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
     async with AsyncSessionLocal() as db:
         notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
         # 名稱（給回報用）：子題名，領域名補脈絡
-        sub_name = await _community_name(db, "subtopic", subtopic_idx)
+        sub_name = await _community_name(db, "subtopic", subtopic_idx, domain_idx)
         dom_name = await _community_name(db, "domain", domain_idx)
 
     notes_data = [_note_dict(n) for n in notes]
@@ -272,7 +282,7 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
             peer_notes = await _fetch_pair_notes(db, peer["domain"], peer["subtopic"])
             if not peer_notes:
                 continue
-            peer_name = (await _community_name(db, "subtopic", peer["subtopic"])
+            peer_name = (await _community_name(db, "subtopic", peer["subtopic"], peer["domain"])
                          or await _community_name(db, "domain", peer["domain"]))
             domains.append({
                 "code": chr(code_ord),

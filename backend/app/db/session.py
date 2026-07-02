@@ -92,6 +92,7 @@ async def init_db():
         ("topic_clusters", "supercluster_id", "VARCHAR(36)"),
         ("superclusters", "coverage_report", "JSON"),
         ("superclusters", "coverage_generated_at", "VARCHAR(32)"),
+        ("leiden_communities", "domain_idx", "INTEGER"),
     ]
     for table, column, col_type in new_columns:
         try:
