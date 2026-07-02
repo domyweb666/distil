@@ -191,6 +191,17 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def legacy_draft_auto_trigger(self) -> bool:
+        """False 時關閉舊質心路徑的草稿自動觸發（Stage 3 draft worker 巡邏），
+        改由 Leiden 路徑（scripts/leiden_draft_trigger.py）手動控量生草稿。
+        只擋背景自動觸發；前端「立即生成」的手動 API 不受影響。
+        預設 True（維持舊行為）。改 config 後下一輪巡邏（60 秒內）生效，免重啟。"""
+        raw = load_config().get("legacy_draft_auto_trigger", True)
+        if isinstance(raw, bool):
+            return raw
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
     def leiden_auto_maintain_hours(self) -> float:
         """Plan B 階段 3b：每隔幾小時自動跑一次 Leiden 維護（回補孤兒+重建+命名新社群）。
         0 = 關閉（預設，手動跑 scripts/leiden_maintain.py）。建議值如 168（每週）。"""

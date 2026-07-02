@@ -60,6 +60,22 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 - 調高 → draft 上下文更完整，token 成本線性上升
 - 調低 → 省 token，但 Claude 可能漏掉細節
 
+### `legacy_draft_auto_trigger`（預設 `True`，2026-07-02 新增）
+
+舊質心路徑的草稿自動觸發開關（Stage 3 draft worker 每分鐘巡邏 concept_score ≥ article_threshold 的叢集）。
+
+- `True`：維持舊行為，達標叢集自動生草稿
+- `False`：巡邏停用，草稿改走 Leiden 路徑手動控量（`scripts/leiden_draft_trigger.py`）。
+  前端「立即生成」的手動 API 不受影響，隨時可改回 `True`，60 秒內生效免重啟。
+
+**使用者現況（2026-07-02 定案）**：設 `False`。Leiden 分群品質優於舊質心路徑，
+雙軌並跑會對同批筆記重複生草稿、雙倍 token，故舊路徑落日。
+
+### `processing_paused`（預設 `False`）
+
+總開關：`True` 時暫停全部背景 worker（分析/連結/草稿/領域指派），API 照常。
+臨時止血 token 用。放在 `~/.ainote/config.json`（不在 backend/config.json），10 秒內生效。
+
 ---
 
 ## 2.5 混合召回（向量 + pg_trgm 關鍵字）

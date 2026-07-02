@@ -390,11 +390,22 @@ async def _draft_worker():
 
     logger.info("Draft worker 0: started")
 
+    legacy_off_logged = False
     while True:
         try:
             if _processing_paused():
                 await asyncio.sleep(10)
                 continue
+            from app.config import settings as _settings
+            if not _settings.legacy_draft_auto_trigger:
+                # 舊質心路徑落日：草稿改走 Leiden 手動觸發（leiden_draft_trigger.py）。
+                # 手動 API（/drafts/generate）不經此迴圈，不受影響。
+                if not legacy_off_logged:
+                    logger.info("Draft worker 0: legacy_draft_auto_trigger=False，舊路徑自動觸發已停用")
+                    legacy_off_logged = True
+                await asyncio.sleep(60)
+                continue
+            legacy_off_logged = False
             await run_draft_check_once(force_bypass_debounce=False)
         except Exception as exc:
             logger.error("Draft worker 0 error: %s", exc)
