@@ -11,6 +11,7 @@ Public API:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import shutil
 from typing import AsyncIterator, Any
@@ -18,6 +19,12 @@ from typing import AsyncIterator, Any
 from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock
 
 logger = logging.getLogger(__name__)
+
+# SDK「Control request timeout: initialize」= CLI subprocess 起不來（併發搶資源），
+# 發生在任何 token 產生之前，重試安全。實例：2026-07-02 風格潤飾在背景 worker
+# 同時 spawn 5 個 claude.exe 時踩到，重試一次即成功。
+_INIT_TIMEOUT_MARKER = "Control request timeout: initialize"
+_INIT_TIMEOUT_RETRIES = 2
 
 
 def is_available() -> bool:
@@ -74,31 +81,43 @@ async def run_once(
         allowed_tools=[],   # disable all agentic tool use
         max_turns=1,
     )
-    parts: list[str] = []
-    try:
-        async for msg in query(prompt=prompt, options=opts):
-            if isinstance(msg, AssistantMessage):
-                for block in msg.content:
-                    if isinstance(block, TextBlock):
-                        parts.append(block.text)
-            elif isinstance(msg, ResultMessage):
-                _record_llm_tokens(token_stats, msg)
-                if msg.is_error:
-                    raise RuntimeError(
-                        f"Claude Code SDK returned error: {msg.errors or msg.result}"
-                    )
-    except Exception as exc:
-        # SDK's CLIConnectionError often wraps an OSError with empty __str__,
-        # producing "Failed to start Claude Code: " — log full traceback + cause
-        # so the real subprocess spawn error is visible.
-        cause = exc.__cause__
-        logger.error(
-            "[run_once] %s: %r | cause=%s: %r",
-            type(exc).__name__, exc, type(cause).__name__ if cause else None, cause,
-            exc_info=True,
-        )
-        raise
-    return "".join(parts)
+    for attempt in range(_INIT_TIMEOUT_RETRIES + 1):
+        parts: list[str] = []
+        try:
+            async for msg in query(prompt=prompt, options=opts):
+                if isinstance(msg, AssistantMessage):
+                    for block in msg.content:
+                        if isinstance(block, TextBlock):
+                            parts.append(block.text)
+                elif isinstance(msg, ResultMessage):
+                    _record_llm_tokens(token_stats, msg)
+                    if msg.is_error:
+                        raise RuntimeError(
+                            f"Claude Code SDK returned error: {msg.errors or msg.result}"
+                        )
+        except Exception as exc:
+            # SDK init timeout 發生在 CLI subprocess spawn 階段（尚未燒 token），
+            # 多為並發 claude.exe 搶資源的暫時性失敗 → 退避後重試
+            if _INIT_TIMEOUT_MARKER in str(exc) and attempt < _INIT_TIMEOUT_RETRIES:
+                delay = 2.0 * (attempt + 1)
+                logger.warning(
+                    "[run_once] SDK init timeout（第 %d/%d 次），%.0fs 後重試",
+                    attempt + 1, _INIT_TIMEOUT_RETRIES, delay,
+                )
+                await asyncio.sleep(delay)
+                continue
+            # SDK's CLIConnectionError often wraps an OSError with empty __str__,
+            # producing "Failed to start Claude Code: " — log full traceback + cause
+            # so the real subprocess spawn error is visible.
+            cause = exc.__cause__
+            logger.error(
+                "[run_once] %s: %r | cause=%s: %r",
+                type(exc).__name__, exc, type(cause).__name__ if cause else None, cause,
+                exc_info=True,
+            )
+            raise
+        return "".join(parts)
+    raise RuntimeError("unreachable")  # for 迴圈必 return 或 raise，此行僅安撫型別檢查
 
 
 async def run_stream(
