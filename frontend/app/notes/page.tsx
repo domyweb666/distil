@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { api, type Note } from "@/lib/api";
@@ -74,12 +74,31 @@ export default function NotesPage() {
   });
 
   /* ── Stats (for status counts in pills) ── */
+  // SSE 為主（下方 ainote:status_changed 監聽），輪詢拉長成斷線 fallback
   const { data: stats } = useQuery({
     queryKey: ["notes-stats"],
     queryFn: () => api.notes.stats(),
     staleTime: 15_000,
-    refetchInterval: 15_000,
+    refetchInterval: 60_000,
   });
+
+  /* ── SSE 驅動更新：note 狀態變化才 invalidate，2 秒節流防批量分析時的風暴 ── */
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onStatusChanged = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        qc.invalidateQueries({ queryKey: ["notes-stats"] });
+        qc.invalidateQueries({ queryKey: ["notes"] });
+      }, 2000);
+    };
+    window.addEventListener("ainote:status_changed", onStatusChanged);
+    return () => {
+      window.removeEventListener("ainote:status_changed", onStatusChanged);
+      if (timer) clearTimeout(timer);
+    };
+  }, [qc]);
 
   /* ── Mutations ── */
   const { mutate: reanalyzeBulk, isPending: reanalyzing } = useMutation({

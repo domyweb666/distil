@@ -196,18 +196,17 @@ export const api = {
   drafts: {
     list: (type?: DraftType, page = 1, size = 100) =>
       fetchAPI<DraftList>(`/api/v1/drafts?type=${type ?? "article"}&page=${page}&size=${size}`),
-    /** 迴圈抓完所有分頁（清單只含 preview，payload 很小）；既有頁面沿用陣列介面 */
+    /** 抓完所有分頁（清單只含 preview，payload 很小）；既有頁面沿用陣列介面。
+     *  第 2 頁起平行抓，1000 筆從 10 次序列往返縮成 1+1 波 */
     listAll: async (type?: DraftType): Promise<DraftListItem[]> => {
       const size = 100;
       const first = await api.drafts.list(type, 1, size);
-      const items = [...first.items];
       const totalPages = Math.ceil(first.total / size);
-      for (let p = 2; p <= totalPages; p++) {
-        const next = await api.drafts.list(type, p, size);
-        if (next.items.length === 0) break;
-        items.push(...next.items);
-      }
-      return items;
+      if (totalPages <= 1) return first.items;
+      const rest = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, i) => api.drafts.list(type, i + 2, size))
+      );
+      return [...first.items, ...rest.flatMap((r) => r.items)];
     },
     get: (id: string) => fetchAPI<Draft>(`/api/v1/drafts/${id}`),
     update: (id: string, body: Partial<Draft>) =>

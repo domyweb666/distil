@@ -10,6 +10,7 @@ export function useSSE(onEvent: (event: SSEEvent) => void) {
   const esRef = useRef<EventSource | null>(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
+  const retryRef = useRef(0);
 
   const connect = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -20,6 +21,10 @@ export function useSSE(onEvent: (event: SSEEvent) => void) {
 
       const es = new EventSource(`${API_BASE}/api/v1/notifications/stream`);
       esRef.current = es;
+
+      es.onopen = () => {
+        retryRef.current = 0;
+      };
 
       es.onmessage = (e) => {
         try {
@@ -37,7 +42,10 @@ export function useSSE(onEvent: (event: SSEEvent) => void) {
 
       es.onerror = () => {
         es.close();
-        setTimeout(connect, 5000);
+        // 指數退避：1s 起跳、上限 30s，成功連上後歸零；固定 5s 在後端重啟時會連線風暴
+        const delay = Math.min(30_000, 1000 * 2 ** retryRef.current);
+        retryRef.current += 1;
+        setTimeout(connect, delay);
       };
     } catch {
       /* swallow */
