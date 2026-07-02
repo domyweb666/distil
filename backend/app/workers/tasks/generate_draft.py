@@ -264,21 +264,21 @@ async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
             cluster_id[:8],
         )
 
-        logger.info(f"{type_label} created: {generated['title']}")
+    logger.info(f"{type_label} created: {generated['title']}")
 
-        notification_type = {
-            "article": "article_ready",
-            "gap": "gap_analysis_ready",
-            "contradiction": "contradiction_analysis_ready",
-            "insight": "insight_analysis_ready",
-        }.get(draft_type, "article_ready")
-        await notification_manager.broadcast({
-            "type": notification_type,
-            "draft_id": str(draft.id),
-            "draft_type": draft_type,
-            "title": draft.title,
-            "note_count": len(notes_for_ai),
-        })
+    notification_type = {
+        "article": "article_ready",
+        "gap": "gap_analysis_ready",
+        "contradiction": "contradiction_analysis_ready",
+        "insight": "insight_analysis_ready",
+    }.get(draft_type, "article_ready")
+    await notification_manager.broadcast({
+        "type": notification_type,
+        "draft_id": str(draft.id),
+        "draft_type": draft_type,
+        "title": draft.title,
+        "note_count": len(notes_for_ai),
+    })
 
 
 # ─── Cross-domain insight（真正跨叢集的抽象連結）──────────────────────────────
