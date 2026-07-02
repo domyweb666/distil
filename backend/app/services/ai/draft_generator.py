@@ -20,6 +20,14 @@ from app.services.ai.llm_prompts import (
 logger = logging.getLogger(__name__)
 
 
+def _effective_body_cap(n_notes: int, per_note_cap: int, total_budget: int) -> int:
+    """兩層字數預算：每篇上限 per_note_cap；n_notes × per_note_cap 超出
+    total_budget 時按篇數攤薄（下限 500 字）。total_budget=0 表示不設限。"""
+    if total_budget <= 0 or n_notes <= 0 or n_notes * per_note_cap <= total_budget:
+        return per_note_cap
+    return max(500, total_budget // n_notes)
+
+
 async def generate_draft(
     notes: list[dict],
     token_stats: dict | None = None,
@@ -45,7 +53,9 @@ async def _generate_with_prompt(
     notes_slice = notes[:cap]
     hints = _length_hints(len(notes_slice))
 
-    body_cap = settings.draft_max_chars_per_note
+    body_cap = _effective_body_cap(
+        len(notes_slice), settings.draft_max_chars_per_note, settings.draft_total_chars_budget
+    )
     notes_text = "\n\n---\n\n".join(
         f"【筆記 {i+1}】{n.get('title', '')}\n"
         f"{_truncate_for_draft(n.get('raw_content') or n.get('processed_text') or n.get('summary', '') or '', body_cap)}"
@@ -129,7 +139,10 @@ async def generate_cross_domain_insight(
     回傳 {"title", "content", "flat_notes"}，flat_notes 是線性化的 note list（附
     domain_code / local_idx），供來源區塊使用。
     """
-    body_cap = settings.draft_max_chars_per_note
+    total_note_count = sum(len(d.get("notes", [])) for d in domains)
+    body_cap = _effective_body_cap(
+        total_note_count, settings.draft_max_chars_per_note, settings.draft_total_chars_budget
+    )
 
     # 線性化 + 編號
     flat_notes: list[dict] = []

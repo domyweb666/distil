@@ -216,6 +216,16 @@ class Settings:
         return max(500, min(20_000, int(get_setting("draft_max_chars_per_note", "2500"))))
 
     @property
+    def draft_total_chars_budget(self) -> int:
+        """草稿 prompt 的筆記正文總預算（字元）。總量超出時按篇數攤薄每篇上限
+        （下限 500 字），小叢集不受影響。0 = 不設限（舊行為：72 篇 × 2500 字
+        最壞 18 萬字，會撞 context 上限直接生成失敗）。"""
+        try:
+            return max(0, min(300_000, int(get_setting("draft_total_chars_budget", "60000"))))
+        except (TypeError, ValueError):
+            return 60_000
+
+    @property
     def analyzer_model(self) -> str:
         raw = get_setting("analyzer_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)

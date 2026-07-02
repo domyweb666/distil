@@ -60,6 +60,17 @@ Draft prompt 內每篇 note 的正文上限（字元）。例如 72 篇長文進
 - 調高 → draft 上下文更完整，token 成本線性上升
 - 調低 → 省 token，但 Claude 可能漏掉細節
 
+### `draft_total_chars_budget`（預設 `60000`，clamp 0–300000，2026-07-03 新增）
+
+Draft prompt 的筆記正文**總預算**（字元）。`篇數 × draft_max_chars_per_note` 超出預算時，
+按篇數攤薄每篇上限（下限 500 字）；小叢集（總量在預算內）完全不受影響。
+
+- 背景：72 篇 × 2500 字最壞 18 萬字，會撞 context 上限直接生成失敗，也是全系統最大單筆成本
+- 例：72 篇 × 2500 → 攤薄成每篇 833 字（60000 ÷ 72）；20 篇 × 2500 = 50000 ≤ 預算 → 維持 2500
+- `0` = 不設限（回到舊行為，不建議）
+- 適用 article / gap / contradiction / insight / cross-domain 全部草稿類 prompt
+- 排序保證：進 prompt 的筆記本來就按 membership 降冪，攤薄砍的是每篇長度、不是篇數，注腳編號不受影響
+
 ### `legacy_draft_auto_trigger`（預設 `True`，2026-07-02 新增）
 
 舊質心路徑的草稿自動觸發開關（Stage 3 draft worker 每分鐘巡邏 concept_score ≥ article_threshold 的叢集）。
