@@ -43,12 +43,17 @@ async def init_db():
     # Ensure all models are registered on Base.metadata before create_all
     from app import models  # noqa: F401
 
-    # 建立 pgvector extension（僅 PostgreSQL；SQLite 無此功能，跳過即可）
-    try:
-        async with _engine.begin() as conn:
-            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-    except Exception:
-        pass
+    # 建立 pgvector / pg_trgm extension（僅 PostgreSQL；SQLite 無此功能，跳過即可）
+    # pg_trgm 供混合召回與搜尋框的 similarity()；缺了它 /api/v1/search 會直接 500
+    for ext_sql in (
+        "CREATE EXTENSION IF NOT EXISTS vector",
+        "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+    ):
+        try:
+            async with _engine.begin() as conn:
+                await conn.execute(text(ext_sql))
+        except Exception:
+            pass
 
     # Step 0: migrate drafts table to allow nullable cluster_id (must happen BEFORE create_all)
     try:
@@ -131,6 +136,15 @@ async def init_db():
         "CREATE INDEX IF NOT EXISTS idx_notes_text_cleaned ON notes(text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status_cleaned ON notes(status, text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_embedding ON notes(status) WHERE embedding IS NULL",
+        "CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_notes_updated_at ON notes(updated_at)",
+        "CREATE INDEX IF NOT EXISTS ix_notes_title_trgm ON notes USING gin (title gin_trgm_ops)",
+        "CREATE INDEX IF NOT EXISTS ix_notes_summary_trgm ON notes USING gin (summary gin_trgm_ops)",
+        # HNSW 向量索引：alembic 0001 有定義但實際 DB 靠 create_all 建表、沒跑過 migration，這裡兜底
+        "CREATE INDEX IF NOT EXISTS notes_embedding_idx ON notes USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)",
+        "CREATE INDEX IF NOT EXISTS clusters_centroid_idx ON topic_clusters USING hnsw (centroid vector_cosine_ops) WITH (m = 16, ef_construction = 64)",
+        "CREATE INDEX IF NOT EXISTS idx_drafts_status_type ON drafts(status, draft_type)",
+        "CREATE INDEX IF NOT EXISTS idx_drafts_cluster ON drafts(cluster_id)",
         "CREATE INDEX IF NOT EXISTS idx_clusters_status ON topic_clusters(status)",
         "CREATE INDEX IF NOT EXISTS idx_clusters_concept_score ON topic_clusters(concept_score)",
         "CREATE INDEX IF NOT EXISTS idx_clusters_supercluster ON topic_clusters(supercluster_id)",

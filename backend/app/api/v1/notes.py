@@ -122,16 +122,23 @@ async def list_notes(
     q = q.order_by(Note.updated_at.desc()).offset(offset).limit(size)
     notes = (await db.execute(q)).scalars().all()
 
-    # 批量查詢每個筆記的連結數
+    # 批量查詢每個筆記的連結數（source / target 各一次 GROUP BY，避免逐筆 N+1）
     from app.models.connection import Connection
     note_ids = [n.id for n in notes]
     conn_counts: dict[str, int] = {}
     if note_ids:
-        for nid in note_ids:
-            count_q = select(func.count()).select_from(Connection).where(
-                (Connection.source_note_id == nid) | (Connection.target_note_id == nid)
-            )
-            conn_counts[nid] = (await db.execute(count_q)).scalar_one()
+        src_rows = await db.execute(
+            select(Connection.source_note_id, func.count())
+            .where(Connection.source_note_id.in_(note_ids))
+            .group_by(Connection.source_note_id)
+        )
+        tgt_rows = await db.execute(
+            select(Connection.target_note_id, func.count())
+            .where(Connection.target_note_id.in_(note_ids))
+            .group_by(Connection.target_note_id)
+        )
+        for nid, cnt in list(src_rows.all()) + list(tgt_rows.all()):
+            conn_counts[nid] = conn_counts.get(nid, 0) + cnt
 
     tag_map: dict[str, list[str]] = {}
     if include_tags and note_ids:

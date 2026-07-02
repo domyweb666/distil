@@ -45,11 +45,15 @@ async def hybrid_search(
     )
     final_notes = result.scalars().all()
 
+    # 搜尋結果只供清單卡片顯示，正文截成 preview 省 payload；
+    # 前端點開筆記時會另外 GET /notes/{id} 取全文（notes/page.tsx openNoteById）
+    preview_chars = 300
+
     return [
         NoteOut(
             id=n.id,
-            raw_content=n.raw_content,
-            processed_text=n.processed_text,
+            raw_content=(n.raw_content or "")[:preview_chars],
+            processed_text=(n.processed_text or "")[:preview_chars] or None,
             title=n.title,
             summary=n.summary,
             source_type=n.source_type,

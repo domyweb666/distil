@@ -144,6 +144,12 @@ export default function NotesPage() {
   const toggleSel = (id: string) =>
     setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  // 開 modal 前先抓全文：搜尋結果的 raw_content 是後端截斷的 preview，
+  // 直接塞進編輯器會在自動存檔時把全文蓋成截斷版；modal 只認 note.id 換人才重播內容
+  const openNoteById = (n: Note) => {
+    api.notes.get(n.id).then(setOpenNote).catch(() => setOpenNote(n));
+  };
+
   const exitSelect = () => { setSelectMode(false); setSelected(new Set()); };
 
   const changeStatus = (k: string) => { setStatusFilter(k); setPage(1); };
@@ -303,7 +309,7 @@ export default function NotesPage() {
       ) : view === "grid" ? (
         <div className="grid grid-cols-3 gap-5">
           {pageNotes.map((n) => (
-            <NoteCard key={n.id} note={n} onOpen={setOpenNote}
+            <NoteCard key={n.id} note={n} onOpen={openNoteById}
               selectable={selectMode} selected={selected.has(n.id)} onToggleSelect={toggleSel} />
           ))}
         </div>
@@ -311,7 +317,7 @@ export default function NotesPage() {
         <div className="space-y-2">
           {pageNotes.map((n) => (
             <div key={n.id}
-              onClick={() => selectMode ? toggleSel(n.id) : setOpenNote(n)}
+              onClick={() => selectMode ? toggleSel(n.id) : openNoteById(n)}
               className="paper hover-lift cursor-pointer flex items-center gap-4 px-5 py-3.5"
               style={{ outline: selectMode && selected.has(n.id) ? "2px solid var(--ink)" : "none", outlineOffset: -2 }}>
               {selectMode && (

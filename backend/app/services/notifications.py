@@ -29,7 +29,17 @@ class NotificationManager:
             try:
                 queue.put_nowait(event)
             except asyncio.QueueFull:
-                dead.append(queue)
+                # 訂閱者消化太慢：丟最舊事件塞新事件，保住連線；
+                # 直接踢掉會讓該 SSE 連線變殭屍（generator 還掛在 queue.get() 上）
+                try:
+                    queue.get_nowait()
+                    queue.put_nowait(event)
+                    logger.warning(
+                        "SSE queue full, dropped oldest event (type=%s)", event.get("type")
+                    )
+                except Exception as exc:
+                    logger.warning(f"SSE queue full and recovery failed, dropping subscriber: {exc}")
+                    dead.append(queue)
             except Exception as exc:
                 logger.warning(f"Broadcast error: {exc}")
                 dead.append(queue)
