@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback, useMemo, useEffect, memo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type Draft, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
+import { api, type Draft, type DraftListItem, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
@@ -32,7 +32,7 @@ function editorMarkdown(e: TiptapEditor): string {
   return md.replace(/\\\[(\d+)\\\]/g, "[$1]");
 }
 
-function statusLabel(d: Draft): string {
+function statusLabel(d: { status: Draft["status"] }): string {
   switch (d.status) {
     case "pending":      return "AI 初稿";
     case "generated":    return "AI 初稿";
@@ -43,7 +43,7 @@ function statusLabel(d: Draft): string {
   }
 }
 
-function statusChipStyle(d: Draft): React.CSSProperties {
+function statusChipStyle(d: { status: Draft["status"] }): React.CSSProperties {
   switch (d.status) {
     case "generated":
     case "pending":
@@ -67,23 +67,16 @@ function typeLabel(t: DraftType | "all"): string {
   }
 }
 
-function contentPreview(d: Draft): string {
-  if (!d.content) return "";
-  const { body } = splitDraftContent(d.content);
-  const plain = body.replace(/<[^>]+>/g, "").replace(/#+\s/g, "").replace(/\n+/g, " ").trim();
-  return plain.slice(0, 60);
-}
-
 // 左側草稿清單的單筆項目。memo 化：只有 isActive / preview / draft 變動才重繪，
 // 避免父層因打字、autosave 等狀態變化時把整列（最多數百筆）全部重繪造成卡頓。
-const DraftListItem = memo(function DraftListItem({
+const DraftListRow = memo(function DraftListRow({
   d, isActive, preview, onSelect, onCtx,
 }: {
-  d: Draft;
+  d: DraftListItem;
   isActive: boolean;
   preview: string;
   onSelect: (id: string) => void;
-  onCtx: (e: React.MouseEvent, d: Draft) => void;
+  onCtx: (e: React.MouseEvent, d: DraftListItem) => void;
 }) {
   return (
     <button
@@ -672,17 +665,18 @@ export default function DraftsPage() {
 
   const [sourceNote, setSourceNote] = useState<Note | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; draft: Draft } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; draft: DraftListItem } | null>(null);
   const [autoSaved, setAutoSaved] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const lastLoadedRef = useRef<{ draftId: string | null; title: string }>({
+  const lastLoadedRef = useRef<{ draftId: string | null; title: string; contentLoaded: boolean }>({
     draftId: null,
     title: "",
+    contentLoaded: false,
   });
   // Refs to avoid stale closures in TipTap callbacks
   const saveDraftRef = useRef<((payload: { content?: string; title?: string }) => void) | null>(null);
   const sourcesBlockRef = useRef<string>("");
-  const activeDraftRef = useRef<Draft | null>(null as Draft | null);
+  const activeDraftRef = useRef<DraftListItem | null>(null as DraftListItem | null);
   const isSettingContentRef = useRef(false);
   const autosave = useAutosave(1200);
   const autosaveRef = useRef(autosave);
@@ -709,22 +703,22 @@ export default function DraftsPage() {
 
   const { data: articles, isFetching: fa } = useQuery({
     queryKey: ["drafts", "article"],
-    queryFn: () => api.drafts.list("article"),
+    queryFn: () => api.drafts.listAll("article"),
     staleTime: 30_000,
   });
   const { data: gaps, isFetching: fg } = useQuery({
     queryKey: ["drafts", "gap"],
-    queryFn: () => api.drafts.list("gap"),
+    queryFn: () => api.drafts.listAll("gap"),
     staleTime: 30_000,
   });
   const { data: contras, isFetching: fc } = useQuery({
     queryKey: ["drafts", "contradiction"],
-    queryFn: () => api.drafts.list("contradiction"),
+    queryFn: () => api.drafts.listAll("contradiction"),
     staleTime: 30_000,
   });
   const { data: insights, isFetching: fi } = useQuery({
     queryKey: ["drafts", "insight"],
-    queryFn: () => api.drafts.list("insight"),
+    queryFn: () => api.drafts.listAll("insight"),
     staleTime: 30_000,
   });
 
@@ -751,16 +745,9 @@ export default function DraftsPage() {
     return base.filter((d) => !["published", "archived"].includes(d.status));
   }, [filter, statusFilter, allDrafts, articles, gaps, contras, insights]);
 
-  // 預先算好每筆草稿的清單預覽，避免每次 render 對全部草稿重跑 regex（切換/打字卡頓主因）
-  const previewMap = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const d of allDrafts) m.set(d.id, contentPreview(d));
-    return m;
-  }, [allDrafts]);
-
-  // 穩定的 callback，讓 DraftListItem 的 memo 生效
+  // 穩定的 callback，讓 DraftListRow 的 memo 生效
   const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
-  const handleCtxDraft = useCallback((e: React.MouseEvent, d: Draft) => {
+  const handleCtxDraft = useCallback((e: React.MouseEvent, d: DraftListItem) => {
     e.preventDefault();
     setCtxMenu({ x: e.clientX, y: e.clientY, draft: d });
   }, []);
@@ -781,9 +768,20 @@ export default function DraftsPage() {
     return { gapCount, contraCount };
   }, [activeDraft, gaps, contras]);
 
+  const activeDraftId = activeDraft?.id ?? null;
+  const activeTitle = activeDraft?.title ?? "";
+
+  // 清單不再帶全文：開啟中的草稿另外從詳情端點抓 content
+  const { data: activeDetail } = useQuery({
+    queryKey: ["draft", activeDraftId],
+    queryFn: () => api.drafts.get(activeDraftId!),
+    enabled: !!activeDraftId,
+    staleTime: 30_000,
+  });
+
   const { body: bodyRaw, sourcesBlock } = useMemo(
-    () => activeDraft ? splitDraftContent(activeDraft.content ?? "") : { body: "", sourcesBlock: "" },
-    [activeDraft]
+    () => activeDetail ? splitDraftContent(activeDetail.content ?? "") : { body: "", sourcesBlock: "" },
+    [activeDetail]
   );
   const bodyHtml = useMemo(() => markdownToHtmlBody(bodyRaw), [bodyRaw]);
   const sourceItems: DraftSourceItem[] = useMemo(
@@ -791,14 +789,12 @@ export default function DraftsPage() {
     [sourcesBlock]
   );
 
-  const activeDraftId = activeDraft?.id ?? null;
-  const activeTitle = activeDraft?.title ?? "";
-
   const { mutate: saveDraft, isPending: saving } = useMutation({
     mutationFn: ({ content, title }: { content?: string; title?: string }) =>
       api.drafts.update(activeDraft!.id, { content, title }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["drafts"] });
+    onSuccess: (updated) => {
+      qc.setQueryData(["draft", updated.id], updated);
+      qc.invalidateQueries({ queryKey: ["drafts", updated.draft_type] });
       setDirty(false);
       setAutoSaved(true);
       setTimeout(() => setAutoSaved(false), 2000);
@@ -860,33 +856,45 @@ export default function DraftsPage() {
     },
   }, []);
 
-  // Sync TipTap content and title when the active draft changes
+  // Sync TipTap content and title when the active draft changes.
+  // content 走詳情端點非同步載入：切換草稿先清空，等 activeDetail 到了再 setContent。
   useEffect(() => {
     const prev = lastLoadedRef.current;
     const draftChanged = prev.draftId !== activeDraftId;
     const externalTitleChanged = !dirtyRef.current && prev.title !== activeTitle;
+    const detailReady = !!activeDetail && activeDetail.id === activeDraftId;
 
-    if (draftChanged && editor && !editor.isDestroyed) {
-      isSettingContentRef.current = true;
-      editor.commands.setContent(bodyRaw); // bodyRaw 是 markdown，由 tiptap-markdown 解析
-      isSettingContentRef.current = false;
+    if (editor && !editor.isDestroyed) {
+      if (detailReady && (draftChanged || !prev.contentLoaded)) {
+        isSettingContentRef.current = true;
+        editor.commands.setContent(bodyRaw); // bodyRaw 是 markdown，由 tiptap-markdown 解析
+        isSettingContentRef.current = false;
+        lastLoadedRef.current.contentLoaded = true;
+      } else if (draftChanged) {
+        isSettingContentRef.current = true;
+        editor.commands.setContent("");
+        isSettingContentRef.current = false;
+        lastLoadedRef.current.contentLoaded = false;
+      }
     }
     if (titleRef.current && (draftChanged || externalTitleChanged)) {
       titleRef.current.textContent = activeTitle || "(無標題草稿)";
     }
     if (draftChanged || externalTitleChanged) {
-      lastLoadedRef.current = { draftId: activeDraftId, title: activeTitle };
+      lastLoadedRef.current.draftId = activeDraftId;
+      lastLoadedRef.current.title = activeTitle;
       if (draftChanged) {
         dirtyRef.current = false;
         setDirty(false);
       }
     }
-  }, [activeDraftId, activeTitle, bodyRaw, editor]);
+  }, [activeDraftId, activeTitle, bodyRaw, editor, activeDetail]);
 
   const { mutate: deleteDraft } = useMutation({
-    mutationFn: (id: string) => api.drafts.delete(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["drafts"] });
+    mutationFn: (d: DraftListItem) => api.drafts.delete(d.id),
+    onSuccess: (_res, d) => {
+      qc.removeQueries({ queryKey: ["draft", d.id] });
+      qc.invalidateQueries({ queryKey: ["drafts", d.draft_type] });
       setActiveId(null);
     },
   });
@@ -894,7 +902,8 @@ export default function DraftsPage() {
   const { mutate: generateDraft, isPending: generating } = useMutation({
     mutationFn: () => api.drafts.generate(),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ["drafts"] });
+      // 手動生成只產 article 草稿，只失效對應類型
+      qc.invalidateQueries({ queryKey: ["drafts", "article"] });
       if (res.clusters_queued > 0) {
         setGenToast(`已排入 ${res.clusters_queued} 個叢集的草稿生成，每篇約 30–60 秒，請稍候`);
       } else {
@@ -915,13 +924,19 @@ export default function DraftsPage() {
   });
 
   const { mutate: publishDraft, isPending: publishing } = useMutation({
-    mutationFn: (id: string) => api.drafts.update(id, { status: "published" }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["drafts"] }); },
+    mutationFn: (d: DraftListItem) => api.drafts.update(d.id, { status: "published" }),
+    onSuccess: (updated, d) => {
+      qc.setQueryData(["draft", d.id], updated);
+      qc.invalidateQueries({ queryKey: ["drafts", d.draft_type] });
+    },
   });
 
   const { mutate: archiveDraft, isPending: archiving } = useMutation({
-    mutationFn: (id: string) => api.drafts.update(id, { status: "archived" }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["drafts"] }); },
+    mutationFn: (d: DraftListItem) => api.drafts.update(d.id, { status: "archived" }),
+    onSuccess: (updated, d) => {
+      qc.setQueryData(["draft", d.id], updated);
+      qc.invalidateQueries({ queryKey: ["drafts", d.draft_type] });
+    },
   });
 
   // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
@@ -938,7 +953,8 @@ export default function DraftsPage() {
       }
       dirtyRef.current = false;
       setDirty(false);
-      qc.invalidateQueries({ queryKey: ["drafts"] });
+      qc.setQueryData(["draft", updated.id], updated);
+      qc.invalidateQueries({ queryKey: ["drafts", updated.draft_type] });
       setStyleDialogOpen(false);
       setGenToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
       setTimeout(() => setGenToast(null), 6000);
@@ -981,7 +997,7 @@ export default function DraftsPage() {
           {ctxMenu.draft.status !== "published" && (
             <button
               className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => { publishDraft(ctxMenu.draft.id); setCtxMenu(null); }}
+              onClick={() => { publishDraft(ctxMenu.draft); setCtxMenu(null); }}
             >
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>play_arrow</span>發布
             </button>
@@ -989,7 +1005,7 @@ export default function DraftsPage() {
           {ctxMenu.draft.status !== "archived" && (
             <button
               className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => { archiveDraft(ctxMenu.draft.id); setCtxMenu(null); }}
+              onClick={() => { archiveDraft(ctxMenu.draft); setCtxMenu(null); }}
             >
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>inventory_2</span>封存
             </button>
@@ -997,7 +1013,7 @@ export default function DraftsPage() {
           {ctxMenu.draft.status === "archived" && (
             <button
               className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => { publishDraft(ctxMenu.draft.id); setCtxMenu(null); }}
+              onClick={() => { publishDraft(ctxMenu.draft); setCtxMenu(null); }}
             >
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>unarchive</span>取消封存
             </button>
@@ -1016,7 +1032,7 @@ export default function DraftsPage() {
           <button
             className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
             style={{ color: "oklch(0.5 0.18 25)" }}
-            onClick={() => { if (!confirm(`確定刪除「${ctxMenu.draft.title ?? "此草稿"}」？`)) return; deleteDraft(ctxMenu.draft.id); setCtxMenu(null); }}
+            onClick={() => { if (!confirm(`確定刪除「${ctxMenu.draft.title ?? "此草稿"}」？`)) return; deleteDraft(ctxMenu.draft); setCtxMenu(null); }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>刪除草稿
           </button>
@@ -1088,11 +1104,11 @@ export default function DraftsPage() {
             </div>
           ) : (
             visibleDrafts.map((d) => (
-              <DraftListItem
+              <DraftListRow
                 key={d.id}
                 d={d}
                 isActive={d.id === activeDraftId}
-                preview={previewMap.get(d.id) ?? ""}
+                preview={d.preview}
                 onSelect={handleSelectDraft}
                 onCtx={handleCtxDraft}
               />
@@ -1230,7 +1246,7 @@ export default function DraftsPage() {
                       </a>
                     )}
                     <button
-                      onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft.id); }}
+                      onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft); }}
                       className="w-full flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
                       style={{ color: "oklch(0.5 0.18 25)" }}>
                       <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除草稿
@@ -1242,7 +1258,7 @@ export default function DraftsPage() {
               {/* 風格潤飾 */}
               <button
                 onClick={() => setStyleDialogOpen(true)}
-                disabled={styling || !(activeDraft.content ?? "").trim() || activeDraft.status === "published" || activeDraft.status === "archived"}
+                disabled={styling || !(activeDetail?.content ?? "").trim() || activeDraft.status === "published" || activeDraft.status === "archived"}
                 className="btn shrink-0"
                 style={{ fontSize: 12, background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid transparent" }}
                 title="用你訓練的寫作風格重寫整篇"
@@ -1253,7 +1269,7 @@ export default function DraftsPage() {
 
               {/* Publish */}
               <button
-                onClick={() => publishDraft(activeDraft.id)}
+                onClick={() => publishDraft(activeDraft)}
                 disabled={publishing || activeDraft.status === "published"}
                 className="btn btn-ink shrink-0"
                 style={{ fontSize: 12 }}
@@ -1264,7 +1280,7 @@ export default function DraftsPage() {
 
               {/* Archive */}
               <button
-                onClick={() => archiveDraft(activeDraft.id)}
+                onClick={() => archiveDraft(activeDraft)}
                 disabled={archiving || activeDraft.status === "archived"}
                 className="btn shrink-0"
                 style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
@@ -1494,9 +1510,9 @@ export default function DraftsPage() {
         className="shrink-0 flex flex-col overflow-hidden hairline-l"
         style={{ width: showAI && activeDraft ? rightWidth : 0, background: "var(--canvas)", overflow: "hidden" }}
       >
-        {activeDraft && (
+        {activeDetail && (
           <WritingPartner
-            draft={activeDraft}
+            draft={activeDetail}
             bodyHtml={bodyHtml}
             gapCount={clusterInsights.gapCount}
             contraCount={clusterInsights.contraCount}

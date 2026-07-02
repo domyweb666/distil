@@ -13,7 +13,7 @@ from app.models.draft import Draft
 from app.models.draft_version import DraftVersion
 from app.models.cluster import TopicCluster, TopicClusterNote
 from app.models.writing_style import WritingStyle
-from app.schemas.draft import DraftOut, DraftUpdate
+from app.schemas.draft import DraftList, DraftOut, DraftUpdate
 from app.schemas.writing_style import ApplyStyleIn
 from app.config import settings
 
@@ -134,6 +134,21 @@ def _split_sources(raw: str) -> tuple[str, str]:
     if h:
         return raw[:h.start()].rstrip(), raw[h.start():].lstrip()
     return raw, ""
+
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_MD_HEADING_RE = re.compile(r"#+\s")
+
+
+def _content_preview(raw: str | None, limit: int = 200) -> str:
+    """清單用預覽：去掉來源筆記區塊與 markdown/HTML 標記後取前 limit 字。"""
+    if not raw:
+        return ""
+    body, _ = _split_sources(raw)
+    plain = _HTML_TAG_RE.sub("", body)
+    plain = _MD_HEADING_RE.sub("", plain)
+    plain = re.sub(r"\s+", " ", plain).strip()
+    return plain[:limit]
 
 
 async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "auto"):
@@ -284,17 +299,28 @@ async def get_all_prerequisites(db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.get("", response_model=list[DraftOut])
+@router.get("", response_model=DraftList)
 async def list_drafts(
     type: str = Query("article", description="Filter by draft_type: article, gap, contradiction, insight"),
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
-    """只回傳已完成生成的草稿（不含 pending），可按 type 篩選"""
-    query = select(Draft).where(Draft.status != "pending")
-    # 使用 getattr 確保向下相容（draft_type 欄位可能尚未 migrate）
-    query = query.where(Draft.draft_type == type)
-    query = query.order_by(Draft.created_at.desc())
-    result = await db.execute(query)
+    """分頁回傳已完成生成的草稿（不含 pending），可按 type 篩選。
+
+    清單只含 preview（前 200 字），全文走 GET /drafts/{id}。
+    """
+    filters = (Draft.status != "pending", Draft.draft_type == type)
+    total = (
+        await db.execute(select(func.count()).select_from(Draft).where(*filters))
+    ).scalar() or 0
+    result = await db.execute(
+        select(Draft)
+        .where(*filters)
+        .order_by(Draft.created_at.desc())
+        .offset((page - 1) * size)
+        .limit(size)
+    )
     drafts = result.scalars().all()
     cluster_ids = [d.cluster_id for d in drafts if d.cluster_id]
     stats = await _cluster_stats_map(db, cluster_ids)
@@ -305,7 +331,13 @@ async def list_drafts(
         if isinstance(raw, list):
             all_linked.extend(str(cid) for cid in raw)
     cluster_names = await _cluster_names_map(db, all_linked) if all_linked else {}
-    return [_draft_dict_from_row(d, stats, cluster_names) for d in drafts]
+    items = []
+    for d in drafts:
+        row = _draft_dict_from_row(d, stats, cluster_names)
+        row.pop("content", None)
+        row["preview"] = _content_preview(d.content)
+        items.append(row)
+    return {"items": items, "total": int(total), "page": page, "size": size}
 
 
 @router.get("/{draft_id}", response_model=DraftOut)

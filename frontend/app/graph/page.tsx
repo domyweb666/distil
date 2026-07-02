@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { api, type GraphNode, type GraphEdge, type Note, type Draft, type DraftPrerequisiteEdge, type BlastRadius } from "@/lib/api";
+import { api, type GraphNode, type GraphEdge, type Note, type DraftListItem, type DraftPrerequisiteEdge, type BlastRadius } from "@/lib/api";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 
 // ─── colour palette for clusters ──────────────────────────────────────────────
@@ -510,7 +510,7 @@ export default function GraphPage() {
   // Article graph data
   const { data: articleDrafts } = useQuery({
     queryKey: ["drafts", "article"],
-    queryFn: () => api.drafts.list("article"),
+    queryFn: () => api.drafts.listAll("article"),
     staleTime: 60_000,
     enabled: mode === "articles",
   });
@@ -530,7 +530,7 @@ export default function GraphPage() {
       degreeMap.set(e.source_draft_id, (degreeMap.get(e.source_draft_id) ?? 0) + 1);
       degreeMap.set(e.target_draft_id, (degreeMap.get(e.target_draft_id) ?? 0) + 1);
     }
-    return articleDrafts.map((d: Draft) => ({
+    return articleDrafts.map((d: DraftListItem) => ({
       id: d.id,
       title: d.title ?? "(無標題)",
       summary: "",

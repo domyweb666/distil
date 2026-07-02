@@ -7,12 +7,12 @@ import { api } from "@/lib/api";
 export function AIInsightStrip() {
   const { data: gaps } = useQuery({
     queryKey: ["drafts", "gap"],
-    queryFn: () => api.drafts.list("gap"),
+    queryFn: () => api.drafts.listAll("gap"),
     staleTime: 60_000,
   });
   const { data: contras } = useQuery({
     queryKey: ["drafts", "contradiction"],
-    queryFn: () => api.drafts.list("contradiction"),
+    queryFn: () => api.drafts.listAll("contradiction"),
     staleTime: 60_000,
   });
 

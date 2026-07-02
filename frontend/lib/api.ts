@@ -194,7 +194,21 @@ export const api = {
     },
   },
   drafts: {
-    list: (type?: DraftType) => fetchAPI<Draft[]>(`/api/v1/drafts?type=${type ?? "article"}`, { timeoutMs: 60_000 }),
+    list: (type?: DraftType, page = 1, size = 100) =>
+      fetchAPI<DraftList>(`/api/v1/drafts?type=${type ?? "article"}&page=${page}&size=${size}`),
+    /** 迴圈抓完所有分頁（清單只含 preview，payload 很小）；既有頁面沿用陣列介面 */
+    listAll: async (type?: DraftType): Promise<DraftListItem[]> => {
+      const size = 100;
+      const first = await api.drafts.list(type, 1, size);
+      const items = [...first.items];
+      const totalPages = Math.ceil(first.total / size);
+      for (let p = 2; p <= totalPages; p++) {
+        const next = await api.drafts.list(type, p, size);
+        if (next.items.length === 0) break;
+        items.push(...next.items);
+      }
+      return items;
+    },
     get: (id: string) => fetchAPI<Draft>(`/api/v1/drafts/${id}`),
     update: (id: string, body: Partial<Draft>) =>
       fetchAPI<Draft>(`/api/v1/drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
@@ -390,6 +404,16 @@ export type Draft = {
   threshold_progress: number;
   created_at: string;
   updated_at: string;
+};
+
+/** 清單項：content 全文換成 preview（前 200 字），全文走 api.drafts.get(id) */
+export type DraftListItem = Omit<Draft, "content"> & { preview: string };
+
+export type DraftList = {
+  items: DraftListItem[];
+  total: number;
+  page: number;
+  size: number;
 };
 
 /** Claude 從樣本萃取出的結構化風格畫像 */
