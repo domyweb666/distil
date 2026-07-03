@@ -252,7 +252,10 @@ async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
     # Article 完成後自動接力 gap / contradiction / insight（在 db session 外排 task）。
     # 之前是「懶生成」：使用者打開頁面才觸發；加上 Bug（濾 status=="ready" 永遠空）
     # → 分析草稿永遠跑不出來。現在改為自動鏈式生成。
-    if draft_type == "article":
+    # 舊路徑落日（legacy_draft_auto_trigger=False）時連這條接力鏈也一併停用，
+    # 否則手動觸發的舊 article 仍會自動燒 token 生三篇分析，落日就不算數。
+    from app.config import settings as _settings
+    if draft_type == "article" and _settings.legacy_draft_auto_trigger:
         import asyncio as _asyncio
         _asyncio.create_task(generate_gap_for_cluster(cluster_id))
         _asyncio.create_task(generate_contradiction_for_cluster(cluster_id))

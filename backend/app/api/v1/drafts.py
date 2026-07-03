@@ -170,7 +170,14 @@ async def generate_analysis_drafts(db: AsyncSession = Depends(get_db)):
 
     Called when the user opens /gaps, /contradictions, or /insights so we only pay for AI
     when someone actually looks at the analysis — not on every cluster threshold crossing.
+
+    舊路徑落日（legacy_draft_auto_trigger=False）時整支停用：這個 endpoint 沒有走
+    debounce/門檻判斷，使用者一開分析頁就會批次幫「所有」缺分析的舊叢集補生成，
+    會持續跟 Leiden 新路徑搶 claude.exe 資源。
     """
+    if not settings.legacy_draft_auto_trigger:
+        return {"queued": 0, "already_exists": 0, "skipped": "legacy_draft_auto_trigger disabled"}
+
     from sqlalchemy import select, and_
     from app.models.cluster import TopicCluster
     import asyncio
