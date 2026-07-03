@@ -1,3 +1,5 @@
+import { parseUTC } from "./time";
+
 /** 筆記標題或內文預覽（後端可能回傳 null／缺欄位，避免 .slice 拋錯導致整頁白屏） */
 export function noteTitleOrPreview(
   note: { title?: string | null; raw_content?: string | null },
@@ -11,7 +13,7 @@ export function noteTitleOrPreview(
 }
 
 export function formatRelative(iso: string): string {
-  const d = new Date(iso);
+  const d = parseUTC(iso);
   const diff = Date.now() - d.getTime();
   const sec = Math.floor(diff / 1000);
   if (sec < 60) return "剛剛";

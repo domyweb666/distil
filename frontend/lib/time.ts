@@ -3,9 +3,20 @@
  * Uses Intl.RelativeTimeFormat where available.
  */
 
+/**
+ * 後端一律用 Python `datetime.utcnow().isoformat()`，字串沒有 'Z'／時區標記。
+ * JS 的 `new Date()` 對無時區標記的字串會當本地時間解析，導致顯示時間少了整個
+ * UTC 偏移量（台灣少 8 小時）。這裡補 'Z' 強制當 UTC 解析；已帶時區標記的字串維持原樣。
+ */
+export function parseUTC(iso: string): Date {
+  if (!iso) return new Date(NaN);
+  const hasTZ = /Z$|[+-]\d{2}:?\d{2}$/.test(iso);
+  return new Date(hasTZ ? iso : iso + "Z");
+}
+
 export function formatAgo(iso: string): string {
   const now = Date.now();
-  const then = new Date(iso).getTime();
+  const then = parseUTC(iso).getTime();
   const diffMs = now - then;
   const diffSec = Math.floor(diffMs / 1000);
   const diffMin = Math.floor(diffSec / 60);
@@ -17,7 +28,7 @@ export function formatAgo(iso: string): string {
   if (diffHr < 3) return `${diffHr} 小時前`;
 
   const now_d = new Date();
-  const then_d = new Date(iso);
+  const then_d = parseUTC(iso);
   const todayStart = new Date(now_d.getFullYear(), now_d.getMonth(), now_d.getDate());
   const yesterdayStart = new Date(todayStart.getTime() - 86_400_000);
 

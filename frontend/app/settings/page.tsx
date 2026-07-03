@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { parseUTC } from "@/lib/time";
 
 /* ─── Design system ─────────────────────────────────────────── */
 type Palette = "sanctuary" | "terra" | "nocturne" | "distil";
@@ -991,7 +992,7 @@ export default function SettingsPage() {
               );
             })}
             <div className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>
-              服務啟動時間：{new Date(tokenStats.started_at).toLocaleString("zh-TW")}
+              服務啟動時間：{parseUTC(tokenStats.started_at).toLocaleString("zh-TW")}
             </div>
           </div>
         ) : (

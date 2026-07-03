@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { API_PUBLIC_BASE } from "@/lib/api";
+import { parseUTC } from "@/lib/time";
 
 const API_BASE = API_PUBLIC_BASE;
 
@@ -72,7 +73,7 @@ async function triggerSync(service: string): Promise<SyncResult> {
 function fmtDate(iso: string | null): string {
   if (!iso) return "從未同步";
   try {
-    return new Date(iso).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" });
+    return parseUTC(iso).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" });
   } catch {
     return iso;
   }
