@@ -167,12 +167,13 @@ Draft prompt 的筆記正文**總預算**（字元）。`篇數 × draft_max_cha
 
 ---
 
-## 7.5 領域關係鳥瞰圖 / 覆蓋盤點旋鈕
+## 7.5 覆蓋盤點旋鈕
 
 | 旋鈕 | 預設 | 說明 |
 |------|------|------|
-| `domain_graph_similarity_threshold` | 0.5 | `GET /api/v1/graph/domains` 連邊門檻：兩領域 centroid cosine ≥ 此值才連一條邊。太低滿圖糊成一片，太高看不出關係。即時計算，不存邊。 |
 | `coverage_audit_model` | `claude-sonnet-4-6` | 領域覆蓋盤點（`POST /superclusters/{id}/coverage`）用的模型。需較廣世界知識判斷「還缺哪些面向」，預設 Sonnet 等級。 |
+
+> 註：`domain_graph_similarity_threshold`（領域鳥瞰圖連邊門檻）已隨「砍圖譜視覺層」移除。
 
 ---
 

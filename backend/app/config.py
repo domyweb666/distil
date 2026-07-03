@@ -301,13 +301,7 @@ class Settings:
         raw = get_setting("chat_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
 
-    # ── 領域關係鳥瞰圖 / 覆蓋盤點 旋鈕 ───────────────────────
-    @property
-    def domain_graph_similarity_threshold(self) -> float:
-        """領域鳥瞰圖：兩個 supercluster centroid 的 cosine 相似度超過此值才連一條邊。
-        太低 → 滿圖糊成一片；太高 → 看不出關係。預設 0.5。"""
-        return max(0.0, min(0.99, float(get_setting("domain_graph_similarity_threshold", "0.5"))))
-
+    # ── 覆蓋盤點 旋鈕 ───────────────────────
     @property
     def coverage_audit_model(self) -> str:
         """領域覆蓋盤點用的模型。需要較廣的世界知識來判斷『這主題還缺哪些面向』，

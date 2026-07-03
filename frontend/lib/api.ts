@@ -95,6 +95,7 @@ export const api = {
       tag_id?: string;
       exclude_status?: string;
       include_tags?: boolean;
+      connectivity?: "isolated" | "hub";
     }) => {
       const q = new URLSearchParams();
       if (params?.page) q.set("page", String(params.page));
@@ -104,6 +105,7 @@ export const api = {
       if (params?.tag_id) q.set("tag_id", params.tag_id);
       if (params?.exclude_status) q.set("exclude_status", params.exclude_status);
       if (params?.include_tags) q.set("include_tags", "true");
+      if (params?.connectivity) q.set("connectivity", params.connectivity);
       return fetchAPI<NoteList>(`/api/v1/notes?${q}`);
     },
     get: (id: string) => fetchAPI<Note>(`/api/v1/notes/${id}`),
@@ -304,10 +306,6 @@ export const api = {
       fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/coverage`, { method: "POST", timeoutMs: 120_000 }),
     getCoverage: (id: string) =>
       fetchAPI<CoverageAudit>(`/api/v1/superclusters/${id}/coverage`),
-  },
-  graph: {
-    domains: () =>
-      fetchAPI<DomainGraphData>("/api/v1/graph/domains"),
   },
   tags: {
     list: () => fetchAPI<TagItem[]>("/api/v1/tags"),
@@ -546,26 +544,6 @@ export type ClusterStats = {
   draft_debounce_minutes: number;
   notes_without_embedding: number;
   clusters: ClusterInfo[];
-};
-
-// ─── 領域關係鳥瞰圖（GET /graph/domains）──────────────────────
-export type DomainNode = {
-  id: string;
-  name: string;
-  cluster_count: number;
-  concept_score: number;
-  degree: number;
-};
-
-export type DomainEdge = {
-  source: string;
-  target: string;
-  similarity: number;
-};
-
-export type DomainGraphData = {
-  nodes: DomainNode[];
-  edges: DomainEdge[];
 };
 
 // ─── 缺口聚合（GET /superclusters/{id}/gaps）─────────────────

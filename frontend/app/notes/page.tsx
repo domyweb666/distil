@@ -28,6 +28,12 @@ const SRC_FILTERS = [
   { k: "image",   l: "圖片" },
 ] as const;
 
+// 連結度篩選（原知識圖譜的診斷視角，改成清單）：孤島＝沒連到任何筆記的失聯筆記；樞紐＝連最多的核心筆記
+const CONN_FILTERS = [
+  { k: "isolated", l: "孤島", icon: "scatter_plot", tip: "沒連到任何其他筆記的失聯筆記，適合回頭補救或清掉" },
+  { k: "hub",      l: "樞紐", icon: "hub",          tip: "連結數最多的核心筆記，多半是你反覆在想的主題" },
+] as const;
+
 function SegBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
@@ -81,10 +87,12 @@ function NotesPageContent() {
   };
 
   /* ── Server-side paginated notes ── */
-  const apiStatus = statusFilter !== "all" ? statusFilter : undefined;
+  const isConnFilter = statusFilter === "isolated" || statusFilter === "hub";
+  const apiStatus = (!isConnFilter && statusFilter !== "all") ? statusFilter : undefined;
+  const apiConnectivity = isConnFilter ? (statusFilter as "isolated" | "hub") : undefined;
   const { data: notesData, isFetching } = useQuery({
-    queryKey: ["notes", { page, size: pageSize, status: apiStatus, include_tags: true }],
-    queryFn: () => api.notes.list({ page, size: pageSize, status: apiStatus, include_tags: true }),
+    queryKey: ["notes", { page, size: pageSize, status: apiStatus, connectivity: apiConnectivity, include_tags: true }],
+    queryFn: () => api.notes.list({ page, size: pageSize, status: apiStatus, connectivity: apiConnectivity, include_tags: true }),
     staleTime: 20_000,
   });
 
@@ -278,6 +286,24 @@ function NotesPageContent() {
           >
             {dot && <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: 999, background: dot }} />}
             <span className="font-mono font-medium">{(statCounts[k] ?? 0).toLocaleString()}</span>
+            <span>{l}</span>
+          </button>
+        ))}
+        {/* 連結度篩選：孤島 / 樞紐（原知識圖譜診斷視角） */}
+        <span className="mx-1 self-center" style={{ width: 1, height: 18, background: "var(--line-2)" }} />
+        {CONN_FILTERS.map(({ k, l, icon, tip }) => (
+          <button
+            key={k}
+            onClick={() => changeStatus(k)}
+            title={tip}
+            className="flex items-center gap-1.5 px-3 h-8 rounded-full text-[12px] transition-colors"
+            style={{
+              background: statusFilter === k ? "var(--ink)" : "transparent",
+              color:      statusFilter === k ? "var(--paper)" : "var(--ink-2)",
+              border: "1px solid " + (statusFilter === k ? "var(--ink)" : "var(--line-2)"),
+            }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>{icon}</span>
             <span>{l}</span>
           </button>
         ))}

@@ -109,16 +109,40 @@ async def list_notes(
         description="排除此狀態（例如 error＝不列出分析失敗），與 status 並用時兩者皆生效",
     ),
     include_tags: bool = Query(False, description="是否一併回傳每筆筆記的標籤名稱列表"),
+    connectivity: str | None = Query(
+        None,
+        description="連結度篩選：isolated＝孤島（已分析但 0 連結）、hub＝樞紐（依連結數排序）",
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     offset = (page - 1) * size
     q = select(Note)
     q = _apply_list_filters(q, status, tag, tag_id, exclude_status)
 
+    # 連結度篩選（孤島/樞紐）：把原本埋在知識圖譜裡的診斷視角改成清單篩選
+    from app.models.connection import Connection as _Conn
+    from sqlalchemy import exists as _exists
+    order_clause = Note.updated_at.desc()
+    if connectivity in ("isolated", "hub"):
+        conn_exists = _exists().where(
+            (_Conn.source_note_id == Note.id) | (_Conn.target_note_id == Note.id)
+        )
+        if connectivity == "isolated":
+            # 只算「已分析完卻仍 0 連結」的筆記；pending/processing 只是還沒分析，不算孤島
+            q = q.where(~conn_exists).where(Note.status.in_(["ready", "linking_pending"]))
+        else:  # hub：依連結數由多到少
+            deg = (
+                select(func.count()).select_from(_Conn)
+                .where((_Conn.source_note_id == Note.id) | (_Conn.target_note_id == Note.id))
+                .scalar_subquery()
+            )
+            q = q.where(conn_exists)
+            order_clause = deg.desc()
+
     total_q = select(func.count()).select_from(q.subquery())
     total = (await db.execute(total_q)).scalar_one()
 
-    q = q.order_by(Note.updated_at.desc()).offset(offset).limit(size)
+    q = q.order_by(order_clause).offset(offset).limit(size)
     notes = (await db.execute(q)).scalars().all()
 
     # 批量查詢每個筆記的連結數（source / target 各一次 GROUP BY，避免逐筆 N+1）

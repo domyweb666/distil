@@ -22,7 +22,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.db.session import init_db
-from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, dedup, export, tags, capture, chat, clusters, graph, superclusters, integrations, writing_styles
+from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, dedup, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles
 
 # 讓 app 所有模組的 log 都能顯示在 uvicorn 的 console
 logging.basicConfig(
@@ -75,7 +75,6 @@ app.include_router(capture.router,                prefix="/api/v1/capture",     
 app.include_router(chat.router,                   prefix="/api/v1/chat",           tags=["chat"])
 app.include_router(clusters.router,               prefix="/api/v1/clusters",       tags=["clusters"])
 app.include_router(superclusters.router,          prefix="/api/v1/superclusters",  tags=["superclusters"])
-app.include_router(graph.router,                  prefix="/api/v1/graph",          tags=["graph"])
 app.include_router(integrations.router,           prefix="/api/v1/integrations",   tags=["integrations"])
 app.include_router(writing_styles.router,         prefix="/api/v1/writing-styles", tags=["writing-styles"])
 
