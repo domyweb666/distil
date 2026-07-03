@@ -92,6 +92,7 @@ async def init_db():
         ("notes", "title", "TEXT"),
         ("notes", "error_message", "TEXT"),
         ("notes", "text_cleaned", "BOOLEAN"),
+        ("notes", "content_hash", "VARCHAR(64)"),
         ("drafts", "draft_type", "VARCHAR(20) DEFAULT 'article'"),
         ("drafts", "cluster_ids", "JSON"),
         ("topic_clusters", "supercluster_id", "VARCHAR(36)"),
@@ -125,6 +126,29 @@ async def init_db():
     except Exception as exc:
         _mig_logger.warning("Migration: failed to update text_cleaned defaults: %s", exc)
 
+    # Step 2b: 回填既有筆記的 content_hash（統一匯入去重用）。
+    # Python 端計算（SQLite 無 sha256，故不走 SQL），分批處理；空內容存 '' 避免重掃無限迴圈。
+    try:
+        from app.services.ingestion.text_cleaner import content_hash as _chash
+        total_filled = 0
+        while True:
+            async with _engine.begin() as conn:
+                rows = (await conn.execute(
+                    text("SELECT id, raw_content FROM notes WHERE content_hash IS NULL LIMIT 500")
+                )).fetchall()
+                if not rows:
+                    break
+                params = [{"h": (_chash(raw or "") or ""), "id": rid} for rid, raw in rows]
+                # 一次 executemany，避免逐筆 round-trip（近萬筆時明顯較快）
+                await conn.execute(text("UPDATE notes SET content_hash = :h WHERE id = :id"), params)
+                total_filled += len(rows)
+                if len(rows) < 500:
+                    break
+        if total_filled:
+            _mig_logger.info("Migration: backfilled content_hash for %d notes", total_filled)
+    except Exception as exc:
+        _mig_logger.warning("Migration: content_hash backfill failed: %s", exc)
+
     # Step 3: 建立索引，加速刪除和查詢
     indexes = [
         "CREATE INDEX IF NOT EXISTS idx_connections_source ON connections(source_note_id)",
@@ -133,6 +157,7 @@ async def init_db():
         "CREATE INDEX IF NOT EXISTS idx_cluster_notes_cluster ON topic_cluster_notes(cluster_id)",
         "CREATE INDEX IF NOT EXISTS idx_note_tags_note ON note_tags(note_id)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status)",
+        "CREATE INDEX IF NOT EXISTS idx_notes_content_hash ON notes(content_hash)",
         "CREATE INDEX IF NOT EXISTS idx_notes_text_cleaned ON notes(text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status_cleaned ON notes(status, text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_embedding ON notes(status) WHERE embedding IS NULL",

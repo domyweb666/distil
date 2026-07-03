@@ -4,6 +4,7 @@ Handles Google Keep HTML exports, HTML entities, raw CSS blocks, and more.
 """
 import re
 import html
+import unicodedata
 
 
 def clean_text(raw: str) -> str:
@@ -210,3 +211,95 @@ def is_garbage(text: str) -> tuple[bool, str]:
         return True, "有效文字比例過低"
 
     return False, ""
+
+
+# ─── Shared ingestion helpers (used by every import entry point) ───────────────
+
+def count_words(text: str) -> int:
+    """統一的字數計算：CJK 逐字計、拉丁文以 token 計。
+    取代各入口散落的 len(text)（字元數），避免 word_count 語意分歧。"""
+    if not text:
+        return 0
+    cjk = len(re.findall(r'[一-鿿㐀-䶿]', text))
+    latin = len(re.findall(r'[A-Za-z0-9]+', text))
+    return cjk + latin
+
+
+def normalize_for_hash(text: str) -> str:
+    """把文字正規化成去重用的比對鍵：Unicode NFKC、壓縮所有空白、去頭尾。
+    不改大小寫（中文無大小寫，英文大小寫視為不同內容）。"""
+    if not text:
+        return ""
+    t = unicodedata.normalize("NFKC", text)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
+def content_hash(text: str) -> str:
+    """內容去重指紋：normalize_for_hash 後取 sha256。空字串回空字串（不當重複）。"""
+    import hashlib
+    norm = normalize_for_hash(text)
+    if not norm:
+        return ""
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+
+
+def decode_bytes(content: bytes) -> tuple[str, str, bool]:
+    """把未知編碼的 bytes 解成文字，回傳 (text, encoding_used, lossy)。
+
+    順序：BOM 偵測（UTF-8/16/32）→ charset-normalizer 偵測（涵蓋 Shift-JIS/
+    EUC-KR/GBK 等）→ 舊有固定鏈 → 最後才 errors='replace'。
+    lossy=True 代表最後被迫用替代字元，內容可能損壞（呼叫端應標記，別靜默）。
+    """
+    if not content:
+        return "", "empty", False
+
+    # 1. BOM sniffing — 最可靠，優先。用不帶端序的 codec（utf-16/utf-32）
+    #    讓 Python 依 BOM 自動判端序「並去掉 BOM 字元」，避免正文殘留 ﻿。
+    #    UTF-32 的 BOM 要排在 UTF-16 之前（\xff\xfe 是 \xff\xfe\x00\x00 的前綴）。
+    boms = [
+        (b"\xef\xbb\xbf", "utf-8-sig"),
+        (b"\xff\xfe\x00\x00", "utf-32"),
+        (b"\x00\x00\xfe\xff", "utf-32"),
+        (b"\xff\xfe", "utf-16"),
+        (b"\xfe\xff", "utf-16"),
+    ]
+    for bom, enc in boms:
+        if content.startswith(bom):
+            try:
+                return content.decode(enc), enc, False
+            except Exception:
+                break
+
+    # 2. charset-normalizer 自動偵測（已裝，涵蓋 CJK/歐語）
+    try:
+        from charset_normalizer import from_bytes
+        best = from_bytes(content).best()
+        if best is not None:
+            enc = (best.encoding or "utf-8").lower()
+            return str(best), enc, False
+    except Exception:
+        pass
+
+    # 3. 固定鏈（保留舊行為當保險）
+    for enc in ("utf-8", "utf-8-sig", "big5", "gbk", "shift_jis", "euc-kr", "latin-1"):
+        try:
+            return content.decode(enc), enc, False
+        except Exception:
+            continue
+
+    # 4. 最後手段：replace（有損，回報 lossy=True）
+    return content.decode("utf-8", errors="replace"), "utf-8/replace", True
+
+
+def clean_text_report(raw: str) -> tuple[str, float]:
+    """呼叫 clean_text，另外回傳「被清掉的字元比例」。
+    比例偏高（例如 >0.6）代表可能誤刪正文，匯入端可據此標記 heavily_cleaned，
+    讓內容被大幅刪改這件事「看得見」，而不是靜默發生。"""
+    if not raw or not raw.strip():
+        return clean_text(raw), 0.0
+    before = len(normalize_for_hash(raw))
+    cleaned = clean_text(raw)
+    after = len(normalize_for_hash(cleaned))
+    removed_ratio = 0.0 if before == 0 else max(0.0, (before - after) / before)
+    return cleaned, removed_ratio

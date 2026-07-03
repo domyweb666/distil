@@ -42,6 +42,8 @@ class Note(Base):
     source_type: Mapped[str] = mapped_column(String(20), default="text")
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     file_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # 內容去重指紋（normalize_for_hash + sha256）。統一匯入層用它做跨入口去重。
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # Embedding stored via pgvector
     embedding: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
     concept_count: Mapped[int] = mapped_column(Integer, default=0)

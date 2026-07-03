@@ -50,9 +50,9 @@ async def universal_capture_webhook(
     if required_token:
         auth_header = authorization or ""
         bearer_token = auth_header.replace("Bearer ", "") if "Bearer" in auth_header else auth_header
-        
+
         is_authenticated = (
-            bearer_token == required_token or 
+            bearer_token == required_token or
             x_telegram_bot_api_secret_token == required_token
         )
         if not is_authenticated:
@@ -60,6 +60,13 @@ async def universal_capture_webhook(
             query_token = request.query_params.get("token")
             if query_token != required_token:
                 raise HTTPException(status_code=401, detail="Unauthorized capture request")
+    else:
+        # 未設定 capture_api_token → 端點完全開放。本機開發可接受，但對外部署是風險。
+        # 明確記警告，讓「沒設 token」這件事看得見，而不是靜默開門。
+        logger.warning(
+            "capture webhook 未設定 capture_api_token，正在接受未驗證的建立筆記請求 "
+            "(from %s) — 對外部署請務必設定 token", request.client.host if request.client else "?"
+        )
 
     # 2. Parse Payload
     try:
@@ -101,23 +108,32 @@ async def universal_capture_webhook(
 
     logger.info(f"Capture API received: type={source_type}, text_len={len(extracted_text)}")
 
-    # 與「清理文字」API 一致：伺服器端先做 clean_text 並標記已清理，再交背景 worker 做 Stage 1（不繞過 text_cleaned 閘門）
-    from app.services.ingestion.text_cleaner import clean_text
+    # 走統一匯入層：清洗 + 去重 + 一致的 word_count。速記屬「刻意輸入」，
+    # run_garbage_check=False 只擋全空、保留短句原意（不套 <5 字/裸網址垃圾判定）。
+    from app.services.ingestion.ingest import ingest_note
 
-    cleaned = clean_text(extracted_text)
-
-    note = Note(
-        raw_content=cleaned,
+    outcome = await ingest_note(
+        db,
+        raw_content=extracted_text,
         source_type=source_type,
         source_url=source_url,
-        status="pending",
-        text_cleaned=True,
-        word_count=len(cleaned),
+        already_clean=False,
+        run_garbage_check=False,
+        dedup=True,
+        dedup_by_url=False,  # 擴充/速記剪貼：同文章網址可帶不同段落，只靠 content_hash 去重
     )
-    db.add(note)
+
+    if outcome.status == "duplicate":
+        await db.rollback()
+        return {"status": "duplicate", "reason": outcome.detail or "內容已存在"}
+    if outcome.status != "created":
+        await db.rollback()
+        return {"status": "ignored", "reason": "清理後內容為空"}
+
     await db.commit()
-    await db.refresh(note)
-    
+
+    from sqlalchemy import select
+    note = (await db.execute(select(Note).where(Note.id == outcome.note_id))).scalar_one()
     return {
         "status": "success",
         "note_id": str(note.id),

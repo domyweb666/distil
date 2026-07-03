@@ -132,6 +132,25 @@ worker / service
 
 全部走 async；SSE 推播在 `main.py` 掛載。
 
+### 7.1 統一匯入層（5 入口 → `ingest_note`）
+
+所有筆記入庫只走一條路：`backend/app/services/ingestion/ingest.py` 的 `ingest_note()`。五個入口全呼叫它，不各自寫入庫邏輯：
+
+| 入口 | 檔案 | 說明 |
+| --- | --- | --- |
+| 批量檔案匯入 | `api/v1/import_notes.py` | ZIP / ENEX / JSON / CSV，逐檔一個 savepoint |
+| 單筆速記 | `api/v1/capture.py` | Telegram / 擴充 / Shortcuts webhook |
+| 手動建立 | `api/v1/notes.py` | UI 新增 |
+| 檔案 / URL 上傳 | `api/v1/uploads.py` | 佔位 note，抽取在 `process_note` |
+| Notion / Readwise 同步 | `workers/tasks/sync_*.py` | worker 定期拉 |
+
+`ingest_note()` 負責：清洗（`clean_text`）、垃圾判定（`is_garbage`，選用）、content_hash 去重、標籤 / 附件、寫入 `status=pending`。回傳 `IngestOutcome(status=created|duplicate|skipped, content_hash, heavily_cleaned, ...)`。
+
+- **去重契約**：`Note.content_hash`（sha256，`init_db` 遷移 + 回填）是主要去重鍵。`dedup_by_url` 只給同步來源用（URL 即身分）；手動 / 速記關掉它，因為同一網址可以帶不同段落。**同批去重集（`seen_hashes`）只在 savepoint 成功提交後由呼叫端 `add`**，不可在 `ingest_note` 內先加——回滾殘留會讓後續相同內容被誤判重複而遺失（見 [`lessons_learned.md`](lessons_learned.md#匯入--ingestion)）。
+- **透明化契約**：parser 一律回 `ParseResult(notes, dropped: list[DropRecord])`，`DropRecord` 帶 `reason`（unsupported_ext / empty_content / parse_error / duplicate / nested_truncated / junk …）。`ImportResult.total_found` 是**使用者實際提交數**（`imported + 所有 dropped`），不是 parser 存活數；每個沒進來的檔都有具名理由回傳前端，不靜默消失。計數桶全部從 `by_reason` 導出，保證加總一致。
+- **格式覆蓋**：`bulk_import.py` 支援 md / txt / html / pdf / docx / rtf / csv / 圖片(OCR) + 巢狀 ZIP 遞迴（`MAX_ZIP_DEPTH` + 解壓總量 budget 擋 zip bomb）。HTML / ENML 保留連結網址與表格結構。
+- **同步游標**：Readwise 只在零錯誤時推進 `last_cursor`（否則暫時失敗的書會被永久跳過）；Notion 用 `last_edited_time` 浮水印增量同步，掃到浮水印就早停，尾端未掃完時不推進、誠實回報。
+
 ---
 
 ## 8. 前端（簡述）

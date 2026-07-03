@@ -187,7 +187,7 @@ export const api = {
       form.append("source_type", source_type);
       return fetch(`${API_BASE}/api/v1/uploads/url`, { method: "POST", body: form }).then((r) => r.json());
     },
-    bulkImport: (blob: Blob, filename = "import.zip") => {
+    bulkImport: (blob: Blob, filename = "import.zip"): Promise<ImportResult> => {
       const form = new FormData();
       form.append("file", blob, filename);
       return fetch(`${API_BASE}/api/v1/import`, { method: "POST", body: form }).then((r) => r.json());
@@ -371,6 +371,22 @@ export type Note = {
 };
 
 export type NoteList = { items: Note[]; total: number; page: number; size: number };
+
+export type ImportDroppedItem = { name: string; reason: string; label: string; detail: string };
+
+export type ImportResult = {
+  total_found: number;
+  imported: number;
+  duplicates: number;
+  skipped: number;
+  dropped: number;
+  attachments_saved: number;
+  attachments_failed: number;
+  by_reason: Record<string, number>;
+  details: ImportDroppedItem[];
+  warnings: ImportDroppedItem[];
+  note_ids: string[];
+};
 
 export type NoteConnection = {
   note: Note;

@@ -2,32 +2,88 @@
 
 import { useState, useRef, useCallback } from "react";
 import { useQueryClient, useQueries, useMutation } from "@tanstack/react-query";
-import { api, API_PUBLIC_BASE, type Note } from "@/lib/api";
+import { api, API_PUBLIC_BASE, type Note, type ImportResult } from "@/lib/api";
 import JSZip from "jszip";
 
-const ACCEPT = ".zip,.enex,.json,.txt,.md,.html,.csv,.pdf";
+const ACCEPT = ".zip,.enex,.json,.txt,.md,.html,.csv,.pdf,.docx,.rtf";
 
-const BULK_EXTS = new Set([".zip", ".enex"]);
+// .json / .csv（Readwise 匯出）也是多筆匯入，交給 /import；否則會被單檔上傳的 415 擋掉
+const BULK_EXTS = new Set([".zip", ".enex", ".json", ".csv"]);
 
 function isBulkFile(file: File) {
   const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
   return BULK_EXTS.has(ext);
 }
 
-function UploadResult({ result }: { result: { ok: boolean; message: string; noteId?: string } }) {
+function UploadResult({ result }: { result: { ok: boolean; message: string; result?: ImportResult } }) {
+  const [open, setOpen] = useState(false);
+  const detail = result.result;
+  // reason 代碼 → 中文標籤（用回傳明細自帶的 label 建表，找不到就顯示代碼）
+  const labelMap: Record<string, string> = {};
+  for (const d of [...(detail?.details ?? []), ...(detail?.warnings ?? [])]) labelMap[d.reason] = d.label;
+  const reasons = detail ? Object.entries(detail.by_reason).filter(([, c]) => c > 0) : [];
+  const hasDetail = !!detail && (reasons.length > 0 || (detail.warnings?.length ?? 0) > 0);
+
   return (
     <div
-      className="rounded-xl px-4 py-3 flex items-start gap-2.5 text-[13px]"
+      className="rounded-xl px-4 py-3 text-[13px]"
       style={{
         background: result.ok ? "var(--accent-soft)" : "rgba(181,68,58,0.07)",
         color: result.ok ? "var(--accent)" : "#96362e",
         border: `1px solid ${result.ok ? "var(--accent)" : "rgba(181,68,58,.25)"}`,
       }}
     >
-      <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
-        {result.ok ? "check_circle" : "error"}
-      </span>
-      <span>{result.message}</span>
+      <div className="flex items-start gap-2.5">
+        <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
+          {result.ok ? "check_circle" : "error"}
+        </span>
+        <span className="flex-1">{result.message}</span>
+        {hasDetail && (
+          <button
+            onClick={() => setOpen((v) => !v)}
+            className="shrink-0 font-mono text-[11px] underline underline-offset-2"
+            style={{ color: "var(--ink-3)" }}
+          >
+            {open ? "收合" : "看明細"}
+          </button>
+        )}
+      </div>
+
+      {hasDetail && open && (
+        <div className="mt-2.5 pl-[26px] space-y-2">
+          {/* 各理由計數 */}
+          <div className="flex flex-wrap gap-1.5">
+            {reasons.map(([reason, count]) => (
+              <span
+                key={reason}
+                className="chip text-[10px] px-2 py-0.5 rounded-full"
+                style={{ background: "rgba(0,0,0,.04)", color: "var(--ink-2)" }}
+              >
+                {(labelMap[reason] ?? reason)} · {count}
+              </span>
+            ))}
+          </div>
+          {/* 逐項明細（前 30 筆） */}
+          {detail!.details.length > 0 && (
+            <ul className="space-y-0.5 font-mono text-[11px]" style={{ color: "var(--ink-3)" }}>
+              {detail!.details.slice(0, 30).map((d, i) => (
+                <li key={i} className="truncate">
+                  · {d.name} — {d.label}{d.detail ? `（${d.detail}）` : ""}
+                </li>
+              ))}
+              {detail!.details.length > 30 && (
+                <li style={{ color: "var(--ink-4)" }}>…還有 {detail!.details.length - 30} 筆</li>
+              )}
+            </ul>
+          )}
+          {/* 已匯入但有示警（編碼可疑、大幅清洗、附件失敗） */}
+          {(detail!.warnings?.length ?? 0) > 0 && (
+            <div className="text-[11px]" style={{ color: "#96362e" }}>
+              ⚠ {detail!.warnings.length} 筆已匯入但有示警（{detail!.warnings.slice(0, 3).map((w) => w.label).join("、")}）
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -129,7 +185,7 @@ function ImportPreviewCard({
 export default function ImportPage() {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [results, setResults] = useState<{ ok: boolean; message: string }[]>([]);
+  const [results, setResults] = useState<{ ok: boolean; message: string; result?: ImportResult }[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dirInputRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
@@ -162,7 +218,7 @@ export default function ImportPage() {
   );
   const junkCount = doneNotes.filter((n) => n.status === "junk").length;
 
-  const addResult = (r: { ok: boolean; message: string }) =>
+  const addResult = (r: { ok: boolean; message: string; result?: ImportResult }) =>
     setResults((prev) => [r, ...prev]);
 
   // Single-file upload (PDF, image, text, etc.)
@@ -195,16 +251,22 @@ export default function ImportPage() {
       setUploading(true);
       try {
         const res = await api.uploads.bulkImport(blob, label);
-        if (res?.note_ids?.length) {
+        if (res && typeof res.total_found === "number") {
+          const parts = [`提交 ${res.total_found}`, `匯入 ${res.imported}`];
+          if (res.duplicates) parts.push(`重複 ${res.duplicates}`);
+          if (res.skipped) parts.push(`略過 ${res.skipped}`);
+          if (res.dropped) parts.push(`丟棄 ${res.dropped}`);
+          if (res.attachments_saved) parts.push(`附件 ${res.attachments_saved}`);
           addResult({
-            ok: true,
-            message: `✓ ${label}：找到 ${res.total_found} 筆，成功匯入 ${res.imported} 筆${res.skipped ? `，略過 ${res.skipped} 筆` : ""}`,
+            ok: res.imported > 0 || res.duplicates > 0,
+            message: `${res.imported > 0 ? "✓" : "•"} ${label}：${parts.join("，")}`,
+            result: res,
           });
-          addImportedIds(res.note_ids);
+          if (res.note_ids.length) addImportedIds(res.note_ids);
           qc.invalidateQueries({ queryKey: ["notes"] });
           qc.invalidateQueries({ queryKey: ["notes-stats"] });
-        } else if (res?.detail) {
-          addResult({ ok: false, message: res.detail });
+        } else if ((res as unknown as { detail?: string })?.detail) {
+          addResult({ ok: false, message: (res as unknown as { detail: string }).detail });
         } else {
           addResult({ ok: false, message: `${label} 找不到可匯入的筆記` });
         }
@@ -238,7 +300,10 @@ export default function ImportPage() {
       setUploading(true);
       try {
         const zip = new JSZip();
-        const SUPPORTED = new Set([".md", ".txt", ".html", ".pdf", ".json", ".csv"]);
+        const SUPPORTED = new Set([
+          ".md", ".markdown", ".txt", ".html", ".htm", ".pdf", ".json", ".csv", ".docx", ".rtf",
+          ".png", ".jpg", ".jpeg", ".webp", ".gif",
+        ]);
         let count = 0;
         for (const file of Array.from(files)) {
           const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
@@ -304,7 +369,7 @@ export default function ImportPage() {
             {uploading ? "處理中⋯" : "拖曳或點擊選取檔案"}
           </p>
           <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>
-            ZIP · ENEX · JSON · MD · TXT · HTML · CSV · PDF
+            ZIP · ENEX · JSON · MD · TXT · HTML · CSV · PDF · DOCX · RTF
           </p>
         </div>
         <input
@@ -344,7 +409,8 @@ export default function ImportPage() {
       >
         <span style={{ color: "var(--ink-2)", fontWeight: 500 }}>支援格式：</span>
         {" "}Evernote（.enex）· Notion ZIP · Google Keep JSON · Apple Notes HTML ·
-        Obsidian/Logseq vault（選資料夾）· Markdown / 純文字 / PDF
+        Obsidian/Logseq vault（選資料夾）· Markdown / 純文字 / PDF / Word（.docx）/ RTF ·
+        巢狀 ZIP · 圖片（自動 OCR）
       </div>
 
       {/* Results */}

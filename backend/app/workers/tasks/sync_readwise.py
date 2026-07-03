@@ -1,6 +1,10 @@
 """
 Readwise sync worker task.
 Pulls new/updated highlights from Readwise API, creates Note + NoteTag records.
+
+修正：只有整批「零錯誤」才把 last_cursor 推進到 now()；一旦有書處理失敗就保留舊游標，
+讓暫時失敗的書下次仍落在 updatedAfter 視窗內被重試，而不是被永久略過。
+去重改走 content_hash / source_url（統一匯入層），修正原本「同名書摘互相蓋掉」的 bug。
 """
 import logging
 from datetime import datetime
@@ -18,11 +22,8 @@ async def run_readwise_sync(row: Integration) -> dict:
     """
     from app.services.integrations.readwise_client import fetch_highlights
     from app.services.ingestion.readwise_parser import _book_to_note
-    from app.services.ingestion.text_cleaner import clean_text
+    from app.services.ingestion.ingest import ingest_note
     from app.db.session import AsyncSessionLocal
-    from app.models.note import Note
-    from app.models.tag import Tag, NoteTag
-    from sqlalchemy import select
 
     token = row.token
     updated_after = row.last_cursor  # ISO timestamp of last sync
@@ -35,10 +36,10 @@ async def run_readwise_sync(row: Integration) -> dict:
         logger.error(f"Readwise fetch failed: {exc}")
         return {"ok": False, "error": str(exc)}
 
-    imported = 0
-    skipped = 0
+    imported = skipped = duplicates = errors = 0
 
     async with AsyncSessionLocal() as db:
+        seen_hashes: set[str] = set()
         tag_cache: dict[str, str] = {}
 
         for book in books:
@@ -47,58 +48,44 @@ async def run_readwise_sync(row: Integration) -> dict:
                 skipped += 1
                 continue
 
-            text = clean_text(item.get("content", ""))
-            if not text or len(text) < 10:
-                skipped += 1
+            try:
+                async with db.begin_nested():
+                    outcome = await ingest_note(
+                        db,
+                        raw_content=item.get("content", ""),
+                        source_type="readwise",
+                        title=item.get("title"),
+                        source_url=item.get("source_url"),
+                        tags=item.get("tags") or [],
+                        already_clean=False,
+                        run_garbage_check=True,
+                        dedup=True,
+                        seen_hashes=seen_hashes,
+                        tag_cache=tag_cache,
+                    )
+            except Exception as exc:
+                logger.warning(f"Readwise ingest failed for '{item.get('title')}': {exc}")
+                errors += 1
                 continue
 
-            title = (item.get("title") or "").strip()[:200] or None
-            source_url = (item.get("source_url") or "").strip()[:2048] or None
-
-            # Deduplicate: skip if a note with same title+source already exists
-            dup = (await db.execute(
-                select(Note).where(Note.title == title, Note.source_type == "readwise").limit(1)
-            )).scalar_one_or_none()
-            if dup:
+            if outcome.status == "created":
+                imported += 1
+                if outcome.content_hash:
+                    seen_hashes.add(outcome.content_hash)
+            elif outcome.status == "duplicate":
+                duplicates += 1
+            else:
                 skipped += 1
-                continue
-
-            note = Note(
-                raw_content=text,
-                source_type="readwise",
-                title=title,
-                source_url=source_url,
-                status="pending",
-                text_cleaned=True,
-            )
-            db.add(note)
-            await db.flush()
-
-            for tag_name in (item.get("tags") or []):
-                tag_name = str(tag_name).strip()[:100]
-                if not tag_name:
-                    continue
-                if tag_name not in tag_cache:
-                    existing = (await db.execute(select(Tag).where(Tag.name == tag_name))).scalar_one_or_none()
-                    if existing:
-                        tag_cache[tag_name] = existing.id
-                    else:
-                        new_tag = Tag(name=tag_name)
-                        db.add(new_tag)
-                        await db.flush()
-                        tag_cache[tag_name] = new_tag.id
-                db.add(NoteTag(note_id=note.id, tag_id=tag_cache[tag_name]))
-
-            imported += 1
 
         await db.commit()
 
-    # Update sync cursor to now
     now = datetime.utcnow().isoformat()
     row.last_synced_at = now
-    row.last_cursor = now
-    row.error_message = None
+    # 只有零錯誤才推進游標；有失敗就保留舊 cursor，讓失敗的書下次重試
+    if errors == 0:
+        row.last_cursor = now
+    row.error_message = None if errors == 0 else f"{errors} 本書同步失敗，將於下次重試"
     row.updated_at = now
 
-    logger.info(f"Readwise sync done: imported={imported}, skipped={skipped}")
-    return {"ok": True, "imported": imported, "skipped": skipped}
+    logger.info(f"Readwise sync done: imported={imported}, duplicates={duplicates}, skipped={skipped}, errors={errors}")
+    return {"ok": True, "imported": imported, "duplicates": duplicates, "skipped": skipped, "errors": errors}

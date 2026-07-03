@@ -143,6 +143,27 @@
 
 ---
 
+## 🔴 匯入 / Ingestion
+
+### 匯入計數要在 parser 丟棄「之前」數，否則靜默漏算
+
+- **現象**：使用者匯入 100 個檔，前端顯示「找到 70、匯入 70、略過 0」，另外 30 個檔沒進來也沒任何說明
+- **根因**：`ImportResult.total_found` 用 `len(parsed_notes)` 計算，而 `parsed_notes` 是 parser **丟棄完之後**的存活清單。不支援副檔名、空內容、解析例外全在進清單前就消失，既不進 total_found 也不進 skipped
+- **做法**：
+  - parser 回傳 `ParseResult(notes, dropped)`，每個丟棄項帶 `DropRecord(reason)`
+  - `total_found = imported + len(dropped_records)`（真實提交數），不是存活數
+  - 顯示桶（duplicates / skipped / dropped）全部從 `by_reason` 導出，別各自用獨立 counter，否則 parse 階段和 loop 階段的丟棄會對不起來
+- **禁忌**：不要用「四個顯示桶相加」當 total_found——parse 階段的 empty/junk 不在任何 loop counter 裡，會被漏掉（這個 bug 重構時犯過第二次，靠對抗式審查才抓到）
+
+### in-memory 同批去重集不能在 savepoint 內先寫
+
+- **現象**：兩筆相同內容，第一筆寫入時因並發標籤 UNIQUE 撞車回滾，第二筆被判「同批重複」略過——結果兩筆都沒進 DB，內容永久遺失
+- **根因**：`ingest_note` 在 `db.flush()` 後、標籤 / 附件寫入前就 `seen_hashes.add(h)`。標籤 flush 撞 `Tag.name` UNIQUE 時 `begin_nested()` savepoint 回滾了 note INSERT，但 in-memory set 不會跟著回滾，殘留的 hash 讓後續相同內容誤判重複
+- **做法**：hash 只在 savepoint **成功提交後**由呼叫端加。`ingest_note` 把 `content_hash` 放進 `IngestOutcome` 回傳，呼叫端在 `status==created` 分支才 `seen_hashes.add(outcome.content_hash)`
+- **禁忌**：任何「非交易性副作用」（in-memory set、外部計數、發通知）都不要放在 savepoint / transaction 裡的可失敗點之前
+
+---
+
 ## 🔴 DB / Migration
 
 ### Alembic migration 檔存在 ≠ 實際 DB 有跑過（search 500 半年沒人發現）

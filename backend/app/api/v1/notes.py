@@ -66,35 +66,34 @@ def _apply_list_filters(
 async def create_note(payload: NoteCreate, db: AsyncSession = Depends(get_db)):
     """建立筆記：先以與「清理文字」相同的規則正規化（去 HTML/CSS、簡轉繁等），
     僅將整理後的正文寫入資料庫並標記 text_cleaned，再交由背景 worker 做 Stage 1。"""
-    from app.services.ingestion.text_cleaner import clean_text
+    from app.services.ingestion.ingest import ingest_note
 
     raw_text = payload.raw_content.strip()
 
     if raw_text.startswith("http") and " " not in raw_text:
         raise HTTPException(status_code=400, detail="系統判斷這只是單一網址，已擋截儲存")
 
-    cleaned = clean_text(raw_text)
-    if not cleaned or not cleaned.strip():
-        raise HTTPException(status_code=400, detail="清理後正文為空，請輸入有效內容")
-
-    existing = await db.execute(select(Note).where(Note.raw_content == cleaned).limit(1))
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="資料庫內已存在完全相同的文字 (自動去重)")
-
-    fallback_title = (payload.external_title or "").strip()[:200] or None
-    note = Note(
-        raw_content=cleaned,
+    # 走統一匯入層：清洗 + content_hash 去重 + 一致的 word_count。
+    # 手動建立屬刻意輸入，run_garbage_check=False（保留短句），但空/重複仍回硬錯誤。
+    outcome = await ingest_note(
+        db,
+        raw_content=raw_text,
         source_type=payload.source_type,
         source_url=payload.source_url,
-        text_cleaned=True,
-        word_count=len(cleaned),
-        title=fallback_title,
+        title=payload.external_title,
+        already_clean=False,
+        run_garbage_check=False,
+        dedup=True,
+        dedup_by_url=False,  # 手動建立：同網址不同段落是合法新內容，只靠 content_hash 去重
     )
-    db.add(note)
-    await db.commit()
-    await db.refresh(note)
+    if outcome.status == "skipped":
+        raise HTTPException(status_code=400, detail="清理後正文為空，請輸入有效內容")
+    if outcome.status == "duplicate":
+        raise HTTPException(status_code=409, detail="資料庫內已存在完全相同的文字 (自動去重)")
 
-    result = await db.execute(select(Note).where(Note.id == note.id))
+    await db.commit()
+
+    result = await db.execute(select(Note).where(Note.id == outcome.note_id))
     return _to_note_out(result.scalar_one())
 
 

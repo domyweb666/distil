@@ -10,20 +10,22 @@ Supports two export formats:
 
 Merging strategy: one note per book/article.
 All highlights from the same source are concatenated with separators.
+
+CSV 分組鍵用 (Title, Author, URL) 複合鍵 —— 修正「同名不同作者被併成一筆」的 bug。
+parse_readwise 回傳統一的 ParseResult（notes + dropped）。
 """
 import csv
 import io
 import json
 import logging
 
+from app.services.ingestion.ingest import ParseResult, DropRecord, DropReason
+
 logger = logging.getLogger(__name__)
 
 
-def parse_readwise(content: bytes, filename: str = "") -> list[dict]:
-    """
-    Auto-detect JSON or CSV and parse into note dicts.
-    Returns [{"title", "content", "source", "tags", "created", "source_url"}]
-    """
+def parse_readwise(content: bytes, filename: str = "") -> ParseResult:
+    """Auto-detect JSON or CSV and parse into a ParseResult."""
     fname = filename.lower()
 
     if fname.endswith(".json") or _looks_like_json(content):
@@ -42,7 +44,7 @@ def _looks_like_json(content: bytes) -> bool:
 
 # ─── JSON ─────────────────────────────────────────────────────────────────────
 
-def _parse_json(content: bytes) -> list[dict]:
+def _parse_json(content: bytes) -> ParseResult:
     try:
         data = json.loads(content.decode("utf-8"))
     except Exception as e:
@@ -54,15 +56,19 @@ def _parse_json(content: bytes) -> list[dict]:
     if not isinstance(data, list):
         raise ValueError("Readwise JSON 格式不符（期望陣列）")
 
-    notes = []
+    result = ParseResult()
     for book in data:
         if not isinstance(book, dict):
+            result.dropped.append(DropRecord("(非物件項目)", DropReason.PARSE_ERROR))
             continue
         note = _book_to_note(book)
         if note:
-            notes.append(note)
+            result.notes.append(note)
+        else:
+            title = (book.get("title") or "未命名書摘").strip()
+            result.dropped.append(DropRecord(title, DropReason.EMPTY_CONTENT, "無 highlight 內容"))
 
-    return notes
+    return result
 
 
 def _book_to_note(book: dict) -> dict | None:
@@ -88,7 +94,8 @@ def _book_to_note(book: dict) -> dict | None:
         if note_text:
             parts.append(f"  → 筆記：{note_text}")
 
-    if not parts:
+    if len(parts) <= (1 if author else 0):
+        # 只有作者行、沒有任何 highlight 文字
         return None
 
     content = "\n\n---\n\n".join(parts)
@@ -109,13 +116,15 @@ def _book_to_note(book: dict) -> dict | None:
 
 # ─── CSV ──────────────────────────────────────────────────────────────────────
 
-def _parse_csv(content: bytes) -> list[dict]:
-    text = content.decode("utf-8-sig", errors="replace")
+def _parse_csv(content: bytes) -> ParseResult:
+    from app.services.ingestion.text_cleaner import decode_bytes
+    text, _enc, _lossy = decode_bytes(content)
     reader = csv.DictReader(io.StringIO(text))
 
-    # Group highlights by (Title, Author)
-    groups: dict[str, list[dict]] = {}
-    meta: dict[str, dict] = {}
+    # Group highlights by (Title, Author, URL) —— 複合鍵，避免同名不同來源被併
+    groups: dict[tuple, list[dict]] = {}
+    meta: dict[tuple, dict] = {}
+    order: list[tuple] = []
 
     for row in reader:
         highlight = (row.get("Highlight") or row.get("highlight") or "").strip()
@@ -128,14 +137,28 @@ def _parse_csv(content: bytes) -> list[dict]:
         tags_raw = (row.get("Tags") or row.get("tags") or "").strip()
         date = (row.get("Date") or row.get("date") or "").strip()
 
-        key = title
+        # 以 (title, author) 為主鍵；同書各列 URL 不一致（常見：部分列空白）時，
+        # 空白繼承群組 URL、真實 URL 回填空白，只有「兩個不同的非空 URL」才視為不同來源而拆開。
+        key = (title, author)
         if key not in groups:
             groups[key] = []
             meta[key] = {"title": title, "author": author, "url": url, "tags": tags_raw, "date": date}
+            order.append(key)
+        else:
+            existing = meta[key]["url"]
+            if not existing and url:
+                meta[key]["url"] = url
+            elif existing and url and existing != url:
+                key = (title, author, url)
+                if key not in groups:
+                    groups[key] = []
+                    meta[key] = {"title": title, "author": author, "url": url, "tags": tags_raw, "date": date}
+                    order.append(key)
         groups[key].append({"text": highlight, "note": note})
 
-    notes = []
-    for key, highlights in groups.items():
+    result = ParseResult()
+    for key in order:
+        highlights = groups[key]
         m = meta[key]
         parts = []
         if m["author"]:
@@ -145,12 +168,13 @@ def _parse_csv(content: bytes) -> list[dict]:
             if h["note"]:
                 parts.append(f"  → 筆記：{h['note']}")
 
-        if not parts:
+        if len(parts) <= (1 if m["author"] else 0):
+            result.dropped.append(DropRecord(m["title"], DropReason.EMPTY_CONTENT))
             continue
 
         tags = [t.strip() for t in m["tags"].split(",") if t.strip()] if m["tags"] else []
 
-        notes.append({
+        result.notes.append({
             "title": m["title"],
             "content": "\n\n---\n\n".join(parts),
             "source": "readwise",
@@ -160,4 +184,4 @@ def _parse_csv(content: bytes) -> list[dict]:
             "attachments": [],
         })
 
-    return notes
+    return result

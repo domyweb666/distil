@@ -99,9 +99,10 @@ async def _process_stage1(note_id: str, skip_status_set: bool = False):
 
         try:
             # 先本地清理與垃圾篩選（不需 API）；未設定金鑰時仍應寫回乾淨正文
-            from app.services.ingestion.text_cleaner import clean_text, is_garbage
+            from app.services.ingestion.text_cleaner import clean_text, is_garbage, content_hash
             text = clean_text(note.raw_content)
             note.raw_content = text
+            note.content_hash = content_hash(text) or None
             await db.commit()
             await db.refresh(note)
 
@@ -200,9 +201,10 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
             await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "processing", "step": "ingesting", "step_label": "讀取檔案內容中"})
 
             text = await _ingest(note, content, filename, content_type)
-            from app.services.ingestion.text_cleaner import clean_text
+            from app.services.ingestion.text_cleaner import clean_text, content_hash
             text = clean_text(text)
             note.raw_content = text
+            note.content_hash = content_hash(text) or None
             note.text_cleaned = True
             await db.commit()
             await db.refresh(note)

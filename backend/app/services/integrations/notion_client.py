@@ -49,23 +49,38 @@ async def search_pages(token: str, start_cursor: str | None = None) -> dict:
         return resp.json()
 
 
+_MAX_BLOCK_DEPTH = 4
+_MAX_BLOCKS = 2000
+
+
 async def get_page_blocks(token: str, page_id: str) -> list[dict]:
-    """Retrieve all block children for a page (recursively flattened)."""
+    """Retrieve all block children for a page, recursing into nested children
+    (toggles / columns / nested lists) so their text isn't lost. Depth/총량有上限。"""
     blocks: list[dict] = []
-    url = f"{NOTION_API}/blocks/{page_id}/children"
-
     async with httpx.AsyncClient(timeout=30) as client:
-        while url:
-            resp = await client.get(url, headers=_headers(token), params={"page_size": 100})
-            if resp.status_code == 404:
-                break
-            resp.raise_for_status()
-            data = resp.json()
-            blocks.extend(data.get("results", []))
-            cursor = data.get("next_cursor")
-            url = f"{NOTION_API}/blocks/{page_id}/children?start_cursor={cursor}" if cursor else None
-
+        await _collect_blocks(client, token, page_id, blocks, depth=0)
     return blocks
+
+
+async def _collect_blocks(client, token: str, block_id: str, out: list[dict], depth: int) -> None:
+    if depth > _MAX_BLOCK_DEPTH or len(out) >= _MAX_BLOCKS:
+        return
+    url = f"{NOTION_API}/blocks/{block_id}/children"
+    while url:
+        resp = await client.get(url, headers=_headers(token), params={"page_size": 100})
+        if resp.status_code == 404:
+            break
+        resp.raise_for_status()
+        data = resp.json()
+        for blk in data.get("results", []):
+            out.append(blk)
+            if len(out) >= _MAX_BLOCKS:
+                return
+            # 遞迴子區塊，但不鑽進 child_page/child_database（那是各自獨立的頁）
+            if blk.get("has_children") and blk.get("type") not in ("child_page", "child_database"):
+                await _collect_blocks(client, token, blk["id"], out, depth + 1)
+        cursor = data.get("next_cursor")
+        url = f"{NOTION_API}/blocks/{block_id}/children?start_cursor={cursor}" if cursor else None
 
 
 def blocks_to_text(blocks: list[dict]) -> str:
@@ -102,6 +117,27 @@ def _block_to_text(block: dict) -> str:
         return f"> {text}"
     if btype == "divider":
         return "---"
+    if btype == "toggle":
+        return text  # 子內容由 get_page_blocks 遞迴帶出
+    if btype == "table_row":
+        cells = content.get("cells", [])
+        row_txt = " | ".join(
+            "".join(rt.get("plain_text", "") for rt in cell) for cell in cells
+        )
+        return row_txt
+    if btype == "image":
+        img = content.get("external") or content.get("file") or {}
+        cap = "".join(rt.get("plain_text", "") for rt in content.get("caption", []))
+        src = img.get("url", "")
+        return f"![{cap}]({src})" if src else cap
+    if btype == "bookmark" or btype == "embed":
+        return content.get("url", "")
+    if btype == "equation":
+        return content.get("expression", "")
+    if btype == "child_page":
+        return f"[子頁面] {content.get('title', '')}"
+    if btype == "child_database":
+        return f"[資料庫] {content.get('title', '')}"
     if btype in ("paragraph", "callout"):
         return text
 
