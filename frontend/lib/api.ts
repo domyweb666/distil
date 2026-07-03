@@ -306,21 +306,8 @@ export const api = {
       fetchAPI<CoverageAudit>(`/api/v1/superclusters/${id}/coverage`),
   },
   graph: {
-    data: (limit?: number, view?: string) => {
-      const params = new URLSearchParams();
-      if (limit) params.set("limit", String(limit));
-      if (view && view !== "all") params.set("view", view);
-      const qs = params.toString();
-      return fetchAPI<GraphData>(`/api/v1/graph/data${qs ? `?${qs}` : ""}`);
-    },
     domains: () =>
       fetchAPI<DomainGraphData>("/api/v1/graph/domains"),
-    local: (noteId: string) =>
-      fetchAPI<GraphData & { focus_id: string }>(
-        `/api/v1/graph/local?note_id=${encodeURIComponent(noteId)}`
-      ),
-    blast: (noteId: string) =>
-      fetchAPI<BlastRadius>(`/api/v1/graph/blast?note_id=${encodeURIComponent(noteId)}`),
   },
   tags: {
     list: () => fetchAPI<TagItem[]>("/api/v1/tags"),
@@ -561,30 +548,6 @@ export type ClusterStats = {
   clusters: ClusterInfo[];
 };
 
-export type GraphNode = {
-  id: string;
-  title: string;
-  summary: string;
-  source_type: string;
-  cluster_id: string | null;
-  degree: number;
-};
-
-export type GraphEdge = {
-  id: string;
-  source: string;
-  target: string;
-  type: string;
-  strength: number;
-  explanation: string;
-};
-
-export type GraphData = {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  clusters: { id: string; label: string }[];
-};
-
 // ─── 領域關係鳥瞰圖（GET /graph/domains）──────────────────────
 export type DomainNode = {
   id: string;
@@ -603,29 +566,6 @@ export type DomainEdge = {
 export type DomainGraphData = {
   nodes: DomainNode[];
   edges: DomainEdge[];
-};
-
-// ─── 影響範圍 / blast radius（GET /graph/blast）────────────────
-export type BlastCluster = {
-  id: string;
-  name: string;
-  /** 此筆記是否直接隸屬該叢集（vs 經由鄰居牽動） */
-  is_direct: boolean;
-};
-
-export type BlastDraft = {
-  id: string;
-  title: string | null;
-  draft_type: DraftType;
-  status: Draft["status"];
-};
-
-export type BlastRadius = {
-  note_id: string;
-  title: string | null;
-  neighbor_count: number;
-  clusters: BlastCluster[];
-  drafts: BlastDraft[];
 };
 
 // ─── 缺口聚合（GET /superclusters/{id}/gaps）─────────────────
