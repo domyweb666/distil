@@ -60,6 +60,83 @@ async def export_md(draft_id: str, db: AsyncSession = Depends(get_db)):
     )
 
 
+@router.get("/{draft_id}/export/txt")
+async def export_txt(draft_id: str, db: AsyncSession = Depends(get_db)):
+    """匯出草稿為純文字（去掉 Markdown/HTML 標記）"""
+    draft = await _get_draft(draft_id, db)
+    plain = _markdown_to_plain(draft.content or "")
+    filename = f"{_safe_title(draft.title)}.txt"
+    return StreamingResponse(
+        io.BytesIO(plain.encode("utf-8")),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{draft_id}/export/html")
+async def export_html(draft_id: str, db: AsyncSession = Depends(get_db)):
+    """匯出草稿為可直接開啟／貼進網頁編輯器的 HTML 檔"""
+    draft = await _get_draft(draft_id, db)
+    try:
+        doc = _markdown_to_html_doc(draft.title or "草稿", draft.content or "")
+    except Exception as exc:
+        logger.error(f"HTML export failed: {exc}")
+        raise HTTPException(status_code=500, detail=f"匯出失敗：{exc}")
+    filename = f"{_safe_title(draft.title)}.html"
+    return StreamingResponse(
+        io.BytesIO(doc.encode("utf-8")),
+        media_type="text/html; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+async def _get_draft(draft_id: str, db: AsyncSession) -> Draft:
+    result = await db.execute(select(Draft).where(Draft.id == draft_id))
+    draft = result.scalar_one_or_none()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return draft
+
+
+def _safe_title(title: str | None) -> str:
+    return re.sub(r'[\\/:*?"<>|]', "_", title or "draft")
+
+
+def _markdown_to_plain(content: str) -> str:
+    """把草稿內文轉成純文字：去 HTML、去 Markdown 標記，保留段落與注腳 [n]。"""
+    text = _strip_html_keep_structure(content)          # HTML → markdown-ish
+    text = re.sub(r'^\s{0,3}#{1,6}\s*', '', text, flags=re.MULTILINE)   # 標題 #
+    text = text.replace("**", "")                        # 粗體標記
+    text = re.sub(r'\*([^*\n]+)\*', r'\1', text)         # 斜體標記
+    text = re.sub(r'^\s*>\s?', '', text, flags=re.MULTILINE)            # 引用 >
+    text = re.sub(r'^\s*[-*_]{3,}\s*$', '', text, flags=re.MULTILINE)   # 分隔線
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    return text.strip()
+
+
+def _markdown_to_html_doc(title: str, content: str) -> str:
+    """把草稿 Markdown 轉成自足的 HTML 文件（含 UTF-8 宣告與基本排版）。"""
+    import html as _html
+    import markdown as _md
+    body = _md.markdown(content or "", extensions=["extra", "sane_lists", "nl2br"])
+    safe = _html.escape(title or "草稿")
+    return (
+        '<!DOCTYPE html>\n<html lang="zh-Hant">\n<head>\n'
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f'<title>{safe}</title>\n'
+        '<style>\n'
+        'body{font-family:"Microsoft JhengHei","PingFang TC",-apple-system,sans-serif;'
+        'max-width:720px;margin:40px auto;padding:0 20px;line-height:1.75;color:#1a1a1a;}\n'
+        'h1,h2,h3{line-height:1.3;}\n'
+        'blockquote{border-left:3px solid #ddd;margin:1em 0;padding-left:1em;color:#666;}\n'
+        'img{max-width:100%;}\n'
+        '</style>\n</head>\n<body>\n'
+        f'{body}\n'
+        '</body>\n</html>\n'
+    )
+
+
 def _build_docx(title: str, content: str) -> bytes:
     """把 Markdown/HTML 內容轉成 Word 文件"""
     from docx import Document

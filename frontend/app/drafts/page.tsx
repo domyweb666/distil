@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useMemo, useEffect, memo } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect, memo, type CSSProperties } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftListItem, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -23,6 +23,40 @@ import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
+
+// 匯出格式（瀏覽器下載，使用者自行拖到雲端；docx 拖進 Google Drive 會自動轉 Google Docs）
+const EXPORT_FORMATS = [
+  { fmt: "docx", label: "Word（.docx）" },
+  { fmt: "md", label: "Markdown（.md）" },
+  { fmt: "txt", label: "純文字（.txt）" },
+  { fmt: "html", label: "網頁（.html）" },
+] as const;
+
+/** 匯出格式連結清單，右鍵選單與工具列下拉共用；itemClassName/itemStyle 讓兩處各保留原樣式。 */
+function ExportMenuItems({ draftId, itemClassName, itemStyle, iconSize = 15, onPick }: {
+  draftId: string;
+  itemClassName: string;
+  itemStyle?: CSSProperties;
+  iconSize?: number;
+  onPick?: () => void;
+}) {
+  return (
+    <>
+      {EXPORT_FORMATS.map(({ fmt, label }) => (
+        <a
+          key={fmt}
+          href={api.drafts.exportUrl(draftId, fmt)}
+          download
+          className={itemClassName}
+          style={itemStyle}
+          onClick={onPick}
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: iconSize }}>download</span>{label}
+        </a>
+      ))}
+    </>
+  );
+}
 
 // tiptap-markdown 沒附 TS 型別，包一層存取 markdown 序列化
 type MarkdownStorage = { markdown: { getMarkdown: () => string } };
@@ -975,8 +1009,6 @@ export default function DraftsPage() {
   }, [bodyRaw]);
 
 
-  const exportUrl = activeDraft ? api.drafts.exportDocx(activeDraft.id) : null;
-
   return (
     <div className="flex relative" style={{ height: "calc(100vh - 80px)" }}
       onClick={() => ctxMenu && setCtxMenu(null)}
@@ -1018,16 +1050,12 @@ export default function DraftsPage() {
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>unarchive</span>取消封存
             </button>
           )}
-          {exportUrl && (
-            <a
-              href={`${API_PUBLIC_BASE}/api/v1/drafts/${ctxMenu.draft.id}/export-docx`}
-              download
-              className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => setCtxMenu(null)}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>download</span>匯出 .docx
-            </a>
-          )}
+          <ExportMenuItems
+            draftId={ctxMenu.draft.id}
+            itemClassName="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
+            iconSize={14}
+            onPick={() => setCtxMenu(null)}
+          />
           <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
           <button
             className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
@@ -1237,14 +1265,13 @@ export default function DraftsPage() {
                   className="absolute right-0 top-full pt-1 hidden group-focus-within:block group-hover:block"
                   style={{ zIndex: 20 }}
                 >
-                  <div className="paper rounded-xl py-1" style={{ width: 140, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}>
-                    {exportUrl && (
-                      <a href={exportUrl} download
-                        className="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
-                        style={{ color: "var(--ink-2)" }}>
-                        <span className="material-symbols-outlined" style={{ fontSize: 15 }}>download</span>匯出 .docx
-                      </a>
-                    )}
+                  <div className="paper rounded-xl py-1" style={{ width: 168, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}>
+                    <ExportMenuItems
+                      draftId={activeDraft.id}
+                      itemClassName="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
+                      itemStyle={{ color: "var(--ink-2)" }}
+                    />
+                    <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
                     <button
                       onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft); }}
                       className="w-full flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"

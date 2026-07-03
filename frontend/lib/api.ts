@@ -223,8 +223,9 @@ export const api = {
       fetchAPI<{ status: string; cluster_id: string }>(`/api/v1/drafts/${id}/regenerate`, { method: "POST" }),
     clearPending: () =>
       fetch(`${API_BASE}/api/v1/drafts`, { method: "DELETE" }),
-    exportDocx: (id: string) =>
-      `${API_BASE}/api/v1/drafts/${id}/export/docx`,
+    /** 匯出草稿的下載 URL（瀏覽器直接下載；使用者自行拖到雲端） */
+    exportUrl: (id: string, fmt: "docx" | "md" | "txt" | "html") =>
+      `${API_BASE}/api/v1/drafts/${id}/export/${fmt}`,
     related: (id: string) =>
       fetchAPI<{ related: RelatedDraft[] }>(`/api/v1/drafts/${id}/related`),
     prerequisites: () =>
