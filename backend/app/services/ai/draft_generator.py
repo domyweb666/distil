@@ -28,6 +28,30 @@ def _effective_body_cap(n_notes: int, per_note_cap: int, total_budget: int) -> i
     return max(500, total_budget // n_notes)
 
 
+def _extract_title_and_body(raw: str) -> tuple[str, str]:
+    """從模型輸出取標題 + 乾淨正文，容錯 agent 模式殘留。
+
+    常見三種雜訊：
+      (a) 正文開頭就是 H1 標題（理想）→ 拿掉 H1 當標題；
+      (b) H1 前有 agent 殘留（如「沒有寫檔權限，直接貼在對話裡。」）或分隔線 → 連同一起丟；
+      (c) H1 後緊跟殘留水平分隔線（--- / ***）→ 去掉。
+    抓開頭附近（前 8 行內）第一個 H1 當標題、其前所有內容丟掉；找不到近開頭 H1
+    時保留全文、標題退回前 30 字。最後清掉開頭殘留的水平線與空白。
+    舊版只砍「位置 0 的 H1」，(b)(c) 兩種會整段洩進正文（Leiden 大配對草稿實測踩到）。
+    """
+    text = (raw or "").strip()
+    lines = text.split("\n")
+    h1_idx = next((i for i, l in enumerate(lines) if l.startswith("# ")), None)
+    if h1_idx is not None and h1_idx <= 8:
+        title = lines[h1_idx].lstrip("#").strip() or "未命名草稿"
+        body = "\n".join(lines[h1_idx + 1:])
+    else:
+        title = (text[:30].replace("\n", " ").strip() + "…") if text else "未命名草稿"
+        body = text
+    body = re.sub(r"^\s*(?:[-*_]{3,}[ \t]*\n+)+", "", body).strip()
+    return title, body
+
+
 async def generate_draft(
     notes: list[dict],
     token_stats: dict | None = None,
@@ -77,17 +101,7 @@ async def _generate_with_prompt(
             max_tokens=max_out,
             token_stats=token_stats,
         )
-        content = content.strip()
-
-        # 從 Markdown 中提取標題，並移除正文開頭的 H1（避免前端重複顯示）
-        title = None
-        for line in content.split("\n"):
-            if line.startswith("# "):
-                title = line.lstrip("# ").strip()
-                break
-        if not title:
-            title = content[:30].replace("\n", " ").strip() + "…"
-        content = re.sub(r"^#\s+[^\n]*\n+", "", content, count=1)
+        title, content = _extract_title_and_body(content)
 
         logger.info(
             "%s generated: %s (notes_in_prompt=%d, model=%s)",
@@ -195,16 +209,7 @@ async def generate_cross_domain_insight(
             max_tokens=max_out,
             token_stats=token_stats,
         )
-        content = content.strip()
-
-        title = None
-        for line in content.split("\n"):
-            if line.startswith("# "):
-                title = line.lstrip("# ").strip()
-                break
-        if not title:
-            title = content[:30].replace("\n", " ").strip() + "…"
-        content = re.sub(r"^#\s+[^\n]*\n+", "", content, count=1)
+        title, content = _extract_title_and_body(content)
 
         logger.info(
             "Cross-domain insight generated: %s (domains=%d, notes=%d, model=%s)",

@@ -26,6 +26,13 @@ logger = logging.getLogger(__name__)
 _INIT_TIMEOUT_MARKER = "Control request timeout: initialize"
 _INIT_TIMEOUT_RETRIES = 2
 
+# 工具已全關（allowed_tools=[]），單一 assistant 回覆即一個 turn。長草稿（>~1萬字）
+# 會被單 turn 的 output 上限截斷、需接續下一 turn 才寫得完；max_turns=1 在此時拋
+# "Reached maximum number of turns (1)"（Leiden 大配對草稿 ~60% 失敗的根因）。
+# 放寬讓長輸出跨 turn 續寫；因無工具，turn 僅為輸出接續、不會有 agentic 迴圈。
+# 短呼叫（analyzer/connector）本來就 1 turn 自然結束，不受影響。
+_MAX_TURNS = 12
+
 
 def is_available() -> bool:
     """Return True if the claude CLI is reachable (Agent SDK requires it)."""
@@ -79,7 +86,7 @@ async def run_once(
         system_prompt=system,
         model=model,
         allowed_tools=[],   # disable all agentic tool use
-        max_turns=1,
+        max_turns=_MAX_TURNS,
     )
     for attempt in range(_INIT_TIMEOUT_RETRIES + 1):
         parts: list[str] = []
