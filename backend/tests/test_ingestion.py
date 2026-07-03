@@ -10,7 +10,7 @@ import io
 import zipfile
 
 from app.services.ingestion.text_cleaner import (
-    decode_bytes, content_hash, normalize_for_hash, count_words,
+    decode_bytes, content_hash, normalize_for_hash, count_words, clean_text,
 )
 from app.services.ingestion.rtf_parser import extract_rtf_text
 from app.services.ingestion.bulk_import import parse_zip, _html_to_text
@@ -49,6 +49,41 @@ def test_count_words():
     assert count_words("今天天氣很好") == 6          # 6 個 CJK
     assert count_words("hello world foo") == 3       # 3 個拉丁 token
     assert count_words("") == 0
+
+
+# ─── clean_text：mojibake 修復 + 零寬/控制字元清理 ────────────────────────
+
+def test_clean_text_fixes_mojibake():
+    # UTF-8 中文被當 latin-1 讀進來（Google Keep 等匯出常見）→ 應被 ftfy 修回
+    broken = "你好，這是一段中文測試內容。".encode("utf-8").decode("latin-1")
+    assert "你好" not in broken           # 前提：這串進來時確實是壞的
+    out = clean_text(broken)
+    assert "你好" in out and "中文測試" in out
+    assert "Ã" not in out and "å" not in out   # 亂碼字元不殘留
+
+
+def test_clean_text_leaves_normal_text_intact():
+    # 正常中英文不該被 mojibake 修復誤改
+    assert clean_text("正常的一段中文 with English 123") == "正常的一段中文 with English 123"
+
+
+def test_clean_text_strips_zero_width_and_control():
+    dirty = "測試​內容﻿結尾\x07\x00"   # ZWSP + BOM + 控制字元
+    out = clean_text(dirty)
+    for ch in ("​", "﻿", "\x07", "\x00"):
+        assert ch not in out
+    assert "測試內容結尾" in out
+
+
+def test_zero_width_dedup_synergy():
+    # 兩則只差一個零寬字元，清理後去重指紋應相同（否則會漏去重）
+    assert content_hash(clean_text("重複內容測試")) == content_hash(clean_text("重複​內容測試"))
+
+
+def test_clean_text_normalizes_crlf():
+    out = clean_text("第一行\r\n第二行\r第三行")
+    assert "\r" not in out
+    assert out.split("\n") == ["第一行", "第二行", "第三行"]
 
 
 # ─── RTF ────────────────────────────────────────────────────────────────

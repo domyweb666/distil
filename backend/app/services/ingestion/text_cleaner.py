@@ -17,6 +17,12 @@ def clean_text(raw: str) -> str:
 
     text = raw
 
+    # 0. 先修 mojibake（上游解錯碼的亂碼，如 UTF-8 被當 latin-1 讀成「ä½ å¥½」），
+    #    再去零寬/控制字元。mojibake 修復要在最前面（它動的是字元本身）；
+    #    HTML entity 解碼後（步驟 3）可能又冒出零寬字元，故步驟 3 後再清一次。
+    text = _fix_mojibake(text)
+    text = _strip_invisibles(text)
+
     # 1. Remove <style>...</style> blocks (CSS inside tags)
     text = re.sub(r'<style[^>]*>.*?</style>', '', text, flags=re.DOTALL | re.IGNORECASE)
 
@@ -26,6 +32,8 @@ def clean_text(raw: str) -> str:
     # 3. Decode HTML entities EARLY so we can work with real characters
     #    (&#24180; -> 年, &amp; -> &, etc.)
     text = html.unescape(text)
+    # 3b. entity 解碼後可能出現零寬/控制字元（如 &#8203;、&#65279;），再清一次
+    text = _strip_invisibles(text)
 
     # 4. Strip raw (bare) CSS rule blocks — Google Keep exports contain these
     #    without any enclosing <style> tags
@@ -153,6 +161,34 @@ def _strip_raw_css_blocks(text: str) -> str:
     text = re.sub(r'[ \t]+', ' ', text)
     text = re.sub(r'\n{3,}', '\n\n', text)
     return text.strip()
+
+
+def _fix_mojibake(text: str) -> str:
+    """修復已解錯碼的亂碼（mojibake）：來源在上游用錯編碼解過一次，
+    例如 UTF-8 被當成 latin-1 / cp1252 讀成「ä½ å¥½」。ftfy 只在高信心命中時
+    修復，否則原樣返回，不會誤傷正常文字。ftfy 未安裝時安全跳過（回原字串）。"""
+    if not text:
+        return text
+    try:
+        from ftfy import fix_encoding
+        return fix_encoding(text)
+    except Exception:
+        return text
+
+
+# 零寬 / 格式字元：ZWSP、ZWNJ、ZWJ、word joiner、BOM/ZWNBSP、soft hyphen
+_INVISIBLE_CHARS = dict.fromkeys([0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0x00ad], None)
+
+
+def _strip_invisibles(text: str) -> str:
+    """去掉零寬字元與控制字元。這些字看不見卻會污染 embedding、讓去重指紋失準
+    （兩則只差一個零寬字元會被當不同內容）、破壞正則比對。
+    保留 \\n 與 \\t；\\r\\n / \\r 正規化為 \\n；其餘 Cc 類控制字元刪除。"""
+    if not text:
+        return text
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.translate(_INVISIBLE_CHARS)
+    return "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch) != "Cc")
 
 
 def _to_traditional(text: str) -> str:

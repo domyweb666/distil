@@ -27,6 +27,9 @@ beautifulsoup4==4.12.3
 # Chinese text conversion
 zhconv==1.4.3
 
+# 亂碼（mojibake）修復：修上游解錯碼的文字，如 UTF-8 被當 latin-1 讀成「ä½ å¥½」
+ftfy>=6.2.0
+
 # Graph clustering (Plan B: Leiden 取代質心貪婪聚類)
 python-igraph==1.0.0
 leidenalg==0.12.0
