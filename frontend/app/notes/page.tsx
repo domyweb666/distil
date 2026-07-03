@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef, Suspense } from "react";
+import { useState, useMemo, useEffect, Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -62,13 +62,11 @@ function NotesPageContent() {
 
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
   const deepLinkId = searchParams.get("id");
-  const openedFromUrl = useRef<string | null>(null);
   useEffect(() => {
-    if (!deepLinkId) { openedFromUrl.current = null; return; }
-    if (openedFromUrl.current === deepLinkId) return;
-    openedFromUrl.current = deepLinkId;
+    if (!deepLinkId) return;
     let cancelled = false;
-    // fetch 全文再開：modal 只在 note.id 變更時重播內容，開了才補資料會顯示殘缺版
+    // fetch 全文再開：搜尋/清單傳進來只有截斷 preview，且 modal 只在 note.id 變更時
+    // 重播內容，所以先抓全文再 setOpenNote。cancelled 防止 id 快速切換時舊回應覆蓋新的。
     api.notes.get(deepLinkId)
       .then((n) => { if (!cancelled) setOpenNote(n); })
       .catch(() => { if (!cancelled) showToast("找不到這則筆記"); });
