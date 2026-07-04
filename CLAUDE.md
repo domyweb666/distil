@@ -113,10 +113,15 @@ git add -A && git commit -m "backup before <變更描述>"   # 建立還原點
 
 ### 規則 2：修改前先確認測試能跑
 
-**現實狀況**：本專案目前 **沒有測試套件**（無 `tests/`、無 `pytest.ini`）。
+**現實狀況**（2026-07-04 更新）：測試套件在 `backend/tests/`，約 50 個 pytest，全部是不需 DB / 不需真 LLM 的 smoke test，1–2 秒跑完：
 
-所以這條規則實際執行為：
-- 動到 AI pipeline（`services/ai/*`）、worker（`workers/*`）、threshold 邏輯（`config.py` 的 property）之前 → **先補一個基本 smoke test 再改**
+```bash
+cd backend && .venv/Scripts/python -X utf8 -m pytest tests/ -q
+```
+
+這條規則實際執行為：
+- 動到 AI pipeline（`services/ai/*`）、worker（`workers/*`）、threshold 邏輯（`config.py` 的 property）之前 → **先跑一次全套測試確認基準是綠的**；改完再跑一次
+- 新增這三類邏輯 → 跟著補對應的 smoke test（照 `tests/` 現有慣例：monkeypatch 掉 DB 與 LLM，只測純邏輯）
 - 若變更面積極小（改單一函式的一行）→ 至少手動跑一次 `uvicorn` 啟動 + 打一個 API endpoint 驗證
 - 若使用者說「這次先跳過測試」→ 遵從，但在變更後的 summary 明確標註 "未測試" 以利 review
 
