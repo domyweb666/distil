@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { getISOWeek, ZH_WEEKDAYS } from "@/lib/time";
 import { Capture } from "@/components/home/Capture";
+import { SetupBanner } from "@/components/home/SetupBanner";
 import { QueueStrip } from "@/components/home/QueueStrip";
 import { AIInsightStrip } from "@/components/home/AIInsightStrip";
 import { NoteCard } from "@/components/notes/NoteCard";
@@ -98,6 +99,7 @@ export default function HomePage() {
 
       {/* ── Capture ── */}
       <section className="max-w-3xl mx-auto mb-10">
+        <SetupBanner />
         <Capture onToast={pushLocalToast} />
       </section>
 

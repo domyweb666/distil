@@ -1128,7 +1128,10 @@ export default function DraftsPage() {
             ))
           ) : visibleDrafts.length === 0 ? (
             <div className="px-4 py-8 text-center">
-              <p className="text-[12px]" style={{ color: "var(--ink-4)" }}>尚無草稿</p>
+              <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-4)" }}>
+                還沒有草稿。當某個主題的筆記累積夠多，
+                <br />AI 會自動整理成文章草稿出現在這裡。
+              </p>
             </div>
           ) : (
             visibleDrafts.map((d) => (
