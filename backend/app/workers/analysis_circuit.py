@@ -59,6 +59,13 @@ def record_success() -> None:
     _streak = 0
 
 
+def reset() -> None:
+    """手動解除熔斷（系統狀態頁的「恢復」按鈕用）。"""
+    global _streak, _open_until_monotonic
+    _streak = 0
+    _open_until_monotonic = 0.0
+
+
 def is_open() -> bool:
     return time.monotonic() < _open_until_monotonic
 

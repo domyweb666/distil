@@ -1,0 +1,103 @@
+"""系統狀態燈：一個 endpoint 回答「系統現在健不健康、卡在哪、怎麼救」。
+
+前端 Sidebar 的狀態燈輪詢 GET /status；黃燈時顯示原因與「恢復」按鈕，
+按鈕打 POST /resume 一次解除所有可自救的暫停狀態。
+紅燈（backend 完全沒回應）由前端 fetch 失敗自行判定，不經過這裡。
+"""
+import asyncio
+import logging
+
+from fastapi import APIRouter
+from sqlalchemy import func, select
+
+from app.workers import analysis_circuit
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+async def _queue_counts() -> dict:
+    from app.db.session import AsyncSessionLocal
+    from app.models.note import Note
+
+    async with AsyncSessionLocal() as db:
+        rows = (
+            await db.execute(
+                select(Note.status, func.count()).group_by(Note.status)
+            )
+        ).all()
+    counts = {status: n for status, n in rows}
+    return {
+        "pending": counts.get("pending", 0),
+        "processing": counts.get("processing", 0),
+        "linking_pending": counts.get("linking_pending", 0),
+        "ready": counts.get("ready", 0),
+        "error": counts.get("error", 0),
+    }
+
+
+@router.get("/status")
+async def system_status():
+    from app.config import ai_backend_available, settings
+    from app.services.ai import embedder
+
+    reasons: list[dict] = []
+
+    if settings.processing_paused:
+        reasons.append({
+            "code": "processing_paused",
+            "message": "背景處理已暫停（processing_paused 旗標開啟），筆記不會被分析",
+            "recoverable": True,
+        })
+    if analysis_circuit.is_open():
+        remaining = int(analysis_circuit.seconds_remaining())
+        reasons.append({
+            "code": "circuit_open",
+            "message": f"AI 分析暫停中（連續 API 錯誤觸發熔斷，約 {max(1, remaining // 60)} 分鐘後自動恢復）。請檢查模型 ID、金鑰與額度",
+            "recoverable": True,
+        })
+    if embedder.embedding_service_paused():
+        reasons.append({
+            "code": "embedding_paused",
+            "message": f"筆記連結已暫停：{embedder.embedding_pause_reason() or 'OpenAI embedding 服務停用'}",
+            "recoverable": True,
+        })
+    if not ai_backend_available():
+        reasons.append({
+            "code": "no_ai_backend",
+            "message": "尚未設定 AI 引擎（缺 API 金鑰），筆記會排隊等待",
+            "recoverable": False,
+        })
+
+    return {
+        "level": "warn" if reasons else "ok",
+        "reasons": reasons,
+        "queue": await _queue_counts(),
+    }
+
+
+@router.post("/resume")
+async def system_resume():
+    """一鍵恢復：解除 processing_paused、熔斷、embedding 暫停。"""
+    from app.config import load_config, save_config
+
+    cfg = load_config()
+    cleared: list[str] = []
+
+    if cfg.get("processing_paused"):
+        cfg["processing_paused"] = False
+        await asyncio.to_thread(save_config, cfg)
+        cleared.append("processing_paused")
+
+    if analysis_circuit.is_open():
+        analysis_circuit.reset()
+        cleared.append("circuit_open")
+
+    from app.services.ai import embedder
+    if embedder.embedding_service_paused():
+        embedder.reset()
+        cleared.append("embedding_paused")
+
+    logger.info("System resume: cleared=%s", cleared or "nothing")
+    return {"cleared": cleared, "status": await system_status()}

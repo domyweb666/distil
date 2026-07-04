@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SystemStatusLight } from "./SystemStatusLight";
 
 /** Map design route-ids to Next.js path prefixes */
 const NAV_ALL = [
@@ -93,6 +94,9 @@ export function Sidebar() {
       })}
 
       <div className="flex-1" />
+
+      {/* System status light */}
+      <SystemStatusLight />
 
       {/* Settings */}
       {(() => {

@@ -1,0 +1,97 @@
+"""
+Smoke test：系統狀態燈（/api/v1/system）。
+
+不需 DB / 不需真 LLM：_queue_counts 用假資料替換，
+只驗證 熔斷開關、reasons 組裝、resume 一鍵解除 的邏輯。
+"""
+import asyncio
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.workers import analysis_circuit
+
+
+FATAL = Exception("401 authentication failed: invalid x-api-key")
+
+
+async def _fake_counts():
+    return {"pending": 1, "processing": 0, "linking_pending": 0, "ready": 5, "error": 0}
+
+
+# ── analysis_circuit ────────────────────────────────────────
+
+def test_circuit_opens_after_streak_and_resets():
+    analysis_circuit.reset()
+    analysis_circuit.record_failure(FATAL)
+    assert not analysis_circuit.is_open()   # 第一次還不開
+    analysis_circuit.record_failure(FATAL)
+    assert analysis_circuit.is_open()       # 連續兩次致命 → 開
+    assert analysis_circuit.seconds_remaining() > 0
+    analysis_circuit.reset()
+    assert not analysis_circuit.is_open()   # 手動解除
+
+
+def test_non_fatal_errors_never_open_circuit():
+    analysis_circuit.reset()
+    for _ in range(5):
+        analysis_circuit.record_failure(Exception("單筆內容解析失敗"))
+    assert not analysis_circuit.is_open()
+
+
+# ── GET /system/status ──────────────────────────────────────
+
+def test_status_warns_on_processing_paused(monkeypatch):
+    from app.api.v1 import system as system_api
+    from app.services.ai import embedder
+
+    monkeypatch.setattr(system_api, "_queue_counts", _fake_counts)
+    monkeypatch.setattr("app.config.load_config", lambda: {"processing_paused": True})
+    monkeypatch.setattr("app.config.ai_backend_available", lambda: True)
+    analysis_circuit.reset()
+    embedder.reset()
+
+    out = asyncio.run(system_api.system_status())
+    assert out["level"] == "warn"
+    codes = [r["code"] for r in out["reasons"]]
+    assert codes == ["processing_paused"]
+    assert out["queue"]["pending"] == 1
+
+
+def test_status_ok_when_nothing_paused(monkeypatch):
+    from app.api.v1 import system as system_api
+    from app.services.ai import embedder
+
+    monkeypatch.setattr(system_api, "_queue_counts", _fake_counts)
+    monkeypatch.setattr("app.config.load_config", lambda: {})
+    monkeypatch.setattr("app.config.ai_backend_available", lambda: True)
+    analysis_circuit.reset()
+    embedder.reset()
+
+    out = asyncio.run(system_api.system_status())
+    assert out["level"] == "ok"
+    assert out["reasons"] == []
+
+
+# ── POST /system/resume ─────────────────────────────────────
+
+def test_resume_clears_paused_flag_and_circuit(monkeypatch):
+    from app.api.v1 import system as system_api
+    from app.services.ai import embedder
+
+    saved: dict = {}
+    monkeypatch.setattr(system_api, "_queue_counts", _fake_counts)
+    monkeypatch.setattr("app.config.load_config", lambda: {"processing_paused": True})
+    monkeypatch.setattr("app.config.save_config", saved.update)
+    monkeypatch.setattr("app.config.ai_backend_available", lambda: True)
+    embedder.reset()
+
+    analysis_circuit.record_failure(FATAL)
+    analysis_circuit.record_failure(FATAL)
+    assert analysis_circuit.is_open()
+
+    out = asyncio.run(system_api.system_resume())
+    assert set(out["cleared"]) == {"processing_paused", "circuit_open"}
+    assert saved.get("processing_paused") is False
+    assert not analysis_circuit.is_open()
