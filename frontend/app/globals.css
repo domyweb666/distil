@@ -351,14 +351,8 @@ textarea.capture::placeholder {
   border-color: rgba(26, 28, 30, .2);
 }
 
-/* ── Density ────────────────────────────────────────────────────────────── */
+/* ── Card padding（原 density 設定已移除，固定寬鬆佈局）──────────────────── */
 .pad-density {
-  padding: 24px;
-}
-[data-density="compact"] .pad-density {
-  padding: 18px;
-}
-[data-density="roomy"] .pad-density {
   padding: 32px;
 }
 
