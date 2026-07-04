@@ -40,7 +40,7 @@ export function AIInsightStrip() {
         {/* Gap card */}
         {gap ? (
           <Link
-            href="/gaps"
+            href="/discoveries?tab=gap"
             className="paper hover-lift pad-density block"
             style={{ padding: "24px 26px", textDecoration: "none" }}
           >
@@ -86,7 +86,7 @@ export function AIInsightStrip() {
         {/* Contradiction card */}
         {contra ? (
           <Link
-            href="/contradictions"
+            href="/discoveries?tab=contradiction"
             className="paper hover-lift pad-density block"
             style={{ padding: "24px 26px", textDecoration: "none" }}
           >

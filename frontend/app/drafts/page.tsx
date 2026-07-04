@@ -304,7 +304,7 @@ function WritingPartner({
             <div className="space-y-1.5">
               {gapCount > 0 && (
                 <a
-                  href="/gaps"
+                  href="/discoveries?tab=gap"
                   className="flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover-lift"
                   style={{ background: "var(--gap-soft)", color: "var(--gap)", textDecoration: "none", display: "flex" }}
                 >
@@ -315,7 +315,7 @@ function WritingPartner({
               )}
               {contraCount > 0 && (
                 <a
-                  href="/contradictions"
+                  href="/discoveries?tab=contradiction"
                   className="flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover-lift"
                   style={{ background: "var(--warn-soft)", color: "var(--warn)", textDecoration: "none", display: "flex" }}
                 >

@@ -10,7 +10,7 @@ const RECENT_SEARCHES = ["向量檢索", "prompt caching", "SSE 重連"];
 const QUICK_ACTIONS: { label: string; icon: string; href: string; accent?: boolean }[] = [
   { label: "瀏覽所有筆記", icon: "inventory_2", href: "/notes" },
   { label: "用 AI 搜尋我的筆記", icon: "auto_awesome", href: "/chat", accent: true },
-  { label: "查看知識缺漏", icon: "target", href: "/gaps" },
+  { label: "查看知識缺漏", icon: "target", href: "/discoveries?tab=gap" },
 ];
 
 function Kbd({ children }: { children: React.ReactNode }) {

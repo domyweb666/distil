@@ -11,7 +11,7 @@ type SidebarMode = "basic" | "advanced";
 
 const SIDEBAR_MODES: { k: SidebarMode; label: string; desc: string }[] = [
   { k: "basic",    label: "初始版", desc: "首頁、筆記、草稿、AI 對話、匯入" },
-  { k: "advanced", label: "進階版", desc: "再加上 叢集、缺漏、矛盾、抽象連結" },
+  { k: "advanced", label: "進階版", desc: "再加上 叢集、AI 發現（缺漏/矛盾/抽象連結）" },
 ];
 
 const PALETTES: { k: Palette; label: string; desc: string; bg: string; ink: string }[] = [
