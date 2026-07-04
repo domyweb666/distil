@@ -270,28 +270,17 @@ export const api = {
       fetchAPI<ClusterNotes>(`/api/v1/clusters/${clusterId}/notes`),
     removeNote: (clusterId: string, noteId: string) =>
       fetch(`${API_BASE}/api/v1/clusters/${clusterId}/notes/${noteId}`, { method: "DELETE" }),
-    nameCluster: (clusterId: string) =>
-      fetchAPI<{ status: string; cluster_id: string }>(`/api/v1/clusters/${clusterId}/name`, { method: "POST" }),
-    nameAllUnnamed: () =>
-      fetchAPI<{ queued: number; remaining: number }>("/api/v1/clusters/name-all-unnamed", { method: "POST" }),
+    // 命名/重建的手動觸發已由背景 worker 自動維護取代；救援入口在設定頁（raw fetch）
   },
   superclusters: {
     list: () =>
       fetchAPI<{ superclusters: SuperCluster[] }>("/api/v1/superclusters"),
-    rebuild: () =>
-      fetchAPI<{ status: string }>("/api/v1/superclusters/rebuild", { method: "POST" }),
-    rebuildStatus: () =>
-      fetchAPI<SuperClusterRebuildStatus>("/api/v1/superclusters/rebuild/status"),
     rename: (id: string, name: string) =>
       fetchAPI<{ id: string; name: string }>(`/api/v1/superclusters/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
       }),
-    nameOne: (id: string) =>
-      fetchAPI<{ status: string; supercluster_id: string }>(`/api/v1/superclusters/${id}/name`, { method: "POST" }),
-    nameAllUnnamed: () =>
-      fetchAPI<{ queued: number }>("/api/v1/superclusters/name-all-unnamed", { method: "POST" }),
     generateLearningPath: (id: string) =>
       fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/learning-path`, { method: "POST", timeoutMs: 120_000 }),
     getLearningPath: (id: string) =>
@@ -492,14 +481,6 @@ export type SuperCluster = {
   cluster_count: number;
   concept_score: number;
   last_rebuilt_at: string;
-};
-
-export type SuperClusterRebuildStatus = {
-  running: boolean;
-  total: number;
-  done: number;
-  created: number;
-  error: string;
 };
 
 export type ClusterNoteItem = {

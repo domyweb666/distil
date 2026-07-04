@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type ClusterInfo, type ClusterNoteItem, type SuperCluster, type LearningPath } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -578,12 +578,10 @@ function DomainDetailPanel({ superclusterId, scName }: { superclusterId: string;
 
 export default function ClustersPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [namingDone, setNamingDone] = useState<{ queued: number; remaining: number } | null>(null);
   /** null = 全部；"__unassigned" = 尚未指派領域；else = supercluster_id */
   const [domainFilter, setDomainFilter] = useState<string | null>(null);
   /** "clusters" = 叢集列表；"domains" = 領域列表 */
   const [leftTab, setLeftTab] = useState<"clusters" | "domains">("clusters");
-  const [rebuildStarted, setRebuildStarted] = useState(false);
   const [search, setSearch] = useState("");
   const [renamingScId, setRenamingScId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -610,51 +608,8 @@ export default function ClustersPage() {
     staleTime: 60_000,
   });
 
-  // 輪詢重建進度（只在重建啟動後才 poll）
-  const { data: rebuildStatus } = useQuery({
-    queryKey: ["sc-rebuild-status"],
-    queryFn: api.superclusters.rebuildStatus,
-    refetchInterval: rebuildStarted ? 3_000 : false,
-    enabled: rebuildStarted,
-  });
-
-  // 重建完成 → 重新載入資料
-  const prevRunning = useRef(false);
-  useEffect(() => {
-    if (prevRunning.current && rebuildStatus && !rebuildStatus.running) {
-      qc.invalidateQueries({ queryKey: ["superclusters"] });
-      qc.invalidateQueries({ queryKey: ["cluster-stats"] });
-    }
-    prevRunning.current = rebuildStatus?.running ?? false;
-  }, [rebuildStatus, qc]);
-
-  const { mutate: triggerRebuild, isPending: rebuildPending } = useMutation({
-    mutationFn: api.superclusters.rebuild,
-    onSuccess: () => setRebuildStarted(true),
-  });
-
-  const { mutate: nameAll, isPending: naming } = useMutation({
-    // 同時命名叢集（TopicCluster）和領域（SuperCluster）
-    mutationFn: async () => {
-      const [clusters, superclusters] = await Promise.all([
-        api.clusters.nameAllUnnamed(),
-        api.superclusters.nameAllUnnamed(),
-      ]);
-      return { queued: clusters.queued + superclusters.queued, remaining: clusters.remaining };
-    },
-    onSuccess: (res) => {
-      setNamingDone({ queued: res.queued, remaining: res.remaining });
-      // 每 5 秒輪詢一次 stats，連續 60 秒；讓未命名數字在頁面上 live 遞減
-      for (let i = 1; i <= 12; i++) {
-        setTimeout(() => {
-          qc.invalidateQueries({ queryKey: ["cluster-stats"] });
-          qc.invalidateQueries({ queryKey: ["cluster-notes"] });
-          qc.invalidateQueries({ queryKey: ["superclusters"] });
-        }, i * 5_000);
-      }
-    },
-  });
-
+  // 命名與領域指派已由背景 worker 自動維護（queue_manager._supercluster_worker），
+  // 手動救援入口在 設定 → 資料庫維護。
   const renameMutation = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) =>
       api.superclusters.rename(id, name),
@@ -761,52 +716,6 @@ export default function ClustersPage() {
             />
           </div>
 
-          {/* 操作按鈕行 */}
-          <div className="flex gap-1.5 mt-2">
-            <button
-              onClick={() => { setNamingDone(null); nameAll(); }}
-              disabled={naming}
-              className="btn btn-ghost text-[11px] px-2 py-1 rounded-lg flex-1 justify-center"
-              style={{ color: naming ? "var(--ink-4)" : "var(--accent)", border: "1px solid var(--line-2)" }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 12 }}>
-                {naming ? "hourglass_top" : "auto_awesome"}
-              </span>
-              {naming ? "命名中…" : "AI 命名"}
-            </button>
-            <button
-              onClick={() => {
-                if (!confirm("重建領域會將所有叢集重新分組，現有領域名稱將被清除。確定要繼續嗎？")) return;
-                triggerRebuild();
-              }}
-              disabled={rebuildPending || rebuildStatus?.running}
-              className="btn btn-ghost text-[11px] px-2 py-1 rounded-lg flex-1 justify-center"
-              style={{
-                color: (rebuildPending || rebuildStatus?.running) ? "var(--ink-4)" : "var(--ink-3)",
-                border: "1px solid var(--line-2)",
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 12 }}>
-                {rebuildStatus?.running ? "sync" : "category"}
-              </span>
-              {rebuildStatus?.running
-                ? `重建中 ${rebuildStatus.done}/${rebuildStatus.total}`
-                : "重建領域"}
-            </button>
-          </div>
-
-          {namingDone !== null && (
-            <p className="font-mono text-[10px] mt-1.5 text-center" style={{ color: "var(--ink-4)" }}>
-              已排入 {namingDone.queued} 個命名任務
-              {namingDone.remaining > 0 && `，還有 ${namingDone.remaining} 個待命名，可再按一次`}
-            </p>
-          )}
-          {rebuildStarted && rebuildStatus && !rebuildStatus.running && (rebuildStatus.done ?? 0) > 0 && (
-            <p className="font-mono text-[10px] mt-1 text-center" style={{ color: "var(--ink-4)" }}>
-              重建完成：{rebuildStatus.done} 個叢集 → {superclusters.length} 個領域
-            </p>
-          )}
-
           {/* 領域篩選 chip（只顯示已命名 SuperCluster + 未命名歸一組） */}
           {superclusters.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2.5">
@@ -861,7 +770,7 @@ export default function ClustersPage() {
                   {search ? "search_off" : "category"}
                 </span>
                 <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
-                  {search ? `找不到「${search}」` : "尚未有叢集"}
+                  {search ? `找不到「${search}」` : "還沒有叢集。筆記累積後，AI 會自動把相近的主題聚成叢集。"}
                 </p>
               </div>
             )}
@@ -871,7 +780,10 @@ export default function ClustersPage() {
           <div className="flex-1 overflow-y-auto px-2 py-2">
             {superclusters.length === 0 && (
               <div className="px-3 py-8 text-center">
-                <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>尚無領域，請先重建領域</p>
+                <p className="font-mono text-[12px] leading-relaxed" style={{ color: "var(--ink-4)" }}>
+                  還沒有領域。叢集累積到一定數量後，
+                  <br />系統會自動命名並歸納成領域，不需要手動操作。
+                </p>
               </div>
             )}
             {superclusters.map((sc: SuperCluster) => (
