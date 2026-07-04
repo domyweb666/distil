@@ -1,15 +1,16 @@
 """
-Tag management API — 用戶手動標籤管理
+Tag API — 標籤只在筆記詳情裡以 chip 呈現與增減。
+獨立的標籤 CRUD（list/create/get/delete）從未被前端使用，已於功能瘦身時移除；
+assign 會自動建立不存在的標籤，unassign 會順手清掉沒有任何筆記的孤兒標籤。
 """
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, delete as sql_delete
+from sqlalchemy import select, delete as sql_delete, exists
 from pydantic import BaseModel
 
 from app.db.session import get_db
 from app.models.tag import Tag, NoteTag
-from app.models.note import Note
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -21,57 +22,9 @@ class TagOut(BaseModel):
     note_count: int = 0
 
 
-class TagCreate(BaseModel):
-    name: str
-
-
 class NoteTagAction(BaseModel):
     note_ids: list[str]
     tag_name: str
-
-
-@router.get("", response_model=list[TagOut])
-async def list_tags(db: AsyncSession = Depends(get_db)):
-    """列出所有標籤及其筆記數"""
-    result = await db.execute(
-        select(Tag, func.count(NoteTag.note_id).label("cnt"))
-        .outerjoin(NoteTag, Tag.id == NoteTag.tag_id)
-        .group_by(Tag.id)
-        .order_by(func.count(NoteTag.note_id).desc())
-    )
-    return [
-        TagOut(id=tag.id, name=tag.name, note_count=cnt)
-        for tag, cnt in result.all()
-    ]
-
-
-@router.post("", response_model=TagOut)
-async def create_tag(payload: TagCreate, db: AsyncSession = Depends(get_db)):
-    """建立新標籤"""
-    name = payload.name.strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="標籤名稱不能為空")
-
-    existing = await db.execute(select(Tag).where(Tag.name == name))
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="此標籤已存在")
-
-    tag = Tag(name=name)
-    db.add(tag)
-    await db.commit()
-    await db.refresh(tag)
-    return TagOut(id=tag.id, name=tag.name, note_count=0)
-
-
-@router.delete("/{tag_id}", status_code=204)
-async def delete_tag(tag_id: str, db: AsyncSession = Depends(get_db)):
-    """刪除標籤（同時移除所有關聯）"""
-    result = await db.execute(select(Tag).where(Tag.id == tag_id))
-    if not result.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Tag not found")
-    await db.execute(sql_delete(NoteTag).where(NoteTag.tag_id == tag_id))
-    await db.execute(sql_delete(Tag).where(Tag.id == tag_id))
-    await db.commit()
 
 
 @router.post("/assign")
@@ -111,7 +64,7 @@ async def assign_tag(payload: NoteTagAction, db: AsyncSession = Depends(get_db))
 
 @router.post("/unassign")
 async def unassign_tag(payload: NoteTagAction, db: AsyncSession = Depends(get_db)):
-    """從多個筆記移除標籤"""
+    """從多個筆記移除標籤；標籤若不再掛任何筆記則一併刪除"""
     result = await db.execute(select(Tag).where(Tag.name == payload.tag_name.strip()))
     tag = result.scalar_one_or_none()
     if not tag:
@@ -123,6 +76,13 @@ async def unassign_tag(payload: NoteTagAction, db: AsyncSession = Depends(get_db
             NoteTag.note_id.in_(payload.note_ids),
         )
     )
+
+    still_used = (
+        await db.execute(select(exists().where(NoteTag.tag_id == tag.id)))
+    ).scalar()
+    if not still_used:
+        await db.execute(sql_delete(Tag).where(Tag.id == tag.id))
+
     await db.commit()
     return {"removed": len(payload.note_ids)}
 
@@ -136,16 +96,3 @@ async def get_note_tags(note_id: str, db: AsyncSession = Depends(get_db)):
         .where(NoteTag.note_id == note_id)
     )
     return [TagOut(id=t.id, name=t.name, note_count=0) for t in result.scalars().all()]
-
-
-@router.get("/{tag_id}", response_model=TagOut)
-async def get_tag(tag_id: str, db: AsyncSession = Depends(get_db)):
-    """單一標籤詳情（含筆記數）"""
-    row = await db.execute(select(Tag).where(Tag.id == tag_id))
-    tag = row.scalar_one_or_none()
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found")
-    cnt = (
-        await db.execute(select(func.count()).select_from(NoteTag).where(NoteTag.tag_id == tag_id))
-    ).scalar_one()
-    return TagOut(id=tag.id, name=tag.name, note_count=int(cnt))

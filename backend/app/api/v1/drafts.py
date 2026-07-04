@@ -286,26 +286,6 @@ async def generate_drafts_now():
 
 # ── CRUD ─────────────────────────────────────────────────
 
-@router.get("/prerequisites")
-async def get_all_prerequisites(db: AsyncSession = Depends(get_db)):
-    """Return all draft prerequisite edges (for graph visualisation)."""
-    from app.models.draft_prerequisite import DraftPrerequisite
-
-    rows = (await db.execute(select(DraftPrerequisite))).scalars().all()
-    return {
-        "edges": [
-            {
-                "id": r.id,
-                "source_draft_id": r.source_draft_id,
-                "target_draft_id": r.target_draft_id,
-                "reason": r.reason,
-                "strength": round(float(r.strength), 3),
-            }
-            for r in rows
-        ]
-    }
-
-
 @router.get("", response_model=DraftList)
 async def list_drafts(
     type: str = Query("article", description="Filter by draft_type: article, gap, contradiction, insight"),

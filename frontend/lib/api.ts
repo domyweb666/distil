@@ -230,8 +230,6 @@ export const api = {
       `${API_BASE}/api/v1/drafts/${id}/export/${fmt}`,
     related: (id: string) =>
       fetchAPI<{ related: RelatedDraft[] }>(`/api/v1/drafts/${id}/related`),
-    prerequisites: () =>
-      fetchAPI<{ edges: DraftPrerequisiteEdge[] }>("/api/v1/drafts/prerequisites"),
     /** 用指定風格重寫草稿內文（Sonnet 潤飾整篇，長 timeout） */
     applyStyle: (id: string, styleId: string) =>
       fetchAPI<Draft>(`/api/v1/drafts/${id}/apply-style`, {
@@ -308,12 +306,6 @@ export const api = {
       fetchAPI<CoverageAudit>(`/api/v1/superclusters/${id}/coverage`),
   },
   tags: {
-    list: () => fetchAPI<TagItem[]>("/api/v1/tags"),
-    get: (id: string) => fetchAPI<TagItem>(`/api/v1/tags/${encodeURIComponent(id)}`),
-    create: (name: string) =>
-      fetchAPI<TagItem>("/api/v1/tags", { method: "POST", body: JSON.stringify({ name }) }),
-    delete: (id: string) =>
-      fetch(`${API_BASE}/api/v1/tags/${id}`, { method: "DELETE" }),
     assign: (note_ids: string[], tag_name: string) =>
       fetchAPI<{ tag_id: string; added: number }>("/api/v1/tags/assign", {
         method: "POST",
@@ -452,14 +444,6 @@ export type RelatedDraft = {
   cluster_label: string;
   similarity: number;
   updated_at: string;
-};
-
-export type DraftPrerequisiteEdge = {
-  id: string;
-  source_draft_id: string;
-  target_draft_id: string;
-  reason: string | null;
-  strength: number;
 };
 
 export type LearningPathStep = {

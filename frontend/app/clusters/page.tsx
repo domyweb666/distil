@@ -589,7 +589,7 @@ export default function ClustersPage() {
   const [renameValue, setRenameValue] = useState("");
   const qc = useQueryClient();
 
-  // 從領域鳥瞰圖點進來：?domain=<id> → 直接選中該領域並切到領域分頁
+  // 深連結：?domain=<id> → 直接選中該領域並切到領域分頁
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("domain");
     if (id) {
