@@ -191,6 +191,24 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def auto_cluster_maintenance(self) -> bool:
+        """True 時 supercluster worker 每輪先自動命名一小批未命名叢集（≥2 篇、概念分高者優先），
+        讓「AI 命名 → 領域指派」不再依賴 /clusters 頁的手動按鈕。
+        每輪上限由 auto_name_batch_per_cycle 控制以壓 Claude 費用。預設 True。"""
+        raw = load_config().get("auto_cluster_maintenance", True)
+        if isinstance(raw, bool):
+            return raw
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
+    def auto_name_batch_per_cycle(self) -> int:
+        """自動命名每輪（30 分鐘）最多處理幾個叢集。命名一次 = 一次 Claude 呼叫。"""
+        try:
+            return max(1, min(100, int(get_setting("auto_name_batch_per_cycle", "20"))))
+        except (TypeError, ValueError):
+            return 20
+
+    @property
     def legacy_draft_auto_trigger(self) -> bool:
         """False 時關閉舊質心路徑的草稿自動觸發（Stage 3 draft worker 巡邏），
         改由 Leiden 路徑（scripts/leiden_draft_trigger.py）手動控量生草稿。

@@ -418,9 +418,47 @@ async def _draft_worker():
 # Startup helpers
 # ──────────────────────────────────────────────
 
-async def _supercluster_worker():
-    """Background loop: every 30 minutes, assign unassigned clusters to superclusters.
+async def auto_name_unnamed_clusters(limit: int) -> int:
+    """自動命名一批未命名叢集（≥2 篇筆記、概念分高者優先）。
 
+    取代 /clusters 頁「AI 命名」按鈕的日常角色（按鈕保留當救援）。
+    逐個 await（name_cluster 內部有 semaphore + 冪等跳過已命名），
+    每輪上限由 config 控制，避免一次灌爆 Claude 費用。
+    Returns 實際排入命名的叢集數。
+    """
+    from app.db.session import AsyncSessionLocal
+    from app.models.cluster import TopicCluster, TopicClusterNote
+    from sqlalchemy import select, func
+
+    async with AsyncSessionLocal() as db:
+        rows = (await db.execute(
+            select(TopicClusterNote.cluster_id)
+            .join(TopicCluster, TopicCluster.id == TopicClusterNote.cluster_id)
+            .where(TopicCluster.name.is_(None))
+            .group_by(TopicClusterNote.cluster_id, TopicCluster.concept_score)
+            .having(func.count() >= 2)
+            .order_by(TopicCluster.concept_score.desc())
+            .limit(limit)
+        )).scalars().all()
+
+    if not rows:
+        return 0
+
+    from app.workers.tasks.generate_draft import name_cluster
+    done = 0
+    for cluster_id in rows:
+        if _processing_paused() or analysis_circuit.is_open():
+            break
+        await name_cluster(cluster_id)
+        done += 1
+    return done
+
+
+async def _supercluster_worker():
+    """Background loop: every 30 minutes, name unnamed clusters then assign to superclusters.
+
+    順序刻意是「先命名、後指派」：auto_assign_unassigned 只吃已命名叢集
+    （name IS NOT NULL 是領域品質的硬約束），先補命名才能讓指派吃到新叢集。
     On first boot, if there are >= 20 unassigned clusters and no superclusters exist,
     this triggers a full rebuild to bootstrap the domain map. After that, incremental
     assignment handles new clusters one-by-one without resetting existing assignments.
@@ -434,6 +472,20 @@ async def _supercluster_worker():
             if _processing_paused():
                 await asyncio.sleep(30)
                 continue
+
+            from app.config import ai_backend_available, settings as _settings
+
+            # 維護第一步：自動命名未命名叢集（可用 auto_cluster_maintenance=false 關閉）
+            if (
+                _settings.auto_cluster_maintenance
+                and ai_backend_available()
+                and not analysis_circuit.is_open()
+            ):
+                named = await auto_name_unnamed_clusters(_settings.auto_name_batch_per_cycle)
+                if named:
+                    logger.info("Supercluster worker: auto-named %d clusters", named)
+
+            # 維護第二步：把已命名、達門檻的叢集指派進領域
             from app.services.ai.supercluster import auto_assign_unassigned
             result = await auto_assign_unassigned()
             if result.get("rebuilt"):

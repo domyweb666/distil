@@ -86,6 +86,21 @@ Draft prompt 的筆記正文**總預算**（字元）。`篇數 × draft_max_cha
 
 總開關：`True` 時暫停全部背景 worker（分析/連結/草稿/領域指派），API 照常。
 臨時止血 token 用。放在 `~/.ainote/config.json`（不在 backend/config.json），10 秒內生效。
+UI 對應：sidebar 系統狀態燈會顯示黃燈，「恢復處理」按鈕打 `POST /api/v1/system/resume` 一鍵解除。
+
+### `auto_cluster_maintenance`（預設 `True`，2026-07-04 新增）
+
+Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢集（≥2 篇、概念分高者優先），
+再做領域指派。取代 /clusters 頁「AI 命名」按鈕的日常角色（按鈕保留當救援）。
+
+- `True`：新叢集不需手動介入即可進領域（`auto_assign_unassigned` 只吃已命名叢集，這是領域品質硬約束）
+- `False`：回到純手動命名
+- 命名一次 = 一次小型 Claude 呼叫（5 篇摘要 × 100 字），熔斷開啟或 `processing_paused` 時自動中斷
+
+### `auto_name_batch_per_cycle`（預設 `20`，clamp 1–100，2026-07-04 新增）
+
+自動命名每輪上限。調高 → 未命名庫存消化更快、單輪 Claude 呼叫更多；調低 → 更省但消化慢。
+以預設 20/30min 計，上限約 960 次/天（庫存清完就歸零）。
 
 ---
 
