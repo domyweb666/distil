@@ -1049,10 +1049,6 @@ export default function DraftsPage() {
           <div>
             <h2 className="font-serif font-medium" style={{ fontSize: 15 }}>草稿</h2>
           </div>
-          <button title="生成新草稿" onClick={() => generateDraft()} disabled={generating}
-            className="w-7 h-7 rounded-lg hover:bg-black/5 flex items-center justify-center">
-            <span className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--ink-3)" }}>add</span>
-          </button>
         </div>
 
         {/* Type filter */}

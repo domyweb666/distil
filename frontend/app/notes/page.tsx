@@ -268,8 +268,8 @@ function NotesPageContent() {
           <div className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>自動把筆記變成文章</div>
           <div className="text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
             {autoOn
-              ? "開啟中：主題成熟時，系統會自動生成文章（連帶漏洞、矛盾、連結）。"
-              : "關閉中：不會自動生成。你可以到草稿頁按「生成新草稿」手動生。"}
+              ? "開啟中：主題成熟時自動生成文章（含漏洞、矛盾、連結）。"
+              : "關閉中：不會自動生成。"}
           </div>
         </div>
         <button

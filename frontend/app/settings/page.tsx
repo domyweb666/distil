@@ -614,132 +614,6 @@ export default function SettingsPage() {
         </div>
       </SettingSection>
 
-      {/* ── 向量資料庫維護 ── */}
-      <SettingSection title="資料庫維護">
-        <details className="paper rounded-2xl overflow-hidden">
-          <summary
-            className="cursor-pointer px-5 py-4 flex items-center gap-2 select-none list-none [&::-webkit-details-marker]:hidden"
-            style={{ color: "var(--ink-2)" }}
-          >
-            <span className="material-symbols-outlined transition-transform [[open]>&]:rotate-90" style={{ fontSize: 16, color: "var(--ink-3)" }}>
-              chevron_right
-            </span>
-            <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>向量資料庫維護</span>
-          </summary>
-          <div className="px-5 pb-5 pt-3" style={{ borderTop: "1px solid var(--line-2)" }}>
-            <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
-              重建所有筆記的語意向量，使用「標題 + 摘要 + 原文」增強模式提升連結品質。
-            </p>
-            {rebuildStatus?.running && (
-              <div className="mb-4">
-                <div className="flex items-center justify-between text-[12px] mb-1.5" style={{ color: "var(--ink-3)" }}>
-                  <span>重建進度</span>
-                  <span className="font-mono">{rebuildStatus.done} / {rebuildStatus.total}</span>
-                </div>
-                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "var(--canvas-dim)" }}>
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${rebuildStatus.total > 0 ? (rebuildStatus.done / rebuildStatus.total) * 100 : 0}%`,
-                      background: "var(--accent)",
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-            {rebuildStatus?.error && (
-              <p className="text-[13px] mb-3" style={{ color: "oklch(0.50 0.18 25)" }}>{rebuildStatus.error}</p>
-            )}
-            <button
-              disabled={rebuildStatus?.running}
-              onClick={async () => {
-                try {
-                  const res = await fetch(`${API_BASE}/api/v1/settings/rebuild-embeddings`, { method: "POST" });
-                  const data = await res.json();
-                  if (data.status === "already_running") {
-                    setRebuildStatus(data);
-                  } else {
-                    setRebuildStatus({ running: true, total: 0, done: 0, error: "" });
-                  }
-                  const poll = setInterval(async () => {
-                    const r = await fetch(`${API_BASE}/api/v1/settings/rebuild-embeddings/status`);
-                    const s = await r.json();
-                    setRebuildStatus(s);
-                    if (!s.running) clearInterval(poll);
-                  }, 3000);
-                } catch {
-                  setRebuildStatus({ running: false, total: 0, done: 0, error: "無法啟動重建" });
-                }
-              }}
-              className="btn btn-ghost flex items-center gap-1.5"
-              style={{ opacity: rebuildStatus?.running ? 0.5 : 1 }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                {rebuildStatus?.running ? "hourglass_top" : "refresh"}
-              </span>
-              {rebuildStatus?.running ? "重建中…" : "重建所有向量"}
-            </button>
-
-            {/* Divider */}
-            <div className="my-5 hairline-t" />
-
-            {/* SuperCluster rebuild */}
-            <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
-              重建<strong>領域層（SuperCluster）</strong>：把所有底層叢集依語意相似度收斂成數十個「領域」chip，供 /clusters 頁用來快速篩選。建議在底層叢集數量穩定後才執行一次。
-            </p>
-            {scRebuildStatus?.running && (
-              <div className="mb-4">
-                <div className="flex items-center justify-between text-[12px] mb-1.5" style={{ color: "var(--ink-3)" }}>
-                  <span>領域重建進度</span>
-                  <span className="font-mono">{scRebuildStatus.done} / {scRebuildStatus.total} · 新建 {scRebuildStatus.created}</span>
-                </div>
-                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "var(--canvas-dim)" }}>
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${scRebuildStatus.total > 0 ? (scRebuildStatus.done / scRebuildStatus.total) * 100 : 0}%`,
-                      background: "var(--accent)",
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-            {scRebuildStatus?.error && (
-              <p className="text-[13px] mb-3" style={{ color: "oklch(0.50 0.18 25)" }}>{scRebuildStatus.error}</p>
-            )}
-            <button
-              disabled={scRebuildStatus?.running}
-              onClick={async () => {
-                try {
-                  const res = await fetch(`${API_BASE}/api/v1/superclusters/rebuild`, { method: "POST" });
-                  const data = await res.json();
-                  if (data.status === "already_running") {
-                    setScRebuildStatus(data);
-                  } else {
-                    setScRebuildStatus({ running: true, total: 0, done: 0, created: 0, error: "" });
-                  }
-                  const poll = setInterval(async () => {
-                    const r = await fetch(`${API_BASE}/api/v1/superclusters/rebuild/status`);
-                    const s = await r.json();
-                    setScRebuildStatus(s);
-                    if (!s.running) clearInterval(poll);
-                  }, 3000);
-                } catch {
-                  setScRebuildStatus({ running: false, total: 0, done: 0, created: 0, error: "無法啟動領域重建" });
-                }
-              }}
-              className="btn btn-ghost flex items-center gap-1.5"
-              style={{ opacity: scRebuildStatus?.running ? 0.5 : 1 }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                {scRebuildStatus?.running ? "hourglass_top" : "layers"}
-              </span>
-              {scRebuildStatus?.running ? "領域重建中…" : "重建領域（SuperCluster）"}
-            </button>
-          </div>
-        </details>
-      </SettingSection>
-
       {/* ── 儲存 ── */}
       <SettingSection title="">
         {saveError && (
@@ -756,6 +630,43 @@ export default function SettingsPage() {
           </span>
           {saving ? "儲存中…" : saved ? "儲存成功" : "儲存設定"}
         </button>
+      </SettingSection>
+
+      {/* ── 寫作風格 ── */}
+      <SettingSection title="寫作風格">
+        <div className="paper rounded-2xl px-5 py-4">
+          <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
+            訓練 AI 學你的文風，草稿可用「風格潤飾」套用。
+          </p>
+          <Link
+            href="/writing-styles"
+            className="btn btn-ghost inline-flex items-center gap-1.5"
+            style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", textDecoration: "none" }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>brush</span>
+            開啟寫作風格訓練 →
+          </Link>
+        </div>
+      </SettingSection>
+
+      {/* ── 匯入資料 ── */}
+      <SettingSection title="匯入資料">
+        <ImportPanel />
+      </SettingSection>
+
+      {/* ── 整合服務 ── */}
+      <SettingSection title="整合服務">
+        <Link
+          href="/settings/integrations"
+          className="paper flex items-center justify-between px-5 py-4 rounded-xl hover-lift transition-all"
+          style={{ textDecoration: "none" }}
+        >
+          <div>
+            <div className="font-serif font-medium text-[14px] mb-0.5">第三方服務連接</div>
+            <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Readwise · Notion</div>
+          </div>
+          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
+        </Link>
       </SettingSection>
 
       {/* ── Token 用量 ── */}
@@ -805,43 +716,6 @@ export default function SettingsPage() {
         )}
       </SettingSection>
 
-      {/* ── 寫作風格 ── */}
-      <SettingSection title="寫作風格">
-        <div className="paper rounded-2xl px-5 py-4">
-          <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
-            訓練 AI 學你的文風，草稿可用「風格潤飾」套用。
-          </p>
-          <Link
-            href="/writing-styles"
-            className="btn btn-ghost inline-flex items-center gap-1.5"
-            style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", textDecoration: "none" }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>brush</span>
-            開啟寫作風格訓練 →
-          </Link>
-        </div>
-      </SettingSection>
-
-      {/* ── 匯入資料 ── */}
-      <SettingSection title="匯入資料">
-        <ImportPanel />
-      </SettingSection>
-
-      {/* ── 整合服務 ── */}
-      <SettingSection title="整合服務">
-        <Link
-          href="/settings/integrations"
-          className="paper flex items-center justify-between px-5 py-4 rounded-xl hover-lift transition-all"
-          style={{ textDecoration: "none" }}
-        >
-          <div>
-            <div className="font-serif font-medium text-[14px] mb-0.5">第三方服務連接</div>
-            <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Readwise · Notion</div>
-          </div>
-          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
-        </Link>
-      </SettingSection>
-
       {/* ── 關於 ── */}
       <SettingSection title="關於">
         <div className="paper px-5 py-4 space-y-3">
@@ -857,6 +731,23 @@ export default function SettingsPage() {
             </div>
           ))}
         </div>
+      </SettingSection>
+
+      {/* ── 聯絡作者 ── */}
+      <SettingSection title="聯絡作者">
+        <a
+          href="https://domyweb.org/tools/distil/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="paper flex items-center justify-between px-5 py-4 rounded-xl hover-lift transition-all"
+          style={{ textDecoration: "none" }}
+        >
+          <div>
+            <div className="font-serif font-medium text-[14px] mb-0.5">聯絡作者多米</div>
+            <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Distil 是多米做的。有問題或想回報，來這裡找我。</div>
+          </div>
+          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>open_in_new</span>
+        </a>
       </SettingSection>
     </div>
   );

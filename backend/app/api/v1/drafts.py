@@ -634,7 +634,7 @@ async def transform_text(body: TransformIn):
 
     prompt = f"{instruction}\n\n---\n\n{text}"
     try:
-        result = await run_once(prompt, system=_TRANSFORM_SYSTEM, model=settings.chat_model)
+        result = await run_once(prompt, system=_TRANSFORM_SYSTEM, model=settings.transform_model)
     except Exception as exc:
         logger.error("transform failed: %s", exc)
         raise HTTPException(status_code=502, detail=f"改寫失敗：{exc}")

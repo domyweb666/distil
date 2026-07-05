@@ -329,6 +329,12 @@ class Settings:
         raw = get_setting("chat_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
 
+    @property
+    def transform_model(self) -> str:
+        """草稿頁「快速動作」改寫選取段落用的模型。改寫吃品質，預設 Sonnet 5。"""
+        raw = get_setting("transform_model", "claude-sonnet-5")
+        return _normalize_anthropic_model(raw, "claude-sonnet-5")
+
     # ── 覆蓋盤點 旋鈕 ───────────────────────
     @property
     def coverage_audit_model(self) -> str:
