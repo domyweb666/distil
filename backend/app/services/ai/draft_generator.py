@@ -75,7 +75,11 @@ async def _generate_with_prompt(
     """
     cap = min(len(notes), MAX_NOTES_IN_PROMPT)
     notes_slice = notes[:cap]
-    hints = _length_hints(len(notes_slice))
+    hints = _length_hints(
+        len(notes_slice),
+        word_cap=settings.draft_word_target_max,
+        word_floor=settings.draft_word_target_min,
+    )
 
     body_cap = _effective_body_cap(
         len(notes_slice), settings.draft_max_chars_per_note, settings.draft_total_chars_budget
@@ -190,7 +194,11 @@ async def generate_cross_domain_insight(
         return None
 
     notes_text = "\n\n---\n\n".join(sections)
-    hints = _length_hints(len(flat_notes))
+    hints = _length_hints(
+        len(flat_notes),
+        word_cap=settings.draft_word_target_max,
+        word_floor=settings.draft_word_target_min,
+    )
     domain_count = len([d for d in domains if d.get("notes")])
 
     try:

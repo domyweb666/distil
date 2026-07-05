@@ -305,10 +305,17 @@ def _truncate_for_draft(text: str, max_chars: int) -> str:
     return t[:max_chars].rstrip() + "…（以下略，已截斷以節省 API）"
 
 
-def _length_hints(n_notes: int) -> dict[str, int]:
+def _length_hints(n_notes: int, word_cap: int = 10000, word_floor: int | None = None) -> dict[str, int]:
+    """字數/段落建議。
+
+    word_cap 硬壓字數上限（預設 10000＝舊行為）；服務層會傳入 config 的
+    draft_word_target_max 把上限收到 ~5000，避免長文隨叢集大小暴衝——越長越慢、
+    且中途撞額度會整篇報廢重生。word_floor 有值時把下限往上拉（素材夠才拉，永不超過上限）。"""
     n = max(1, min(n_notes, MAX_NOTES_IN_PROMPT))
     para_min = max(3, min(6, 2 + n // 25))
     para_max = max(para_min + 1, min(14, 5 + n // 8))
-    word_min = 600 + n * 95
-    word_max = min(10000, 1000 + 280 * n)  # 上限 10000（定案）：明確要求超過 ~1 萬字會爆 CLI 單 turn；此為軟 hint，素材多時模型仍可自然寫長
+    word_max = min(word_cap, 1000 + 280 * n)
+    word_min = min(600 + n * 95, word_max)
+    if word_floor is not None:
+        word_min = min(max(word_min, word_floor), word_max)
     return {"para_min": para_min, "para_max": para_max, "word_min": word_min, "word_max": word_max}

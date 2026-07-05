@@ -239,6 +239,24 @@ class Settings:
             return 60_000
 
     @property
+    def draft_word_target_min(self) -> int:
+        """長文草稿目標字數下限（繁中）：素材夠時盡量寫到這個量，避免濃縮成摘要體。"""
+        try:
+            return max(300, min(20_000, int(get_setting("draft_word_target_min", "3000"))))
+        except (TypeError, ValueError):
+            return 3000
+
+    @property
+    def draft_word_target_max(self) -> int:
+        """長文草稿目標字數上限（繁中）：硬壓在這、不隨叢集大小暴衝。越長越慢，
+        且中途撞額度會整篇報廢重生，故預設 5000 保守可控。改 config.json 可調。"""
+        lo = self.draft_word_target_min
+        try:
+            return max(lo, min(20_000, int(get_setting("draft_word_target_max", "5000"))))
+        except (TypeError, ValueError):
+            return max(lo, 5000)
+
+    @property
     def analyzer_model(self) -> str:
         raw = get_setting("analyzer_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
