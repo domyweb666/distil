@@ -21,7 +21,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Persistent top search pill */}
       <div
-        className="fixed top-0 left-[72px] right-0 flex justify-center px-6 pt-4 pb-2 pointer-events-none"
+        className="fixed top-0 left-[200px] right-0 flex justify-center px-6 pt-4 pb-2 pointer-events-none"
         style={{ zIndex: 35 }}
       >
         <div className="w-full max-w-[720px] pointer-events-auto">
@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main content — offset for sidebar + search pill */}
       <main
-        className="ml-[72px] pt-[80px] min-h-screen w-[calc(100%-72px)] relative"
+        className="ml-[200px] pt-[80px] min-h-screen w-[calc(100%-200px)] relative"
       >
         {children}
       </main>

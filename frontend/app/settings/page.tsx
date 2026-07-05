@@ -76,9 +76,11 @@ function isLikelyDeprecatedAnthropicModel(id: string): boolean {
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-10">
-      <div className="font-mono text-[10px] uppercase tracking-[0.2em] mb-4" style={{ color: "var(--ink-3)" }}>
-        {title}
-      </div>
+      {title && (
+        <div className="text-[16px] font-bold mb-4" style={{ color: "var(--ink)" }}>
+          {title}
+        </div>
+      )}
       {children}
     </section>
   );

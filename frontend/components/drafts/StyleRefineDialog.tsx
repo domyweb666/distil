@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -24,6 +24,13 @@ export function StyleRefineDialog({
     enabled: open,
     staleTime: 15_000,
   });
+
+  // 開啟時自動選中唯一（或第一個）可用風格；只有一個風格還要手動點才能按，是多餘的一步
+  useEffect(() => {
+    if (!open || !styles) return;
+    const usable = styles.filter((s) => s.name && s.style_profile);
+    setSelected((prev) => (prev && usable.some((s) => s.id === prev)) ? prev : (usable[0]?.id ?? null));
+  }, [open, styles]);
 
   if (!open) return null;
 
@@ -122,7 +129,7 @@ export function StyleRefineDialog({
             onClick={() => selected && onApply(selected)}
             disabled={!selected || applying}
             className="btn btn-ink shrink-0"
-            style={{ fontSize: 12 }}
+            style={{ fontSize: 12, opacity: !selected || applying ? 0.5 : 1 }}
           >
             {applying ? "潤飾中⋯約 30–60 秒" : "用此風格重寫"}
           </button>
