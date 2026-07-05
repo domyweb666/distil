@@ -110,6 +110,22 @@ function ChatPageInner() {
     refetchInterval: 60_000,
   });
 
+  // 實際使用的模型（footer 顯示；原本寫死「Sonnet 4.6」與後端不符）
+  const { data: aiSettings } = useQuery({
+    queryKey: ["settings-model"],
+    queryFn: () => api.settings.get(),
+    staleTime: 300_000,
+  });
+  const modelLabel = (() => {
+    if (!aiSettings) return "AI";
+    if (aiSettings.ai_mode === "api") return aiSettings.api_model || "自訂 API";
+    const id = aiSettings.chat_model || "";
+    if (id.includes("haiku")) return "Claude Haiku 4.5";
+    if (id.includes("sonnet")) return "Claude Sonnet 4.6";
+    if (id.includes("opus")) return "Claude Opus";
+    return id || "Claude";
+  })();
+
   const active = convs.find((c) => c.id === activeId) ?? convs[0];
   const messages = active?.messages ?? [];
 
@@ -382,11 +398,11 @@ function ChatPageInner() {
                   className="rounded-2xl rounded-tl-sm px-4 py-3 text-[14px]"
                   style={{ background: "var(--canvas-dim)", color: "var(--ink-2)", lineHeight: 1.75 }}
                 >
-                  你好，我是你的知識庫助手。我閱讀過你所有的{" "}
+                  你好，我是你的知識庫助手。你的{" "}
                   <span style={{ color: "var(--accent)", fontWeight: 600 }}>
                     {indexedCount > 0 ? indexedCount.toLocaleString() : ""}
                   </span>{" "}
-                  則筆記。問我任何問題——我會引用你已有的內容。
+                  則筆記都在我的索引裡。問我任何問題，我會從裡面找出最相關的幾則來回答。
                 </div>
               </div>
 
@@ -568,11 +584,11 @@ function ChatPageInner() {
             <div className="flex items-center justify-center gap-1.5 mt-2 font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
               <span>⌘ + ↵ 提出</span>
               <span style={{ color: "var(--line)" }}>·</span>
-              <span>Claude Sonnet 4.6</span>
+              <span>{modelLabel}</span>
               {indexedCount > 0 && (
                 <>
                   <span style={{ color: "var(--line)" }}>·</span>
-                  <span>引用約 {indexedCount.toLocaleString()} 則筆記</span>
+                  <span>索引 {indexedCount.toLocaleString()} 則筆記</span>
                 </>
               )}
             </div>

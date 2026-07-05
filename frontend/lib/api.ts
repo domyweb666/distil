@@ -267,6 +267,9 @@ export const api = {
       fetch(`${API_BASE}/api/v1/writing-styles/${id}`, { method: "DELETE" }),
   },
   settings: {
+    /** 讀後端設定（給需要顯示實際模型的頁面用，如聊天頁 footer） */
+    get: () =>
+      fetchAPI<{ chat_model?: string; ai_mode?: string; api_model?: string }>("/api/v1/settings"),
     rebuildEmbeddings: () =>
       fetchAPI<{ status: string }>("/api/v1/settings/rebuild-embeddings", { method: "POST" }),
     rebuildStatus: () =>
