@@ -73,12 +73,6 @@ export default function HomePage() {
             知識庫 · {total} 篇
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/chat" className="btn btn-ghost">
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chat</span>
-            問 AI
-          </Link>
-        </div>
       </div>
 
       {/* ── Hero ── */}
