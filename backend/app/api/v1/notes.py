@@ -182,22 +182,6 @@ async def list_notes(
     )
 
 
-@router.get("/ids")
-async def list_note_ids(
-    status: str | None = Query(None),
-    tag: str | None = Query(None),
-    tag_id: str | None = Query(None),
-    exclude_status: str | None = Query(None),
-    db: AsyncSession = Depends(get_db),
-):
-    """回傳符合篩選條件的所有筆記 ID（用於跨頁全選）"""
-    q = select(Note.id)
-    q = _apply_list_filters(q, status, tag, tag_id, exclude_status)
-    q = q.order_by(Note.updated_at.desc())
-    result = await db.execute(q)
-    return {"ids": [str(row) for row in result.scalars().all()]}
-
-
 @router.get("/stats")
 async def get_notes_stats(db: AsyncSession = Depends(get_db)):
     """Return note counts by status and estimated queue time."""

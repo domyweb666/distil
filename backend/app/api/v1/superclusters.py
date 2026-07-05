@@ -38,12 +38,6 @@ async def list_superclusters(db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.get("/rebuild/status")
-async def rebuild_status_endpoint():
-    from app.services.ai.supercluster import get_rebuild_status
-    return get_rebuild_status()
-
-
 @router.post("/rebuild")
 async def rebuild_endpoint():
     """Kick off a full rebuild as a background task (mirror of rebuild-embeddings)."""
@@ -57,43 +51,6 @@ async def rebuild_endpoint():
     asyncio.create_task(rebuild_all_superclusters(), name="sc-rebuild-all")
     logger.info("rebuild_endpoint: task created")
     return {"status": "started"}
-
-
-@router.get("/{supercluster_id}/clusters")
-async def supercluster_clusters(supercluster_id: str, db: AsyncSession = Depends(get_db)):
-    """List child topic clusters for a supercluster."""
-    sc = (
-        await db.execute(select(SuperCluster).where(SuperCluster.id == supercluster_id))
-    ).scalar_one_or_none()
-    if sc is None:
-        raise HTTPException(status_code=404, detail="SuperCluster not found")
-
-    rows = (
-        await db.execute(
-            select(TopicCluster)
-            .where(TopicCluster.supercluster_id == supercluster_id)
-            .order_by(TopicCluster.concept_score.desc())
-        )
-    ).scalars().all()
-
-    return {
-        "supercluster": {
-            "id": sc.id,
-            "name": sc.name,
-            "cluster_count": int(sc.cluster_count or 0),
-            "concept_score": round(float(sc.concept_score or 0.0), 2),
-        },
-        "clusters": [
-            {
-                "id": c.id,
-                "name": c.name,
-                "concept_score": round(float(c.concept_score or 0.0), 2),
-                "status": c.status,
-                "last_updated": c.last_updated,
-            }
-            for c in rows
-        ],
-    }
 
 
 class SuperClusterUpdate(BaseModel):
@@ -115,51 +72,6 @@ async def update_supercluster(
     sc.name = body.name.strip()
     await db.commit()
     return {"id": sc.id, "name": sc.name}
-
-
-@router.post("/{supercluster_id}/name")
-async def trigger_supercluster_name(supercluster_id: str, db: AsyncSession = Depends(get_db)):
-    """Queue an AI naming job for a single supercluster."""
-    sc = (
-        await db.execute(select(SuperCluster).where(SuperCluster.id == supercluster_id))
-    ).scalar_one_or_none()
-    if sc is None:
-        raise HTTPException(status_code=404, detail="SuperCluster not found")
-
-    from app.workers.tasks.supercluster_name import name_supercluster
-    asyncio.create_task(name_supercluster(supercluster_id), name=f"name-sc-{supercluster_id}")
-    return {"status": "queued", "supercluster_id": supercluster_id}
-
-
-@router.post("/name-all-unnamed")
-async def name_all_unnamed_superclusters(db: AsyncSession = Depends(get_db)):
-    """Queue AI naming for all unnamed superclusters (max 200 per call)."""
-    BATCH = 200
-    total_unnamed = (
-        await db.execute(
-            select(func.count()).select_from(SuperCluster).where(SuperCluster.name.is_(None))
-        )
-    ).scalar_one()
-
-    # Order by child cluster count DESC (largest domains first)
-    from app.models.cluster import TopicCluster as _TC
-    rows = (
-        await db.execute(
-            select(SuperCluster.id, func.count(_TC.id).label("child_cnt"))
-            .outerjoin(_TC, _TC.supercluster_id == SuperCluster.id)
-            .where(SuperCluster.name.is_(None))
-            .group_by(SuperCluster.id)
-            .order_by(func.count(_TC.id).desc())
-            .limit(BATCH)
-        )
-    ).all()
-
-    from app.workers.tasks.supercluster_name import name_supercluster
-    for row in rows:
-        asyncio.create_task(name_supercluster(row[0]), name=f"name-sc-{row[0]}")
-
-    remaining = max(0, int(total_unnamed) - len(rows))
-    return {"queued": len(rows), "remaining": remaining}
 
 
 # ── 缺口聚合（feature ①）─────────────────────────────────

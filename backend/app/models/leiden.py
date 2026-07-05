@@ -2,8 +2,7 @@
 Plan B 平行層（Option C）：Leiden 聚類結果獨立存放，與舊 TopicCluster /
 SuperCluster / Draft 完全並存、互不干擾。rebuild 時整表 wipe + rewrite。
 
-舊質心路徑與 draft 歷史原封不動；由 config 的 use_leiden_clustering flag
-決定 graph view 讀哪一層。
+舊質心路徑與 draft 歷史原封不動。
 """
 import uuid
 from datetime import datetime

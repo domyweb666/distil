@@ -168,14 +168,6 @@ export const api = {
     },
     connections: (id: string) =>
       fetchAPI<NoteConnection[]>(`/api/v1/notes/${id}/connections`),
-    ids: (params?: { status?: string; tag?: string; tag_id?: string; exclude_status?: string }) => {
-      const q = new URLSearchParams();
-      if (params?.status) q.set("status", params.status);
-      if (params?.tag) q.set("tag", params.tag);
-      if (params?.tag_id) q.set("tag_id", params.tag_id);
-      if (params?.exclude_status) q.set("exclude_status", params.exclude_status);
-      return fetchAPI<{ ids: string[] }>(`/api/v1/notes/ids?${q}`);
-    },
   },
   uploads: {
     file: (file: File) => {
@@ -247,10 +239,6 @@ export const api = {
       fetchAPI<{ total_with_article: number; cross_domain_insight: number; pending_insight: number }>("/api/v1/drafts/insight-stats"),
     delete: (id: string) =>
       fetch(`${API_BASE}/api/v1/drafts/${id}`, { method: "DELETE" }),
-    regenerate: (id: string) =>
-      fetchAPI<{ status: string; cluster_id: string }>(`/api/v1/drafts/${id}/regenerate`, { method: "POST" }),
-    clearPending: () =>
-      fetch(`${API_BASE}/api/v1/drafts`, { method: "DELETE" }),
     /** 匯出草稿的下載 URL（瀏覽器直接下載；使用者自行拖到雲端） */
     exportUrl: (id: string, fmt: "docx" | "md" | "txt" | "html") =>
       `${API_BASE}/api/v1/drafts/${id}/export/${fmt}`,
@@ -290,12 +278,6 @@ export const api = {
     /** 讀後端設定（給需要顯示實際模型的頁面用，如聊天頁 footer） */
     get: () =>
       fetchAPI<{ chat_model?: string; ai_mode?: string; api_model?: string }>("/api/v1/settings"),
-    rebuildEmbeddings: () =>
-      fetchAPI<{ status: string }>("/api/v1/settings/rebuild-embeddings", { method: "POST" }),
-    rebuildStatus: () =>
-      fetchAPI<{ running: boolean; total: number; done: number; error: string }>("/api/v1/settings/rebuild-embeddings/status"),
-    tokenStats: () =>
-      fetchAPI<TokenStats>("/api/v1/settings/token-stats"),
   },
   search: {
     query: (q: string) => fetchAPI<Note[]>(`/api/v1/search?q=${encodeURIComponent(q)}`),
@@ -577,20 +559,6 @@ export type CoverageAudit = {
   name: string | null;
   report: CoverageReport;
   generated_at: string | null;
-};
-
-export type TokenCountEntry = {
-  api_in: number;
-  api_out: number;
-  api_total: number;
-  proxy_chars: number;
-  calls: number;
-};
-
-export type TokenStats = {
-  started_at: string;
-  totals: TokenCountEntry;
-  by_type: Record<string, TokenCountEntry>;
 };
 
 export type TagItem = {

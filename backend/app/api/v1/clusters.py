@@ -177,52 +177,6 @@ async def cluster_notes(cluster_id: str, db: AsyncSession = Depends(get_db)):
     return {"cluster_id": cluster_id, "notes": items}
 
 
-@router.post("/{cluster_id}/name")
-async def trigger_cluster_name(cluster_id: str, db: AsyncSession = Depends(get_db)):
-    """Queue an AI naming job for a single cluster."""
-    import asyncio
-    cluster = (await db.execute(select(TopicCluster).where(TopicCluster.id == cluster_id))).scalar_one_or_none()
-    if cluster is None:
-        raise HTTPException(status_code=404, detail="Cluster not found")
-    from app.workers.tasks.generate_draft import name_cluster
-    asyncio.create_task(name_cluster(cluster_id), name=f"name-cluster-{cluster_id}")
-    return {"status": "queued", "cluster_id": cluster_id}
-
-
-@router.post("/name-all-unnamed")
-async def name_all_unnamed_clusters(db: AsyncSession = Depends(get_db)):
-    """Queue AI naming for all unnamed clusters that have ≥ 2 notes (max 500 per call)."""
-    import asyncio
-    from sqlalchemy import func
-
-    BATCH = 500
-
-    # 全部未命名數量（for remaining count）
-    total_unnamed_row = (await db.execute(
-        select(func.count())
-        .select_from(TopicCluster)
-        .where(TopicCluster.name.is_(None))
-    )).scalar_one()
-
-    # Find unnamed clusters with ≥ 2 notes, ordered by concept_score DESC (100% first)
-    rows = (await db.execute(
-        select(TopicClusterNote.cluster_id, func.count().label("cnt"))
-        .join(TopicCluster, TopicCluster.id == TopicClusterNote.cluster_id)
-        .where(TopicCluster.name.is_(None))
-        .group_by(TopicClusterNote.cluster_id, TopicCluster.concept_score)
-        .having(func.count() >= 2)
-        .order_by(TopicCluster.concept_score.desc())
-        .limit(BATCH)
-    )).all()
-
-    from app.workers.tasks.generate_draft import name_cluster
-    for row in rows:
-        asyncio.create_task(name_cluster(row.cluster_id), name=f"name-cluster-{row.cluster_id}")
-
-    remaining = max(0, int(total_unnamed_row) - len(rows))
-    return {"queued": len(rows), "remaining": remaining}
-
-
 @router.delete("/{cluster_id}/notes/{note_id}", status_code=204)
 async def remove_note_from_cluster(cluster_id: str, note_id: str, db: AsyncSession = Depends(get_db)):
     """Remove a note from a cluster (does not delete the note itself)."""

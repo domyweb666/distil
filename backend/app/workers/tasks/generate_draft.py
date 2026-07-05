@@ -129,14 +129,6 @@ async def generate_contradiction_for_cluster(cluster_id: str):
             logger.error(f"generate_contradiction_for_cluster failed: {exc}")
 
 
-async def generate_insight_for_cluster(cluster_id: str):
-    """Generate an abstract-insight analysis (cross-domain analogies / underlying isomorphisms)."""
-    try:
-        await _generate_from_cluster(cluster_id, draft_type="insight")
-    except Exception as exc:
-        logger.error(f"generate_insight_for_cluster failed: {exc}")
-
-
 async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
     from app.db.session import AsyncSessionLocal
     from app.models.draft import Draft
@@ -259,8 +251,7 @@ async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
         import asyncio as _asyncio
         _asyncio.create_task(generate_gap_for_cluster(cluster_id))
         _asyncio.create_task(generate_contradiction_for_cluster(cluster_id))
-        # insight 改走跨叢集版本（generate_cross_domain_insight），舊 per-cluster 版
-        # (generate_insight_for_cluster) 保留但不再被自動呼叫
+        # insight 改走跨叢集版本（generate_cross_domain_insight）；舊 per-cluster insight 版已移除
         _asyncio.create_task(generate_cross_domain_insight(cluster_id))
         logger.info(
             "Article done → chain queued gap/contradiction/cross_domain_insight for cluster=%s",

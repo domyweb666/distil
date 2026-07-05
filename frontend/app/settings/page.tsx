@@ -144,8 +144,6 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [fetchError, setFetchError] = useState("");
   const [saveError, setSaveError] = useState("");
-  const [rebuildStatus, setRebuildStatus] = useState<{ running: boolean; total: number; done: number; error: string } | null>(null);
-  const [scRebuildStatus, setScRebuildStatus] = useState<{ running: boolean; total: number; done: number; created: number; error: string } | null>(null);
 
   /* Load design prefs */
   useEffect(() => {

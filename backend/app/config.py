@@ -82,13 +82,7 @@ def get_paths():
     return {
         "data_dir": data_dir,
         "uploads_dir": uploads_dir,
-        "db_path": data_dir / "ainote.db",
     }
-
-
-# Convenience accessors (re-evaluated on import of callers)
-@property
-def _data_dir(self): return get_paths()["data_dir"]
 
 
 class Settings:
@@ -171,15 +165,6 @@ class Settings:
     def connector_keyword_threshold(self) -> float:
         """連結器關鍵字通道的 pg_trgm 相似度下限。太低 → 噪音連結；太高 → 召不回。"""
         return max(0.0, min(1.0, float(get_setting("connector_keyword_threshold", "0.12"))))
-
-    @property
-    def use_leiden_clustering(self) -> bool:
-        """Plan B feature flag：True 時 graph view 改用 Leiden 平行層(領域)上色，
-        舊質心 cluster 路徑與 draft 不受影響。預設 False(沿用舊路徑)。"""
-        raw = load_config().get("use_leiden_clustering", False)
-        if isinstance(raw, bool):
-            return raw
-        return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
     def processing_paused(self) -> bool:
@@ -382,11 +367,6 @@ class Settings:
     def is_configured(self) -> bool:
         return bool(self.anthropic_api_key)
 
-    @property
-    def anthropic_configured(self) -> bool:
-        """有設定且非空白金鑰，才會實際呼叫 Anthropic 做 Stage 1。"""
-        return bool((self.anthropic_api_key or "").strip())
-
 
 settings = Settings()
 
@@ -408,7 +388,3 @@ def ai_backend_available() -> bool:
 # Shortcut helpers used by other modules
 def get_uploads_dir() -> Path:
     return get_paths()["uploads_dir"]
-
-
-def get_db_path() -> Path:
-    return get_paths()["db_path"]

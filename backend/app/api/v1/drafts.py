@@ -537,54 +537,6 @@ async def update_draft(draft_id: str, payload: DraftUpdate, db: AsyncSession = D
     return await _draft_to_out(draft, db)
 
 
-@router.post("/{draft_id}/regenerate")
-async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
-    """重新生成草稿：保留舊版本，重新從叢集生成"""
-    result = await db.execute(select(Draft).where(Draft.id == draft_id))
-    draft = result.scalar_one_or_none()
-    if not draft:
-        raise HTTPException(status_code=404, detail="Draft not found")
-    if not draft.cluster_id:
-        raise HTTPException(status_code=400, detail="此草稿沒有對應叢集，無法重新生成")
-
-    # 先儲存當前版本
-    await _save_version(db, draft, version_type="before_regenerate")
-
-    cluster_id = draft.cluster_id
-
-    # 刪除舊草稿
-    from sqlalchemy import delete as sql_delete
-    await db.execute(sql_delete(Draft).where(Draft.id == draft_id))
-
-    # 把叢集狀態改回 ready
-    cluster_result = await db.execute(select(TopicCluster).where(TopicCluster.id == cluster_id))
-    cluster = cluster_result.scalar_one_or_none()
-    if cluster:
-        cluster.status = "ready"
-
-    await db.commit()
-
-    # 背景觸發重新生成（根據 draft_type 選擇對應的生成器）
-    draft_type = getattr(draft, "draft_type", "article") or "article"
-    from app.workers.tasks.generate_draft import (
-        generate_draft_for_cluster,
-        generate_gap_for_cluster,
-        generate_contradiction_for_cluster,
-        generate_cross_domain_insight,
-    )
-    generator = {
-        "article": generate_draft_for_cluster,
-        "gap": generate_gap_for_cluster,
-        "contradiction": generate_contradiction_for_cluster,
-        # insight 重新生成也走跨叢集版（draft.cluster_id 仍然是 seed）
-        "insight": generate_cross_domain_insight,
-    }.get(draft_type, generate_draft_for_cluster)
-    asyncio.create_task(generator(cluster_id))
-
-    logger.info("重新生成 %s：cluster=%s", draft_type, cluster_id[:8])
-    return {"status": "regenerating", "cluster_id": cluster_id, "draft_type": draft_type}
-
-
 @router.post("/{draft_id}/apply-style", response_model=DraftOut)
 async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = Depends(get_db)):
     """用指定風格重寫草稿內文：只換聲音、不動資訊。舊內容存進版本歷史可還原。
@@ -678,14 +630,6 @@ async def delete_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Draft not found")
     await db.execute(sql_delete(Draft).where(Draft.id == draft_id))
-    await db.commit()
-
-
-@router.delete("", status_code=204)
-async def delete_drafts_pending(db: AsyncSession = Depends(get_db)):
-    """清除所有卡住的 pending 草稿"""
-    from sqlalchemy import delete as sql_delete
-    await db.execute(sql_delete(Draft).where(Draft.status == "pending"))
     await db.commit()
 
 

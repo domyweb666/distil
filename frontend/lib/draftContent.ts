@@ -53,14 +53,6 @@ export function splitDraftContent(raw: string): { body: string; sourcesBlock: st
   return { body: raw, sourcesBlock: "" };
 }
 
-export function joinDraftContent(bodyHtml: string, sourcesBlock: string): string {
-  const b = (bodyHtml || "").trimEnd();
-  const s = (sourcesBlock || "").trim();
-  if (!s) return b;
-  if (!b) return s;
-  return `${b}\n\n${s}`;
-}
-
 /** 解析來源區 HTML，產生卡片資料 */
 export function parseDraftSourceItems(sourcesBlock: string): DraftSourceItem[] {
   if (!sourcesBlock.trim()) return [];

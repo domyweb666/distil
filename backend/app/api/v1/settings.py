@@ -9,9 +9,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# 追蹤重建進度
-_rebuild_status = {"running": False, "total": 0, "done": 0, "error": ""}
-
 
 class SettingsPayload(BaseModel):
     anthropic_api_key: str = ""
@@ -190,96 +187,6 @@ async def update_settings(payload: SettingsPayload):
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
     )
-
-
-@router.post("/rebuild-embeddings")
-async def rebuild_embeddings():
-    """重建所有筆記的 embedding（用增強後的 標題+摘要+原文）"""
-    if _rebuild_status["running"]:
-        return {"status": "already_running", **_rebuild_status}
-
-    asyncio.create_task(_do_rebuild_embeddings())
-    return {"status": "started"}
-
-
-@router.get("/rebuild-embeddings/status")
-async def rebuild_embeddings_status():
-    return _rebuild_status
-
-
-async def _do_rebuild_embeddings():
-    from app.db.session import AsyncSessionLocal
-    from app.models.note import Note
-    from app.services.ai.embedder import generate_embedding
-    from app.services.notifications import notification_manager
-    from sqlalchemy import select, func
-    import json
-
-    _rebuild_status.update(running=True, total=0, done=0, error="")
-
-    try:
-        async with AsyncSessionLocal() as db:
-            count_result = await db.execute(
-                select(func.count()).select_from(Note).where(Note.status == "ready")
-            )
-            _rebuild_status["total"] = count_result.scalar() or 0
-
-        # 分批處理，每批 50 筆
-        batch_size = 50
-        offset = 0
-
-        while True:
-            async with AsyncSessionLocal() as db:
-                result = await db.execute(
-                    select(Note)
-                    .where(Note.status == "ready")
-                    .order_by(Note.created_at)
-                    .offset(offset)
-                    .limit(batch_size)
-                )
-                notes = result.scalars().all()
-                if not notes:
-                    break
-
-                for note in notes:
-                    parts = []
-                    if note.title:
-                        parts.append(note.title)
-                    if note.summary:
-                        parts.append(note.summary)
-                    parts.append(note.processed_text or note.raw_content)
-                    enriched_text = "\n".join(parts)
-
-                    embedding = await generate_embedding(enriched_text)
-                    if embedding:
-                        note.embedding = embedding
-
-                    _rebuild_status["done"] += 1
-
-                await db.commit()
-
-            offset += batch_size
-            await asyncio.sleep(0.1)  # 讓出控制權
-
-        _rebuild_status["running"] = False
-        logger.info(f"Embedding rebuild complete: {_rebuild_status['done']}/{_rebuild_status['total']}")
-
-        await notification_manager.broadcast({
-            "type": "processing_complete",
-            "message": f"向量重建完成：已更新 {_rebuild_status['done']} 篇筆記",
-        })
-
-    except Exception as exc:
-        _rebuild_status["running"] = False
-        _rebuild_status["error"] = str(exc)
-        logger.error(f"Embedding rebuild failed: {exc}")
-
-
-@router.get("/token-stats")
-async def get_token_stats():
-    """Return token usage stats accumulated since server start."""
-    from app.services.token_tracker import token_tracker
-    return token_tracker.snapshot()
 
 
 def _mask(key: str) -> str:
