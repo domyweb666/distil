@@ -63,6 +63,9 @@ async def start():
     # Stage 5 worker: Leiden 週期性維護（預設關閉，靠 config 開啟）
     asyncio.create_task(_leiden_maintenance_worker(), name="leiden-maintenance-0")
 
+    # Stage 6 worker: Leiden 自動生成文章（預設關閉，靠筆記頁「自動生成文章」開關）
+    asyncio.create_task(_leiden_auto_draft_worker(), name="leiden-auto-draft-0")
+
     logger.info(
         "Queue manager started (%d analysis workers, %d linking workers, 1 draft worker, 1 supercluster worker)",
         ANALYSIS_CONCURRENCY, _LINKING_CONCURRENCY
@@ -86,6 +89,32 @@ async def _leiden_maintenance_worker():
             await run_maintenance()
         except Exception as exc:
             logger.error("Leiden maintenance worker error: %s", exc)
+
+
+_AUTO_DRAFT_POLL = 1800   # 每 30 分鐘檢查一次
+_AUTO_DRAFT_BATCH = 3     # 每輪最多生幾篇（依子題筆記數 desc）；小批滴出，避免一次爆量燒錢
+
+
+async def _leiden_auto_draft_worker():
+    """Stage 6：auto_article_generation=True 時，定期小批把 Leiden 成熟子題生成文章。
+
+    預設關閉（worker 仍存活，每輪重讀 config，改設定後免重啟）。leiden_draft 的 _is_done
+    標記確保已生過的配對不重生；追平後自然閒置。processing_paused / AI 後端不可用時跳過。
+    """
+    from app.config import settings, ai_backend_available
+    while True:
+        await asyncio.sleep(_AUTO_DRAFT_POLL)
+        try:
+            if not settings.auto_article_generation:
+                continue
+            if _processing_paused() or not ai_backend_available():
+                continue
+            from app.workers.tasks.leiden_draft import scan_and_trigger
+            result = await scan_and_trigger(dry_run=False, limit=_AUTO_DRAFT_BATCH)
+            if result.get("to_generate"):
+                logger.info("自動生成文章：本輪生成 %s 篇（Leiden）", result["to_generate"])
+        except Exception as exc:
+            logger.error("Leiden auto-draft worker error: %s", exc)
 
 
 async def enqueue(note_id: str):

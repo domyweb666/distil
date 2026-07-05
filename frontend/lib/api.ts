@@ -221,6 +221,13 @@ export const api = {
         "/api/v1/drafts/generate-leiden",
         { method: "POST", body: JSON.stringify({ limit }), timeoutMs: 30_000 }
       ),
+    /** 「自動生成文章」開關狀態（筆記頁開關用） */
+    getAutoGeneration: () =>
+      fetchAPI<{ enabled: boolean }>("/api/v1/drafts/auto-generation"),
+    setAutoGeneration: (enabled: boolean) =>
+      fetchAPI<{ enabled: boolean }>("/api/v1/drafts/auto-generation", {
+        method: "POST", body: JSON.stringify({ enabled }),
+      }),
     generateAnalysis: () =>
       fetchAPI<{ queued: number; already_exists: number }>("/api/v1/drafts/generate-analysis", { method: "POST", timeoutMs: 60_000 }),
     insightStats: () =>

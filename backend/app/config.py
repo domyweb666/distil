@@ -220,6 +220,16 @@ class Settings:
         return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def auto_article_generation(self) -> bool:
+        """筆記頁「自動生成文章」總開關（預設 False）。True 時 Stage 6 worker 定期小批
+        把 Leiden 成熟子題生成文章（含 gap/矛盾/連結接力）。改 config 後下一輪（≤30 分）
+        生效、免重啟。開啟時舊質心自動路徑會被 API 一併關掉，不讓兩套並跑。"""
+        raw = load_config().get("auto_article_generation", False)
+        if isinstance(raw, bool):
+            return raw
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
     def leiden_auto_maintain_hours(self) -> float:
         """Plan B 階段 3b：每隔幾小時自動跑一次 Leiden 維護（回補孤兒+重建+命名新社群）。
         0 = 關閉（預設，手動跑 scripts/leiden_maintain.py）。建議值如 168（每週）。"""

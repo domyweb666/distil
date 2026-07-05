@@ -72,6 +72,18 @@ function NotesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  // 「自動生成文章」開關（開＝Leiden 定期小批自動生成 + 接力；關＝完全不自動）
+  const { data: autoGen } = useQuery({
+    queryKey: ["auto-generation"],
+    queryFn: () => api.drafts.getAutoGeneration(),
+    staleTime: 60_000,
+  });
+  const { mutate: toggleAutoGen, isPending: togglingAuto } = useMutation({
+    mutationFn: (enabled: boolean) => api.drafts.setAutoGeneration(enabled),
+    onSuccess: (r) => qc.setQueryData(["auto-generation"], r),
+  });
+  const autoOn = autoGen?.enabled ?? false;
+
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
   const deepLinkId = searchParams.get("id");
   useEffect(() => {
@@ -239,6 +251,49 @@ function NotesPageContent() {
             <span className="material-symbols-outlined" style={{ fontSize: 17 }}>download</span>匯入
           </Link>
         </div>
+      </div>
+
+      {/* ── 自動生成文章開關 ── */}
+      <div
+        className="paper mb-4 flex items-center gap-3 px-4 py-3 rounded-xl"
+        style={{ border: "1px solid var(--line-2)" }}
+      >
+        <span
+          className="material-symbols-outlined shrink-0"
+          style={{ fontSize: 20, color: autoOn ? "var(--accent)" : "var(--ink-4)" }}
+        >
+          {autoOn ? "auto_awesome" : "auto_awesome_off"}
+        </span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>自動把筆記變成文章</div>
+          <div className="text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
+            {autoOn
+              ? "開啟中：主題成熟時，系統會自動生成文章（連帶漏洞、矛盾、連結）。"
+              : "關閉中：不會自動生成。你可以到草稿頁按「生成新草稿」手動生。"}
+          </div>
+        </div>
+        <button
+          onClick={() => toggleAutoGen(!autoOn)}
+          disabled={togglingAuto}
+          role="switch"
+          aria-checked={autoOn}
+          title={autoOn ? "點一下關閉自動生成" : "點一下開啟自動生成"}
+          className="shrink-0 relative rounded-full transition-colors"
+          style={{
+            width: 44, height: 24,
+            background: autoOn ? "var(--accent)" : "var(--line)",
+            opacity: togglingAuto ? 0.6 : 1,
+          }}
+        >
+          <span
+            className="absolute rounded-full transition-all"
+            style={{
+              width: 18, height: 18, top: 3,
+              left: autoOn ? 23 : 3,
+              background: "var(--paper)",
+            }}
+          />
+        </button>
       </div>
 
       {/* ── 修復橫幅：只在有分析失敗的筆記時出現 ── */}

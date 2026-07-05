@@ -320,6 +320,35 @@ async def generate_leiden(body: LeidenGenIn):
     }
 
 
+# ── 自動生成文章開關（筆記頁）────────────────────────────
+
+class AutoGenIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/auto-generation")
+async def get_auto_generation():
+    """讀「自動生成文章」開關狀態（筆記頁開關用）。"""
+    return {"enabled": settings.auto_article_generation}
+
+
+@router.post("/auto-generation")
+async def set_auto_generation(body: AutoGenIn):
+    """設「自動生成文章」開關。
+
+    開＝Stage 6 worker 定期小批把 Leiden 成熟子題生成文章（含 gap/矛盾/連結接力）；
+    關＝完全不自動生成。兩種情況都一併關掉舊質心自動路徑（legacy_draft_auto_trigger），
+    避免新舊兩套並跑。手動「生成新草稿」按鈕不受此開關影響。
+    """
+    from app.config import load_config, save_config
+    cfg = load_config()
+    cfg["auto_article_generation"] = bool(body.enabled)
+    cfg["legacy_draft_auto_trigger"] = False  # 退休舊質心自動路徑（不影響手動 API）
+    save_config(cfg)
+    logger.info("自動生成文章開關 = %s（舊質心自動路徑一併關閉）", bool(body.enabled))
+    return {"enabled": bool(body.enabled)}
+
+
 # ── CRUD ─────────────────────────────────────────────────
 
 @router.get("", response_model=DraftList)
