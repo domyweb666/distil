@@ -104,7 +104,6 @@ export default function GuidePage() {
       <Section label="設定裡有什麼">
         <div className="space-y-3">
           <FeatureRow icon="smart_toy" name="AI 引擎" desc="決定用哪個 AI。本機裝了 Claude Code 就吃訂閱額度；或填自己的 API 金鑰（DeepSeek 這類），走自己的帳。" />
-          <FeatureRow icon="tune" name="AI 用量檔位" desc="省錢／平衡／品質三檔，一鍵切。差別在花多少 AI 費用跟生成品質，想省就選省錢。" />
           <FeatureRow icon="brush" name="寫作風格" desc="丟幾篇你自己寫的文章進去，AI 學你的用字跟語氣，之後草稿可以一鍵套上去。" />
           <FeatureRow icon="download" name="匯入資料" desc="從 Evernote、Notion、Obsidian、Google Keep 這些地方一次把舊筆記搬進來。" />
           <FeatureRow icon="build" name="資料庫維護" desc="平常不用碰。分析卡住或連結怪怪的時候，才進來按修復。" />
