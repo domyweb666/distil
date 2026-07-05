@@ -196,16 +196,20 @@ const QUICK_ACTIONS = [
   { l: "整理要點", icon: "format_list_bulleted" },
 ];
 
+const CONTINUE_PROMPT = "接著目前草稿的結尾往下續寫一段，延續原本的語氣、結構與論點，不要重複已經寫過的內容。";
+
 function WritingPartner({
   draft,
   bodyHtml,
   gapCount = 0,
   contraCount = 0,
+  continueNonce = 0,
 }: {
   draft: Draft;
   bodyHtml: string;
   gapCount?: number;
   contraCount?: number;
+  continueNonce?: number;
 }) {
   const [chatInput, setChatInput] = useState("");
   const [ctxChip, setCtxChip] = useState<"body" | "sources">("body");
@@ -280,6 +284,13 @@ function WritingPartner({
       abortRef.current = null;
     }
   }, [draft, ctxChip, streaming]);
+
+  // 「請 AI 繼續寫」按鈕（在編輯器底部）會 bump continueNonce；這裡收到後送出續寫 prompt
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (continueNonce > 0) sendRef.current(CONTINUE_PROMPT);
+  }, [continueNonce]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -660,6 +671,7 @@ export default function DraftsPage() {
     return () => window.removeEventListener("hashchange", applyHash);
   }, []);
   const [showAI, setShowAI] = useState(true);
+  const [continueNonce, setContinueNonce] = useState(0);
   const [showLeft, setShowLeft] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
   const [wordGoal, setWordGoal] = useState(0); // 0 = 關閉；其餘為目標字數
@@ -1323,7 +1335,7 @@ export default function DraftsPage() {
                   {/* + 請 AI 繼續寫 */}
                   <div className="mt-8 flex justify-center">
                     <button
-                      onClick={() => setShowAI(true)}
+                      onClick={() => { setShowAI(true); setContinueNonce((n) => n + 1); }}
                       className="flex items-center gap-2 px-5 py-2 rounded-xl text-[12.5px] transition-all hover-lift"
                       style={{
                         background: "transparent",
@@ -1460,6 +1472,7 @@ export default function DraftsPage() {
             bodyHtml={bodyHtml}
             gapCount={clusterInsights.gapCount}
             contraCount={clusterInsights.contraCount}
+            continueNonce={continueNonce}
           />
         )}
       </div>

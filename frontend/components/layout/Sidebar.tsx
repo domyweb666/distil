@@ -81,15 +81,6 @@ export function Sidebar() {
         </div>
 
         <NavRow href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} />
-
-        <div className="flex items-center gap-3 h-10 px-3">
-          <span
-            className="w-8 h-8 rounded-full flex items-center justify-center font-mono text-[11px] font-medium shrink-0"
-            style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}
-          >
-            JL
-          </span>
-        </div>
       </div>
     </aside>
   );

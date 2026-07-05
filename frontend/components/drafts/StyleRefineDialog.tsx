@@ -17,6 +17,7 @@ export function StyleRefineDialog({
   applying: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
 
   const { data: styles, isLoading } = useQuery({
     queryKey: ["writing-styles"],
@@ -31,6 +32,19 @@ export function StyleRefineDialog({
     const usable = styles.filter((s) => s.name && s.style_profile);
     setSelected((prev) => (prev && usable.some((s) => s.id === prev)) ? prev : (usable[0]?.id ?? null));
   }, [open, styles]);
+
+  // 潤飾是單次阻塞的 LLM 呼叫，後端不回進度；用時間估算做「執行中」指示，漸近逼近 95% 不謊報完成
+  useEffect(() => {
+    if (!applying) { setProgress(0); return; }
+    setProgress(6);
+    const EST_MS = 50_000; // 估 ~50 秒
+    const startedAt = performance.now();
+    const id = window.setInterval(() => {
+      const elapsed = performance.now() - startedAt;
+      setProgress(Math.min(95, 6 + (elapsed / EST_MS) * 89));
+    }, 300);
+    return () => window.clearInterval(id);
+  }, [applying]);
 
   if (!open) return null;
 
@@ -107,6 +121,21 @@ export function StyleRefineDialog({
             </div>
           )}
         </div>
+
+        {applying && (
+          <div className="px-5 pt-3">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11.5px]" style={{ color: "var(--ink-3)" }}>AI 正在用你的風格重寫整篇⋯</span>
+              <span className="font-mono text-[11px]" style={{ color: "var(--accent)" }}>{Math.round(progress)}%</span>
+            </div>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--canvas-dim)" }}>
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${progress}%`, background: "var(--accent)", transition: "width 0.3s linear" }}
+              />
+            </div>
+          </div>
+        )}
 
         <div className="px-5 py-3 hairline-t flex items-center gap-2">
           <Link
