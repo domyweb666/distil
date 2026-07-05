@@ -237,6 +237,13 @@ export const api = {
         body: JSON.stringify({ style_id: styleId }),
         timeoutMs: 180_000,
       }),
+    /** 快速改寫選取的一段文字，回傳純文字結果（前端替換選取範圍） */
+    transform: (text: string, action: string) =>
+      fetchAPI<{ result: string }>(`/api/v1/drafts/transform`, {
+        method: "POST",
+        body: JSON.stringify({ text, action }),
+        timeoutMs: 90_000,
+      }),
   },
   writingStyles: {
     list: () => fetchAPI<WritingStyle[]>("/api/v1/writing-styles"),

@@ -190,10 +190,10 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
 // ─── WritingPartner (right panel) ──────────────────────────────────────────────
 
 const QUICK_ACTIONS = [
-  { l: "改寫這段", icon: "refresh"        },
-  { l: "把這段改寫更口語", icon: "record_voice_over" },
-  { l: "橋接",     icon: "link"           },
-  { l: "整理要點", icon: "format_list_bulleted" },
+  { k: "rewrite", l: "改寫這段", icon: "refresh"        },
+  { k: "casual",  l: "把這段改寫更口語", icon: "record_voice_over" },
+  { k: "bridge",  l: "橋接",     icon: "link"           },
+  { k: "bullets", l: "整理要點", icon: "format_list_bulleted" },
 ];
 
 const CONTINUE_PROMPT = "接著目前草稿的結尾往下續寫一段，延續原本的語氣、結構與論點，不要重複已經寫過的內容。";
@@ -204,12 +204,16 @@ function WritingPartner({
   gapCount = 0,
   contraCount = 0,
   continueNonce = 0,
+  onQuickAction,
+  quickActionRunning = null,
 }: {
   draft: Draft;
   bodyHtml: string;
   gapCount?: number;
   contraCount?: number;
   continueNonce?: number;
+  onQuickAction: (action: string) => void;
+  quickActionRunning?: string | null;
 }) {
   const [chatInput, setChatInput] = useState("");
   const [ctxChip, setCtxChip] = useState<"body" | "sources">("body");
@@ -362,21 +366,29 @@ function WritingPartner({
           </div>
 
           <div className="px-4 pt-2 pb-3 shrink-0">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] mb-2.5" style={{ color: "var(--ink-3)" }}>
+            <p className="font-mono text-[10px] uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ink-3)" }}>
               快速動作
             </p>
+            <p className="text-[10.5px] mb-2.5 leading-relaxed" style={{ color: "var(--ink-4)" }}>
+              先在草稿裡選取一段文字，再按動作，AI 會直接改寫替換。
+            </p>
             <div className="grid grid-cols-2 gap-1.5">
-              {QUICK_ACTIONS.map(({ l, icon }) => (
-                <button
-                  key={l}
-                  onClick={() => send(l)}
-                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors hover-lift"
-                  style={{ background: "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)" }}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--ink-3)" }}>{icon}</span>
-                  {l}
-                </button>
-              ))}
+              {QUICK_ACTIONS.map(({ k, l, icon }) => {
+                const running = quickActionRunning === k;
+                const busy = quickActionRunning !== null;
+                return (
+                  <button
+                    key={k}
+                    onClick={() => onQuickAction(k)}
+                    disabled={busy}
+                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors hover-lift"
+                    style={{ background: "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)", opacity: busy && !running ? 0.5 : 1 }}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--ink-3)" }}>{running ? "hourglass_top" : icon}</span>
+                    {running ? "改寫中…" : l}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -980,6 +992,34 @@ export default function DraftsPage() {
     },
   });
 
+  // 快速動作：對編輯器選取的段落做 AI 改寫，結果直接替換選取範圍
+  const [quickActionRunning, setQuickActionRunning] = useState<string | null>(null);
+  const handleQuickAction = useCallback(async (action: string) => {
+    if (!editor || quickActionRunning) return;
+    const { from, to } = editor.state.selection;
+    if (from === to) {
+      setGenToast("先在草稿裡選取一段文字，再按快速動作");
+      setTimeout(() => setGenToast(null), 4000);
+      return;
+    }
+    const selected = editor.state.doc.textBetween(from, to, "\n").trim();
+    if (!selected) return;
+    setQuickActionRunning(action);
+    try {
+      const { result } = await api.drafts.transform(selected, action);
+      editor.chain().focus().insertContentAt({ from, to }, result).run();
+      dirtyRef.current = true;
+      setDirty(true);
+      setGenToast("已改寫選取段落");
+      setTimeout(() => setGenToast(null), 4000);
+    } catch (e) {
+      setGenToast(e instanceof Error ? e.message : "改寫失敗");
+      setTimeout(() => setGenToast(null), 5000);
+    } finally {
+      setQuickActionRunning(null);
+    }
+  }, [editor, quickActionRunning]);
+
   const wordCount = useMemo(() => {
     if (!bodyRaw) return 0;
     return bodyRaw
@@ -1473,6 +1513,8 @@ export default function DraftsPage() {
             gapCount={clusterInsights.gapCount}
             contraCount={clusterInsights.contraCount}
             continueNonce={continueNonce}
+            onQuickAction={handleQuickAction}
+            quickActionRunning={quickActionRunning}
           />
         )}
       </div>

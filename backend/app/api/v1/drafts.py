@@ -534,6 +534,51 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
     return await _draft_to_out(draft, db)
 
 
+# ── 選取段落的快速改寫（草稿頁「快速動作」）────────────────────────
+
+class TransformIn(BaseModel):
+    text: str
+    action: str
+
+
+_TRANSFORM_INSTRUCTIONS = {
+    "rewrite": "改寫這段文字，讓它更清楚、更有力，但保持原意。",
+    "casual":  "把這段文字改寫得更口語、更好讀，像在跟人講話，但保留原本的重點。",
+    "bridge":  "這段文字與前後文銜接不順。改寫它，讓它更流暢地承接上下文。",
+    "bullets": "把這段文字整理成條列式要點，每點一行、用「- 」開頭，抓出重點、去掉冗字。",
+}
+
+_TRANSFORM_SYSTEM = (
+    "你是繁體中文編輯助手。使用者會給你一段文字和一個改寫指令，"
+    "只回傳改寫後的文字本身，不要加任何前言、說明、引號或標記。"
+    "保持作者原本的語氣，不要堆砌華麗詞藻或空洞的形容詞。"
+)
+
+
+@router.post("/transform")
+async def transform_text(body: TransformIn):
+    """改寫使用者在編輯器裡選取的一段文字；回傳純文字，前端直接替換選取範圍。"""
+    from app.services.ai.claude_code_client import run_once
+
+    text = (body.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="沒有選取文字")
+    instruction = _TRANSFORM_INSTRUCTIONS.get(body.action)
+    if not instruction:
+        raise HTTPException(status_code=400, detail="未知的改寫動作")
+
+    prompt = f"{instruction}\n\n---\n\n{text}"
+    try:
+        result = await run_once(prompt, system=_TRANSFORM_SYSTEM, model=settings.chat_model)
+    except Exception as exc:
+        logger.error("transform failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"改寫失敗：{exc}")
+    result = (result or "").strip()
+    if not result:
+        raise HTTPException(status_code=502, detail="改寫失敗（AI 沒有回傳內容）")
+    return {"result": result}
+
+
 @router.delete("/{draft_id}", status_code=204)
 async def delete_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
     from sqlalchemy import delete as sql_delete
