@@ -362,3 +362,22 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
         "dry_run": dry_run,
         "results": results,
     }
+
+
+async def scan_status(min_notes: int = DEFAULT_MIN_NOTES) -> dict:
+    """唯讀狀態：成熟配對數 / 已生成 / 待生成。
+
+    只跑計數查詢，不呼叫 LLM、不寫 DB、也不逐配對抓筆記（比 scan_and_trigger(dry_run=True)
+    輕很多），給筆記頁狀態列高頻輪詢用。"""
+    async with AsyncSessionLocal() as db:
+        rows = (await db.execute(text(
+            "SELECT domain_idx, subtopic_idx FROM leiden_assignments "
+            "GROUP BY domain_idx, subtopic_idx HAVING COUNT(*) >= :m"
+        ), {"m": min_notes})).all()
+        done = await _done_markers(db)
+    pending = sum(1 for d, s, *_ in rows if not _is_done(int(d), int(s), done))
+    return {
+        "eligible_pairs": len(rows),
+        "already_done": len(done),
+        "pending": pending,
+    }

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { parseUTC } from "@/lib/time";
 import ImportPanel from "@/components/import/ImportPanel";
 
 /* ─── Design system ─────────────────────────────────────────── */
@@ -147,24 +146,11 @@ export default function SettingsPage() {
   const [saveError, setSaveError] = useState("");
   const [rebuildStatus, setRebuildStatus] = useState<{ running: boolean; total: number; done: number; error: string } | null>(null);
   const [scRebuildStatus, setScRebuildStatus] = useState<{ running: boolean; total: number; done: number; created: number; error: string } | null>(null);
-  const [tokenStats, setTokenStats] = useState<{
-    started_at: string;
-    totals: { api_in: number; api_out: number; api_total: number; proxy_chars: number; calls: number };
-    by_type: Record<string, { api_in: number; api_out: number; api_total: number; proxy_chars: number; calls: number }>;
-  } | null>(null);
 
   /* Load design prefs */
   useEffect(() => {
     const p = localStorage.getItem("palette");
     if (p === "sanctuary" || p === "nocturne") setPalette(p);
-  }, []);
-
-  /* Load token stats */
-  useEffect(() => {
-    fetch(`${API_BASE}/api/v1/settings/token-stats`)
-      .then((r) => r.ok ? r.json() : null)
-      .then((d) => d && setTokenStats(d))
-      .catch(() => { /* non-critical */ });
   }, []);
 
   /* Load backend settings */
@@ -429,67 +415,6 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* Active model display */}
-        {settings && (settings.analyzer_model || settings.draft_model) && (
-          <div className="paper rounded-2xl px-5 py-4 mb-5">
-            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ink-3)" }}>
-              目前使用的 AI 模型
-            </div>
-            <div className="space-y-2 text-[13px]">
-              <div className="flex items-start justify-between gap-4">
-                <span style={{ color: "var(--ink-3)" }}>筆記分析 Stage 1</span>
-                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
-                  {settings.analyzer_model || "—"}
-                </code>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <span style={{ color: "var(--ink-3)" }}>連結驗證 Stage 2</span>
-                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
-                  {settings.connector_model || "—"}
-                </code>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <span style={{ color: "var(--ink-3)" }}>
-                  長文草稿
-                  {settings.draft_small_cluster_threshold ? (
-                    <span className="text-[11px] ml-1" style={{ color: "var(--ink-4)" }}>
-                      （叢集 ≥ {settings.draft_small_cluster_threshold} 篇）
-                    </span>
-                  ) : null}
-                </span>
-                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
-                  {settings.draft_model || "—"}
-                </code>
-              </div>
-              {settings.draft_small_cluster_threshold ? (
-                <div className="flex items-start justify-between gap-4">
-                  <span style={{ color: "var(--ink-3)" }}>
-                    小叢集草稿
-                    <span className="text-[11px] ml-1" style={{ color: "var(--ink-4)" }}>
-                      （&lt; {settings.draft_small_cluster_threshold} 篇）
-                    </span>
-                  </span>
-                  <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
-                    {settings.draft_small_cluster_model || "—"}
-                  </code>
-                </div>
-              ) : null}
-              <div className="flex items-start justify-between gap-4">
-                <span style={{ color: "var(--ink-3)" }}>Chat 對話</span>
-                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
-                  {settings.chat_model || "—"}
-                </code>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <span style={{ color: "var(--ink-3)" }}>語意向量</span>
-                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
-                  {settings.embedding_model || "text-embedding-3-small"}
-                </code>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Cost info */}
         <div className="paper rounded-2xl px-5 py-4 mb-5 text-[13px]">
           <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ink-3)" }}>
@@ -669,60 +594,12 @@ export default function SettingsPage() {
         </Link>
       </SettingSection>
 
-      {/* ── Token 用量 ── */}
-      <SettingSection title="Token 用量（本次服務啟動以來）">
-        {tokenStats ? (
-          <div className="paper px-5 py-4 space-y-4">
-            {/* Totals */}
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[12px]" style={{ color: "var(--ink-3)" }}>合計 API tokens</span>
-              <span className="font-mono text-[13px] font-semibold">
-                {tokenStats.totals.api_total.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[12px]" style={{ color: "var(--ink-3)" }}>輸入 / 輸出</span>
-              <span className="font-mono text-[12px]">
-                {tokenStats.totals.api_in.toLocaleString()} / {tokenStats.totals.api_out.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[12px]" style={{ color: "var(--ink-3)" }}>AI 呼叫次數</span>
-              <span className="font-mono text-[12px]">{tokenStats.totals.calls}</span>
-            </div>
-            {/* Per-type breakdown */}
-            <div className="hairline-b" />
-            {(["analysis", "connector", "draft"] as const).map((type) => {
-              const c = tokenStats.by_type[type];
-              if (!c || c.calls === 0) return null;
-              const label: Record<string, string> = { analysis: "分析", connector: "連結驗證", draft: "草稿生成" };
-              return (
-                <div key={type} className="flex items-center justify-between">
-                  <span className="font-mono text-[12px]" style={{ color: "var(--ink-3)" }}>
-                    {label[type] ?? type}
-                  </span>
-                  <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
-                    {c.api_total.toLocaleString()} tokens · {c.calls} 次呼叫
-                  </span>
-                </div>
-              );
-            })}
-            <div className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>
-              服務啟動時間：{parseUTC(tokenStats.started_at).toLocaleString("zh-TW")}
-            </div>
-          </div>
-        ) : (
-          <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>尚無 AI 呼叫紀錄</p>
-        )}
-      </SettingSection>
-
       {/* ── 關於 ── */}
       <SettingSection title="關於">
         <div className="paper px-5 py-4 space-y-3">
           {[
             ["版本", "v2.0.0"],
             ["後端", "FastAPI · PGVector"],
-            ["AI 模型", "Claude Sonnet 4.6 · OpenAI Embed-3"],
             ["儲存", "本機 · 不上傳雲端"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between items-center text-[13px]">
@@ -730,6 +607,66 @@ export default function SettingsPage() {
               <span className="font-mono text-[12px]">{v}</span>
             </div>
           ))}
+
+          {/* 目前使用的 AI 模型（原獨立面板，併入此處） */}
+          {settings && (settings.analyzer_model || settings.draft_model) && (
+            <>
+              <div className="hairline-b" />
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] pt-1" style={{ color: "var(--ink-3)" }}>
+                目前使用的 AI 模型
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[13px]">
+                <span style={{ color: "var(--ink-3)" }}>筆記分析 Stage 1</span>
+                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                  {settings.analyzer_model || "—"}
+                </code>
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[13px]">
+                <span style={{ color: "var(--ink-3)" }}>連結驗證 Stage 2</span>
+                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                  {settings.connector_model || "—"}
+                </code>
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[13px]">
+                <span style={{ color: "var(--ink-3)" }}>
+                  長文草稿
+                  {settings.draft_small_cluster_threshold ? (
+                    <span className="text-[11px] ml-1" style={{ color: "var(--ink-4)" }}>
+                      （叢集 ≥ {settings.draft_small_cluster_threshold} 篇）
+                    </span>
+                  ) : null}
+                </span>
+                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                  {settings.draft_model || "—"}
+                </code>
+              </div>
+              {settings.draft_small_cluster_threshold ? (
+                <div className="flex items-start justify-between gap-4 text-[13px]">
+                  <span style={{ color: "var(--ink-3)" }}>
+                    小叢集草稿
+                    <span className="text-[11px] ml-1" style={{ color: "var(--ink-4)" }}>
+                      （&lt; {settings.draft_small_cluster_threshold} 篇）
+                    </span>
+                  </span>
+                  <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                    {settings.draft_small_cluster_model || "—"}
+                  </code>
+                </div>
+              ) : null}
+              <div className="flex items-start justify-between gap-4 text-[13px]">
+                <span style={{ color: "var(--ink-3)" }}>Chat 對話</span>
+                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                  {settings.chat_model || "—"}
+                </code>
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[13px]">
+                <span style={{ color: "var(--ink-3)" }}>語意向量</span>
+                <code className="font-mono text-[12px] px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                  {settings.embedding_model || "text-embedding-3-small"}
+                </code>
+              </div>
+            </>
+          )}
         </div>
       </SettingSection>
 

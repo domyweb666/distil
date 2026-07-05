@@ -94,14 +94,36 @@ async def _leiden_maintenance_worker():
 _AUTO_DRAFT_POLL = 1800   # 每 30 分鐘檢查一次
 _AUTO_DRAFT_BATCH = 3     # 每輪最多生幾篇（依子題筆記數 desc）；小批滴出，避免一次爆量燒錢
 
+# 自動生成 worker 的即時心跳（筆記頁狀態列讀）：上次/下次掃描、是否正在生成、本次啟動累計生成數。
+# 純記憶體，重啟歸零 — 只為讓使用者「看得到它活著」，不是持久統計。
+_auto_draft_status: dict = {
+    "running": False,
+    "last_run_at": None,
+    "next_run_at": None,
+    "generated_session": 0,
+    "last_error": None,
+}
+
+
+def get_auto_draft_status() -> dict:
+    """回傳自動生成 worker 的即時心跳（供 /drafts/auto-generation/status 端點）。"""
+    return dict(_auto_draft_status)
+
+
+def _iso_from_now(seconds: int = 0) -> str:
+    from datetime import datetime, timedelta
+    return (datetime.utcnow() + timedelta(seconds=seconds)).isoformat()
+
 
 async def _leiden_auto_draft_worker():
     """Stage 6：auto_article_generation=True 時，定期小批把 Leiden 成熟子題生成文章。
 
     預設關閉（worker 仍存活，每輪重讀 config，改設定後免重啟）。leiden_draft 的 _is_done
     標記確保已生過的配對不重生；追平後自然閒置。processing_paused / AI 後端不可用時跳過。
+    每輪更新 _auto_draft_status 心跳，讓筆記頁狀態列看得到它在做什麼。
     """
     from app.config import settings, ai_backend_available
+    _auto_draft_status["next_run_at"] = _iso_from_now(_AUTO_DRAFT_POLL)
     while True:
         await asyncio.sleep(_AUTO_DRAFT_POLL)
         try:
@@ -109,12 +131,21 @@ async def _leiden_auto_draft_worker():
                 continue
             if _processing_paused() or not ai_backend_available():
                 continue
+            _auto_draft_status["running"] = True
             from app.workers.tasks.leiden_draft import scan_and_trigger
             result = await scan_and_trigger(dry_run=False, limit=_AUTO_DRAFT_BATCH)
-            if result.get("to_generate"):
-                logger.info("自動生成文章：本輪生成 %s 篇（Leiden）", result["to_generate"])
+            gen = result.get("to_generate", 0) or 0
+            _auto_draft_status["generated_session"] += gen
+            _auto_draft_status["last_run_at"] = _iso_from_now()
+            _auto_draft_status["last_error"] = None
+            if gen:
+                logger.info("自動生成文章：本輪生成 %s 篇（Leiden）", gen)
         except Exception as exc:
+            _auto_draft_status["last_error"] = str(exc)
             logger.error("Leiden auto-draft worker error: %s", exc)
+        finally:
+            _auto_draft_status["running"] = False
+            _auto_draft_status["next_run_at"] = _iso_from_now(_AUTO_DRAFT_POLL)
 
 
 async def enqueue(note_id: str):

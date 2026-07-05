@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api, type Note } from "@/lib/api";
-import { formatAgo } from "@/lib/time";
+import { formatAgo, parseUTC } from "@/lib/time";
 import { NoteCard } from "@/components/notes/NoteCard";
 import { NoteStatusDot } from "@/components/notes/NoteStatusDot";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
@@ -28,6 +28,15 @@ const SRC_FILTERS = [
   { k: "youtube", l: "影片" },
   { k: "image",   l: "圖片" },
 ] as const;
+
+/** 把後端的 UTC ISO（naive）轉成本地 HH:MM，給「下次掃描約 15:32」用 */
+function formatClock(iso: string): string {
+  try {
+    return parseUTC(iso).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
 
 function SegBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -83,6 +92,41 @@ function NotesPageContent() {
     onSuccess: (r) => qc.setQueryData(["auto-generation"], r),
   });
   const autoOn = autoGen?.enabled ?? false;
+
+  // 自動生成的即時狀態（狀態列）：開啟時輪詢，生成中加快到 5 秒
+  const { data: autoStatus } = useQuery({
+    queryKey: ["auto-generation-status"],
+    queryFn: () => api.drafts.getAutoGenerationStatus(),
+    enabled: autoOn,
+    staleTime: 5_000,
+    refetchInterval: (query) => (query.state.data?.running ? 5_000 : 30_000),
+  });
+  // 「立即檢查」：不等 30 分排程，當場掃描成熟主題並開始生成，用數字證明它有在動
+  const { mutate: checkNow, isPending: checkingNow } = useMutation({
+    mutationFn: () => api.drafts.generateLeiden(3),
+    onSuccess: (r) => {
+      showToast(
+        r.queued > 0
+          ? `找到 ${r.queued} 個成熟主題，開始生成…`
+          : `目前沒有新的成熟主題可生成（累計已生成 ${r.already_done} 個）`,
+        true,
+      );
+      qc.invalidateQueries({ queryKey: ["auto-generation-status"] });
+      qc.invalidateQueries({ queryKey: ["drafts"] });
+      // 生成是背景進行，8 秒後再刷一次狀態，讓「生成中→完成」反映到狀態列
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["auto-generation-status"] }), 8000);
+    },
+    onError: (e: Error) => showToast(`檢查失敗：${e.message}`),
+  });
+  const autoStatusLine = useMemo<string>(() => {
+    if (!autoOn) return "關閉中：不會自動生成。";
+    if (!autoStatus) return "開啟中：讀取狀態…";
+    if (autoStatus.running) return `生成中…（本次啟動已生成 ${autoStatus.generated_session} 篇）`;
+    const when = autoStatus.next_run_at ? formatClock(autoStatus.next_run_at) : "";
+    if (autoStatus.pending > 0)
+      return `排隊中：${autoStatus.pending} 個成熟主題待生成${when ? ` · 下次自動掃描約 ${when}` : ""}`;
+    return `已追平：成熟主題都生成過了，每 30 分自動巡查新主題${when ? `（下次約 ${when}）` : ""}`;
+  }, [autoOn, autoStatus]);
 
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
   const deepLinkId = searchParams.get("id");
@@ -267,11 +311,23 @@ function NotesPageContent() {
         <div className="flex-1 min-w-0">
           <div className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>自動把筆記變成文章</div>
           <div className="text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
-            {autoOn
-              ? "開啟中：主題成熟時自動生成文章（含漏洞、矛盾、連結）。"
-              : "關閉中：不會自動生成。"}
+            {autoStatusLine}
           </div>
         </div>
+        {autoOn && (
+          <button
+            onClick={() => checkNow()}
+            disabled={checkingNow}
+            className="btn btn-ghost text-[12px] px-3 py-1.5 rounded-lg shrink-0 flex items-center gap-1"
+            style={{ border: "1px solid var(--line-2)", opacity: checkingNow ? 0.6 : 1 }}
+            title="立即掃描一次成熟主題並開始生成，不用等 30 分鐘的自動排程"
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
+              {checkingNow ? "hourglass_top" : "bolt"}
+            </span>
+            {checkingNow ? "檢查中…" : "立即檢查"}
+          </button>
+        )}
         <button
           onClick={() => toggleAutoGen(!autoOn)}
           disabled={togglingAuto}

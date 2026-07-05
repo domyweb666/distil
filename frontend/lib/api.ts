@@ -228,6 +228,19 @@ export const api = {
       fetchAPI<{ enabled: boolean }>("/api/v1/drafts/auto-generation", {
         method: "POST", body: JSON.stringify({ enabled }),
       }),
+    /** 自動生成的即時狀態（筆記頁狀態列輪詢用；唯讀，不觸發生成） */
+    getAutoGenerationStatus: () =>
+      fetchAPI<{
+        enabled: boolean;
+        eligible_pairs: number;
+        pending: number;
+        already_done: number;
+        running: boolean;
+        last_run_at: string | null;
+        next_run_at: string | null;
+        generated_session: number;
+        poll_seconds: number;
+      }>("/api/v1/drafts/auto-generation/status"),
     generateAnalysis: () =>
       fetchAPI<{ queued: number; already_exists: number }>("/api/v1/drafts/generate-analysis", { method: "POST", timeoutMs: 60_000 }),
     insightStats: () =>

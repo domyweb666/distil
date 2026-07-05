@@ -332,6 +332,33 @@ async def get_auto_generation():
     return {"enabled": settings.auto_article_generation}
 
 
+@router.get("/auto-generation/status")
+async def get_auto_generation_status():
+    """唯讀：自動生成的即時狀態（筆記頁狀態列用）。
+
+    含開關、成熟主題待生成數，以及背景 worker 心跳（上次/下次掃描、是否生成中、
+    本次啟動累計生成數）。掃描為純唯讀計數，不呼叫 LLM、不寫 DB。"""
+    from app.workers.tasks.leiden_draft import scan_status, DEFAULT_MIN_NOTES
+    from app.workers.queue_manager import get_auto_draft_status, _AUTO_DRAFT_POLL
+    try:
+        counts = await scan_status(min_notes=DEFAULT_MIN_NOTES)
+    except Exception as exc:
+        logger.warning("auto-generation status 掃描失敗：%s", exc)
+        counts = {"eligible_pairs": 0, "already_done": 0, "pending": 0}
+    hb = get_auto_draft_status()
+    return {
+        "enabled": settings.auto_article_generation,
+        "eligible_pairs": counts["eligible_pairs"],
+        "pending": counts["pending"],
+        "already_done": counts["already_done"],
+        "running": hb["running"],
+        "last_run_at": hb["last_run_at"],
+        "next_run_at": hb["next_run_at"],
+        "generated_session": hb["generated_session"],
+        "poll_seconds": _AUTO_DRAFT_POLL,
+    }
+
+
 @router.post("/auto-generation")
 async def set_auto_generation(body: AutoGenIn):
     """設「自動生成文章」開關。
