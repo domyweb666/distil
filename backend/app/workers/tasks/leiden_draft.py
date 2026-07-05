@@ -16,6 +16,7 @@ Leiden 草稿用 Draft.cluster_id = NULL + cluster_ids = ["leiden-{domain}-sub-{
 
 預設 dry_run：只回報「會生哪些配對」，不呼叫 LLM、不寫 Draft。
 """
+import asyncio
 import logging
 
 from sqlalchemy import text, select
@@ -33,25 +34,30 @@ def _marker(domain_idx: int, subtopic_idx: int) -> str:
     return f"leiden-{domain_idx}-sub-{subtopic_idx}"
 
 
-async def _done_markers(db) -> set[str]:
-    """已生過 Leiden article 草稿的 marker 集合（去重用）。
-
-    只看 article：insight 草稿的 cluster_ids 會帶 peer 配對的 marker，
-    不能因為當過 peer 就被當成已生成。"""
+async def _markers_with_type(db, draft_type: str) -> set[str]:
+    """已生過指定 draft_type 的 Leiden marker 集合（marker 出現在 cluster_ids 任一位置）。"""
     from app.models.draft import Draft
     rows = (await db.execute(
         select(Draft.cluster_ids)
         .where(Draft.cluster_id.is_(None))
         .where(Draft.cluster_ids.isnot(None))
-        .where(Draft.draft_type == "article")
+        .where(Draft.draft_type == draft_type)
     )).scalars().all()
-    done = set()
+    out: set[str] = set()
     for ids in rows:
         if isinstance(ids, list):
             for x in ids:
                 if isinstance(x, str) and x.startswith(LEIDEN_MARKER_PREFIX):
-                    done.add(x)
-    return done
+                    out.add(x)
+    return out
+
+
+async def _done_markers(db) -> set[str]:
+    """已生過 Leiden article 草稿的 marker 集合（去重用）。
+
+    只看 article：insight 草稿的 cluster_ids 會帶 peer 配對的 marker，
+    不能因為當過 peer 就被當成已生成。"""
+    return await _markers_with_type(db, "article")
 
 
 def _is_done(domain_idx: int, subtopic_idx: int, done: set[str]) -> bool:
@@ -380,4 +386,143 @@ async def scan_status(min_notes: int = DEFAULT_MIN_NOTES) -> dict:
         "eligible_pairs": len(rows),
         "already_done": len(done),
         "pending": pending,
+    }
+
+
+async def backfill_analyses_for_pair(domain_idx: int, subtopic_idx: int, missing: set[str]) -> dict:
+    """為『已有文章但缺分析』的配對補生缺的 gap / contradiction / 跨領域 insight。
+
+    idempotent：只生 missing 集合裡的類型；上輪失敗的分析下輪會再被叫進來補，不永久漏。"""
+    from app.services.ai.draft_generator import (
+        MAX_NOTES_IN_PROMPT,
+        generate_gap_analysis as ai_generate_gap,
+        generate_contradiction_analysis as ai_generate_contradiction,
+    )
+    from app.services.token_tracker import token_tracker
+    from app.config import settings as _settings
+
+    marker = _marker(domain_idx, subtopic_idx)
+    async with AsyncSessionLocal() as db:
+        notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
+        sub_name = await _community_name(db, "subtopic", subtopic_idx, domain_idx)
+        dom_name = await _community_name(db, "domain", domain_idx)
+    if len(notes) < 2:
+        return {"generated": []}
+
+    notes_for_ai = [_note_dict(n) for n in notes][: min(len(notes), MAX_NOTES_IN_PROMPT)]
+    threshold = _settings.draft_small_cluster_threshold
+    draft_model = (_settings.draft_small_cluster_model
+                   if threshold > 0 and len(notes_for_ai) < threshold
+                   else _settings.draft_model)
+
+    generated: list[str] = []
+    for dtype, fn in (("gap", ai_generate_gap), ("contradiction", ai_generate_contradiction)):
+        if dtype not in missing:
+            continue
+        try:
+            stats: dict = {}
+            result = await fn(notes_for_ai, token_stats=stats, model=draft_model)
+            if stats:
+                token_tracker.record("draft", stats)
+            if result:
+                await _save_draft(
+                    title=result["title"],
+                    content=result["content"] + "\n\n" + _build_source(notes_for_ai),
+                    draft_type=dtype,
+                    cluster_ids=[marker],
+                )
+                generated.append(dtype)
+        except Exception as exc:
+            logger.error("Leiden backfill %s (%s,%s) failed: %s", dtype, domain_idx, subtopic_idx, exc)
+
+    if "insight" in missing:
+        # 無 peer 的配對這裡會走 skip（只做一次便宜的向量查詢、不呼叫 LLM），可安全地每輪重試
+        try:
+            await _generate_cross_domain_insight_for_pair(
+                domain_idx, subtopic_idx, marker, sub_name or dom_name,
+            )
+            generated.append("insight")
+        except Exception as exc:
+            logger.error("Leiden backfill insight (%s,%s) failed: %s", domain_idx, subtopic_idx, exc)
+
+    return {"generated": generated}
+
+
+async def run_auto_generation(
+    article_limit: int = 3,
+    analysis_limit: int = 3,
+    min_notes: int = DEFAULT_MIN_NOTES,
+    call_timeout: float | None = 240.0,
+) -> dict:
+    """自動生成主流程（兩階段，文章優先）。
+
+    Phase A：對『缺文章』的成熟配對只生文章（chain=False），讓文章連續冒出來、節奏快。
+    Phase B：文章全部追平後，才對『有文章但缺分析』的配對補生 gap/contradiction/insight
+             （idempotent，可續生：上輪失敗的分析下輪會補上，不再永久漏掉）。
+    每次生成加 wall-clock 逾時，單一配對卡住就跳過、下輪重試，不拖垮整個 worker
+    （文章未存檔才逾時 → 下輪乾淨重生，不會出半篇）。
+    """
+    async with AsyncSessionLocal() as db:
+        rows = (await db.execute(text(
+            "SELECT domain_idx, subtopic_idx FROM leiden_assignments "
+            "GROUP BY domain_idx, subtopic_idx HAVING COUNT(*) >= :m ORDER BY COUNT(*) DESC"
+        ), {"m": min_notes})).all()
+        article_done = await _markers_with_type(db, "article")
+        gap_done = await _markers_with_type(db, "gap")
+        contra_done = await _markers_with_type(db, "contradiction")
+        insight_done = await _markers_with_type(db, "insight")
+
+    pairs = [(int(d), int(s)) for d, s, *_ in rows]
+
+    async def _guarded(coro, tag: str, d: int, s: int, timeout):
+        try:
+            return await (asyncio.wait_for(coro, timeout=timeout) if timeout else coro)
+        except asyncio.TimeoutError:
+            logger.warning("Leiden %s (%s,%s) 逾時 %ss，跳過（下輪重試）", tag, d, s, timeout)
+        except Exception as exc:
+            logger.error("Leiden %s (%s,%s) failed: %s", tag, d, s, exc)
+        return None
+
+    # ── Phase A：文章優先 ──
+    need_article = [(d, s) for (d, s) in pairs if not _is_done(d, s, article_done)]
+    articles_made = 0
+    for d, s in need_article[:article_limit]:
+        res = await _guarded(
+            generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=False),
+            "article", d, s, call_timeout,
+        )
+        if res and res.get("generated"):
+            articles_made += 1
+
+    # ── Phase B：文章追平後才補分析（可續生）──
+    analyses_made = 0
+    if len(need_article) - articles_made <= 0:
+        cands: list[tuple[int, int, set[str]]] = []
+        for (d, s) in pairs:
+            if not _is_done(d, s, article_done):
+                continue  # 剛生的文章這輪不補分析（marker 尚未反映），留到下輪
+            mk = _marker(d, s)
+            missing = set()
+            if mk not in gap_done:
+                missing.add("gap")
+            if mk not in contra_done:
+                missing.add("contradiction")
+            if mk not in insight_done:
+                missing.add("insight")
+            if missing:
+                cands.append((d, s, missing))
+        # 缺 gap/contradiction（要真的跑 LLM）排前面；只缺 insight 的排後面（多半是無 peer 的便宜 skip）
+        cands.sort(key=lambda c: 0 if (c[2] & {"gap", "contradiction"}) else 1)
+        for d, s, missing in cands[:analysis_limit]:
+            res = await _guarded(
+                backfill_analyses_for_pair(d, s, missing),
+                "analyses", d, s, (call_timeout * 3 if call_timeout else None),
+            )
+            if res:
+                analyses_made += len(res.get("generated", []))
+
+    return {
+        "articles_made": articles_made,
+        "analyses_made": analyses_made,
+        "articles_pending": max(0, len(need_article) - articles_made),
     }

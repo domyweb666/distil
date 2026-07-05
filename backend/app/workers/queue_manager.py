@@ -91,8 +91,10 @@ async def _leiden_maintenance_worker():
             logger.error("Leiden maintenance worker error: %s", exc)
 
 
-_AUTO_DRAFT_POLL = 1800   # 每 30 分鐘檢查一次
-_AUTO_DRAFT_BATCH = 3     # 每輪最多生幾篇（依子題筆記數 desc）；小批滴出，避免一次爆量燒錢
+_AUTO_DRAFT_POLL = 180          # 每 3 分鐘巡一次（原 30 分太久，感覺像沒在動）
+_AUTO_DRAFT_ARTICLE_BATCH = 3   # 每輪最多生幾篇文章（文章優先，連續冒出來）
+_AUTO_DRAFT_ANALYSIS_BATCH = 3  # 文章追平後，每輪最多補幾個配對的分析
+_AUTO_DRAFT_CALL_TIMEOUT = 240  # 單次生成的 wall-clock 逾時（秒）；卡住就跳過、下輪重試
 
 # 自動生成 worker 的即時心跳（筆記頁狀態列讀）：上次/下次掃描、是否正在生成、本次啟動累計生成數。
 # 純記憶體，重啟歸零 — 只為讓使用者「看得到它活著」，不是持久統計。
@@ -132,14 +134,19 @@ async def _leiden_auto_draft_worker():
             if _processing_paused() or not ai_backend_available():
                 continue
             _auto_draft_status["running"] = True
-            from app.workers.tasks.leiden_draft import scan_and_trigger
-            result = await scan_and_trigger(dry_run=False, limit=_AUTO_DRAFT_BATCH)
-            gen = result.get("to_generate", 0) or 0
-            _auto_draft_status["generated_session"] += gen
+            from app.workers.tasks.leiden_draft import run_auto_generation
+            result = await run_auto_generation(
+                article_limit=_AUTO_DRAFT_ARTICLE_BATCH,
+                analysis_limit=_AUTO_DRAFT_ANALYSIS_BATCH,
+                call_timeout=_AUTO_DRAFT_CALL_TIMEOUT,
+            )
+            made = result.get("articles_made", 0) or 0
+            _auto_draft_status["generated_session"] += made
             _auto_draft_status["last_run_at"] = _iso_from_now()
             _auto_draft_status["last_error"] = None
-            if gen:
-                logger.info("自動生成文章：本輪生成 %s 篇（Leiden）", gen)
+            if made or result.get("analyses_made"):
+                logger.info("自動生成：文章 %s 篇、分析 %s 篇（Leiden）",
+                            made, result.get("analyses_made", 0))
         except Exception as exc:
             _auto_draft_status["last_error"] = str(exc)
             logger.error("Leiden auto-draft worker error: %s", exc)

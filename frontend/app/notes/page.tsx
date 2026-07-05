@@ -123,9 +123,10 @@ function NotesPageContent() {
     if (!autoStatus) return "開啟中：讀取狀態…";
     if (autoStatus.running) return `生成中…（本次啟動已生成 ${autoStatus.generated_session} 篇）`;
     const when = autoStatus.next_run_at ? formatClock(autoStatus.next_run_at) : "";
+    const mins = autoStatus.poll_seconds ? Math.round(autoStatus.poll_seconds / 60) : 0;
     if (autoStatus.pending > 0)
       return `排隊中：${autoStatus.pending} 個成熟主題待生成${when ? ` · 下次自動掃描約 ${when}` : ""}`;
-    return `已追平：成熟主題都生成過了，每 30 分自動巡查新主題${when ? `（下次約 ${when}）` : ""}`;
+    return `已追平：成熟主題都生成過了${mins ? `，每 ${mins} 分自動巡查新主題` : ""}${when ? `（下次約 ${when}）` : ""}`;
   }, [autoOn, autoStatus]);
 
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
