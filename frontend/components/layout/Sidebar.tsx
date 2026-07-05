@@ -3,18 +3,15 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { SystemStatusLight } from "./SystemStatusLight";
 
 /** Map design route-ids to Next.js path prefixes */
 const NAV_ALL = [
-  { id: "home",          href: "/",               icon: "edit_note",      label: "首頁",    filled: true,  basic: true  },
-  { id: "notes",         href: "/notes",           icon: "inventory_2",    label: "筆記",    filled: false, basic: true  },
-  { id: "drafts",        href: "/drafts",          icon: "auto_stories",   label: "草稿",    filled: false, basic: true  },
-  { id: "chat",          href: "/chat",            icon: "chat",           label: "AI 對話", filled: true,  basic: true  },
+  { id: "home",          href: "/",               icon: "edit_note",      label: "首頁",    filled: true  },
+  { id: "notes",         href: "/notes",           icon: "inventory_2",    label: "筆記",    filled: false },
+  { id: "drafts",        href: "/drafts",          icon: "auto_stories",   label: "草稿",    filled: false },
+  { id: "chat",          href: "/chat",            icon: "chat",           label: "AI 對話", filled: true  },
 ];
-
-type SidebarMode = "basic" | "advanced";
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -23,26 +20,7 @@ function isActive(pathname: string, href: string): boolean {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const [mode, setMode] = useState<SidebarMode>("basic");
-
-  useEffect(() => {
-    const read = () => {
-      const m = localStorage.getItem("sidebarMode");
-      setMode(m === "advanced" ? "advanced" : "basic");
-    };
-    read();
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "sidebarMode") read();
-    };
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("sidebar-mode-change", read);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("sidebar-mode-change", read);
-    };
-  }, []);
-
-  const navItems = mode === "advanced" ? NAV_ALL : NAV_ALL.filter((n) => n.basic);
+  const navItems = NAV_ALL;
 
   return (
     <aside

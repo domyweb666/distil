@@ -6,19 +6,11 @@ import { parseUTC } from "@/lib/time";
 import ImportPanel from "@/components/import/ImportPanel";
 
 /* ─── Design system ─────────────────────────────────────────── */
-type Palette = "sanctuary" | "terra" | "nocturne" | "distil";
-type SidebarMode = "basic" | "advanced";
-
-const SIDEBAR_MODES: { k: SidebarMode; label: string; desc: string }[] = [
-  { k: "basic",    label: "初始版", desc: "首頁、筆記、草稿、AI 對話、匯入" },
-  { k: "advanced", label: "進階版", desc: "再加上 叢集、AI 發現（缺漏/矛盾/抽象連結）" },
-];
+type Palette = "sanctuary" | "nocturne";
 
 const PALETTES: { k: Palette; label: string; desc: string; bg: string; ink: string }[] = [
   { k: "sanctuary", label: "Sanctuary", desc: "溫暖米白", bg: "#f4f1ea", ink: "#1a1c1e" },
-  { k: "terra",     label: "Terra",     desc: "大地紅棕", bg: "#f0ebe2", ink: "#1e1a17" },
   { k: "nocturne",  label: "Nocturne",  desc: "深墨夜晚", bg: "#1a1c1e", ink: "#f4f1ea" },
-  { k: "distil",    label: "Distil",    desc: "蒸餾米白 + 琥珀", bg: "#faf9f5", ink: "#1a1a1a" },
 ];
 
 /* ─── Backend API ───────────────────────────────────────────── */
@@ -68,80 +60,6 @@ type SettingsData = {
   api_base_url?: string;
   api_model?: string;
 };
-
-const HAIKU = "claude-haiku-4-5-20251001";
-const SONNET = "claude-sonnet-4-6";
-
-/* ─── AI 用量檔位（preset）──────────────────────────────────── */
-type PresetValues = {
-  connectionSimilarity: number;
-  maxConnectionsPerNote: number;
-  skipConnectorLlm: boolean;
-  draftMaxChars: number;
-  draftSmallModel: string;
-  draftSmallThreshold: number;
-  chatModel: string;
-};
-
-const PRESETS: { k: string; label: string; icon: string; desc: string; values: PresetValues }[] = [
-  {
-    k: "saver",
-    label: "省錢",
-    icon: "savings",
-    desc: "Haiku 為主、跳過連結驗證、素材截短。大量匯入時先用這檔。",
-    values: {
-      connectionSimilarity: 0.75,
-      maxConnectionsPerNote: 3,
-      skipConnectorLlm: true,
-      draftMaxChars: 1500,
-      draftSmallModel: HAIKU,
-      draftSmallThreshold: 15,
-      chatModel: HAIKU,
-    },
-  },
-  {
-    k: "balanced",
-    label: "平衡",
-    icon: "balance",
-    desc: "預設值。日常使用，費用與品質折衷。",
-    values: {
-      connectionSimilarity: 0.6,
-      maxConnectionsPerNote: 6,
-      skipConnectorLlm: true,
-      draftMaxChars: 2500,
-      draftSmallModel: HAIKU,
-      draftSmallThreshold: 10,
-      chatModel: HAIKU,
-    },
-  },
-  {
-    k: "quality",
-    label: "品質",
-    icon: "workspace_premium",
-    desc: "Sonnet 對話與草稿、開啟 Claude 連結驗證。費用最高。",
-    values: {
-      connectionSimilarity: 0.55,
-      maxConnectionsPerNote: 10,
-      skipConnectorLlm: false,
-      draftMaxChars: 4000,
-      draftSmallModel: SONNET,
-      draftSmallThreshold: 5,
-      chatModel: SONNET,
-    },
-  },
-];
-
-function presetMatches(v: PresetValues, cur: PresetValues): boolean {
-  return (
-    Math.abs(v.connectionSimilarity - cur.connectionSimilarity) < 0.005 &&
-    v.maxConnectionsPerNote === cur.maxConnectionsPerNote &&
-    v.skipConnectorLlm === cur.skipConnectorLlm &&
-    v.draftMaxChars === cur.draftMaxChars &&
-    v.draftSmallModel === cur.draftSmallModel &&
-    v.draftSmallThreshold === cur.draftSmallThreshold &&
-    v.chatModel === cur.chatModel
-  );
-}
 
 function isLikelyDeprecatedAnthropicModel(id: string): boolean {
   const m = (id || "").toLowerCase();
@@ -201,7 +119,6 @@ function PaperInput({
 export default function SettingsPage() {
   /* Design prefs */
   const [palette, setPalette] = useState<Palette>("sanctuary");
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>("basic");
 
   /* Backend settings */
   const [settings, setSettings] = useState<SettingsData | null>(null);
@@ -236,10 +153,8 @@ export default function SettingsPage() {
 
   /* Load design prefs */
   useEffect(() => {
-    const p = localStorage.getItem("palette") as Palette | null;
-    const s = localStorage.getItem("sidebarMode") as SidebarMode | null;
-    if (p) setPalette(p);
-    if (s === "basic" || s === "advanced") setSidebarMode(s);
+    const p = localStorage.getItem("palette");
+    if (p === "sanctuary" || p === "nocturne") setPalette(p);
   }, []);
 
   /* Load token stats */
@@ -288,13 +203,7 @@ export default function SettingsPage() {
     document.documentElement.setAttribute("data-palette", p);
   };
 
-  const applySidebarMode = (m: SidebarMode) => {
-    setSidebarMode(m);
-    localStorage.setItem("sidebarMode", m);
-    window.dispatchEvent(new Event("sidebar-mode-change"));
-  };
-
-  const save = async (overrides?: Partial<PresetValues>) => {
+  const save = async () => {
     setSaving(true);
     setSaveError("");
     const safety = window.setTimeout(() => {
@@ -311,14 +220,14 @@ export default function SettingsPage() {
           data_dir: "",
           article_threshold: articleThreshold,
           min_cluster_notes_for_draft: minClusterNotes,
-          connection_similarity_threshold: overrides?.connectionSimilarity ?? connectionSimilarity,
+          connection_similarity_threshold: connectionSimilarity,
           cluster_assignment_threshold: settings?.cluster_assignment_threshold ?? 0.65,
-          max_connections_per_note: overrides?.maxConnectionsPerNote ?? maxConnectionsPerNote,
-          skip_connector_llm_verification: overrides?.skipConnectorLlm ?? skipConnectorLlm,
-          draft_max_chars_per_note: overrides?.draftMaxChars ?? draftMaxChars,
-          draft_small_cluster_model: overrides?.draftSmallModel ?? draftSmallModel,
-          draft_small_cluster_threshold: overrides?.draftSmallThreshold ?? draftSmallThreshold,
-          chat_model: overrides?.chatModel ?? chatModel,
+          max_connections_per_note: maxConnectionsPerNote,
+          skip_connector_llm_verification: skipConnectorLlm,
+          draft_max_chars_per_note: draftMaxChars,
+          draft_small_cluster_model: draftSmallModel,
+          draft_small_cluster_threshold: draftSmallThreshold,
+          chat_model: chatModel,
           ai_mode: aiMode,
           api_protocol: apiProtocol,
           api_base_url: apiBaseUrl,
@@ -354,28 +263,6 @@ export default function SettingsPage() {
       setSaving(false);
     }
   };
-
-  const applyPreset = (values: PresetValues) => {
-    setConnectionSimilarity(values.connectionSimilarity);
-    setMaxConnectionsPerNote(values.maxConnectionsPerNote);
-    setSkipConnectorLlm(values.skipConnectorLlm);
-    setDraftMaxChars(values.draftMaxChars);
-    setDraftSmallModel(values.draftSmallModel);
-    setDraftSmallThreshold(values.draftSmallThreshold);
-    setChatModel(values.chatModel);
-    void save(values); // state 更新是非同步的，直接帶值存檔
-  };
-
-  const currentValues: PresetValues = {
-    connectionSimilarity,
-    maxConnectionsPerNote,
-    skipConnectorLlm,
-    draftMaxChars,
-    draftSmallModel,
-    draftSmallThreshold,
-    chatModel,
-  };
-  const activePresetKey = PRESETS.find((p) => presetMatches(p.values, currentValues))?.k ?? null;
 
   const isReady =
     aiMode === "claude_code"
@@ -415,32 +302,6 @@ export default function SettingsPage() {
         </div>
         <span className="material-symbols-outlined shrink-0" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
       </Link>
-
-      {/* ── 介面模式 ── */}
-      <SettingSection title="介面模式">
-        <div className="flex gap-3">
-          {SIDEBAR_MODES.map(({ k, label, desc }) => (
-            <button
-              key={k}
-              onClick={() => applySidebarMode(k)}
-              className="flex-1 paper rounded-xl p-4 text-left transition-all hover-lift"
-              style={{
-                outline: sidebarMode === k ? "2px solid var(--ink)" : "1px solid var(--line-2)",
-                outlineOffset: sidebarMode === k ? -2 : 0,
-              }}
-            >
-              <div className="font-mono text-[11px] font-medium mb-1">{label}</div>
-              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>{desc}</div>
-              {sidebarMode === k && (
-                <span className="material-symbols-outlined msf mt-2 block" style={{ fontSize: 16, color: "var(--accent)" }}>check_circle</span>
-              )}
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 text-[11px]" style={{ color: "var(--ink-3)" }}>
-          進階模式會多顯示叢集、缺漏、矛盾、抽象連結頁面；隱藏的頁面仍可由首頁卡片或網址直接進入。
-        </div>
-      </SettingSection>
 
       {/* ── 色調 ── */}
       <SettingSection title="色調">
@@ -748,39 +609,6 @@ export default function SettingsPage() {
               </button>
             }
           />
-        </div>
-      </SettingSection>
-
-      {/* ── AI 用量檔位 ── */}
-      <SettingSection title="AI 用量檔位">
-        <div className="flex gap-3">
-          {PRESETS.map(({ k, label, icon, desc, values }) => (
-            <button
-              key={k}
-              onClick={() => applyPreset(values)}
-              disabled={saving}
-              className="flex-1 paper rounded-xl p-4 text-left transition-all hover-lift"
-              style={{
-                outline: activePresetKey === k ? "2px solid var(--ink)" : "1px solid var(--line-2)",
-                outlineOffset: activePresetKey === k ? -2 : 0,
-                opacity: saving ? 0.6 : 1,
-              }}
-            >
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="material-symbols-outlined" style={{ fontSize: 16, color: "var(--ink-2)" }}>{icon}</span>
-                <span className="font-mono text-[12px] font-medium">{label}</span>
-                {activePresetKey === k && (
-                  <span className="material-symbols-outlined msf ml-auto" style={{ fontSize: 15, color: "var(--accent)" }}>check_circle</span>
-                )}
-              </div>
-              <div className="text-[12px] leading-relaxed" style={{ color: "var(--ink-3)" }}>{desc}</div>
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 text-[11px]" style={{ color: "var(--ink-3)" }}>
-          {activePresetKey
-            ? "點選檔位會立即存檔生效。想微調個別參數再展開下方的進階區。"
-            : "目前的參數組合是自訂的（不完全等於任何一檔）。點選任一檔位會覆蓋成該檔的值並立即存檔。"}
         </div>
       </SettingSection>
 
