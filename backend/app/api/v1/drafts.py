@@ -284,6 +284,42 @@ async def generate_drafts_now():
     return result
 
 
+class LeidenGenIn(BaseModel):
+    limit: int | None = 1        # 一次生幾篇（依子題筆記數 desc）；None = 全部符合的
+    min_notes: int | None = None  # 子題至少幾則筆記才生；None = 用預設
+
+
+@router.post("/generate-leiden")
+async def generate_leiden(body: LeidenGenIn):
+    """從新的 Leiden 領域/子題配對生成文章草稿（背景執行、不阻塞請求）。
+
+    預設一次生 1 篇（筆記數最多、尚未生過的子題）；每篇約 30–60 秒，
+    完成後自動接力 gap/contradiction/跨領域 insight，並出現在草稿列表。
+    """
+    import asyncio
+    from app.workers.tasks.leiden_draft import scan_and_trigger, DEFAULT_MIN_NOTES
+
+    min_notes = body.min_notes if (body.min_notes and body.min_notes > 0) else DEFAULT_MIN_NOTES
+    preview = await scan_and_trigger(min_notes=min_notes, dry_run=True, limit=body.limit)
+    to_gen = preview.get("to_generate", 0)
+
+    if to_gen > 0:
+        async def _bg():
+            try:
+                await scan_and_trigger(min_notes=min_notes, dry_run=False, limit=body.limit)
+            except Exception as exc:  # 背景任務例外要自己吞＋記錄，否則靜默丟失
+                logger.error("Leiden 草稿背景生成失敗：%s", exc)
+        asyncio.create_task(_bg())
+        logger.info("Leiden 生成已排入 %s 篇（min_notes=%s, limit=%s）", to_gen, min_notes, body.limit)
+
+    return {
+        "queued": to_gen,
+        "eligible_pairs": preview.get("eligible_pairs", 0),
+        "already_done": preview.get("already_done", 0),
+        "min_notes": min_notes,
+    }
+
+
 # ── CRUD ─────────────────────────────────────────────────
 
 @router.get("", response_model=DraftList)

@@ -216,7 +216,6 @@ function WritingPartner({
   quickActionRunning?: string | null;
 }) {
   const [chatInput, setChatInput] = useState("");
-  const [ctxChip, setCtxChip] = useState<"body" | "sources">("body");
   const [chatHistory, setChatHistory] = useState<{ role: "user" | "ai"; text: string }[]>([]);
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -231,11 +230,9 @@ function WritingPartner({
     const userMsg = text.trim();
     setChatInput("");
 
-    // Build context
-    const { body, sourcesBlock } = splitDraftContent(draft.content ?? "");
-    const context = ctxChip === "body"
-      ? `草稿標題：${draft.title ?? "(無標題)"}\n\n草稿正文：\n${body.replace(/<[^>]+>/g, "")}`
-      : `草稿來源筆記區塊：\n${sourcesBlock}`;
+    // Build context（一律用草稿正文當底；後端 /chat/ask 另會 RAG 撈相關筆記）
+    const { body } = splitDraftContent(draft.content ?? "");
+    const context = `草稿標題：${draft.title ?? "(無標題)"}\n\n草稿正文：\n${body.replace(/<[^>]+>/g, "")}`;
 
     const msgWithCtx = `${context}\n\n---\n\n問題：${userMsg}`;
 
@@ -287,7 +284,7 @@ function WritingPartner({
       setStreaming(false);
       abortRef.current = null;
     }
-  }, [draft, ctxChip, streaming]);
+  }, [draft, streaming]);
 
   // 「請 AI 繼續寫」按鈕（在編輯器底部）會 bump continueNonce；這裡收到後送出續寫 prompt
   const sendRef = useRef(send);
@@ -421,23 +418,6 @@ function WritingPartner({
 
       {/* Chat input */}
       <div className="shrink-0 px-4 py-3 hairline-t" style={{ background: "var(--canvas)" }}>
-        {/* Context chips */}
-        <div className="flex gap-1.5 mb-2">
-          {(["body", "sources"] as const).map((k) => (
-            <button
-              key={k}
-              onClick={() => setCtxChip(k)}
-              className="chip text-[10.5px] transition-colors"
-              style={{
-                background: ctxChip === k ? "var(--ink)" : "var(--canvas-dim)",
-                color: ctxChip === k ? "var(--paper)" : "var(--ink-3)",
-                border: "none",
-              }}
-            >
-              #{k === "body" ? "本文" : "來源筆記"}
-            </button>
-          ))}
-        </div>
         <div
           className="flex items-end gap-2 rounded-xl px-3 py-2"
           style={{ background: "var(--paper)", border: "1px solid var(--line-2)" }}
@@ -943,20 +923,15 @@ export default function DraftsPage() {
   });
 
   const { mutate: generateDraft, isPending: generating } = useMutation({
-    mutationFn: () => api.drafts.generate(),
+    mutationFn: () => api.drafts.generateLeiden(1),
     onSuccess: (res) => {
-      // 手動生成只產 article 草稿，只失效對應類型
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
-      if (res.clusters_queued > 0) {
-        setGenToast(`已排入 ${res.clusters_queued} 個叢集的草稿生成，每篇約 30–60 秒，請稍候`);
+      if (res.queued > 0) {
+        setGenToast(`已開始生成 ${res.queued} 篇文章（每篇約 30–60 秒），完成後會出現在列表`);
+      } else if (res.eligible_pairs === 0) {
+        setGenToast(`目前沒有達標的領域子題（子題筆記需 ≥ ${res.min_notes} 則）`);
       } else {
-        const why: string[] = [];
-        if (res.clusters_below_threshold > 0) why.push(`${res.clusters_below_threshold} 個未達門檻`);
-        if (res.clusters_in_debounce > 0) why.push(`${res.clusters_in_debounce} 個仍在冷靜期`);
-        setGenToast(why.length > 0
-          ? `目前無新草稿可生成（${why.join("、")}）`
-          : "目前所有達標叢集都已有草稿"
-        );
+        setGenToast("符合條件的領域子題都已生成過草稿了");
       }
       setTimeout(() => setGenToast(null), 6000);
     },

@@ -4,14 +4,13 @@ and streams a Claude response via Claude Agent SDK.
 """
 import json
 import logging
-import shutil
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
+from app.config import settings, ai_backend_available
 from app.db.session import get_db
 from app.services.ai.chat_rag import retrieve_context
 from app.services.ai.claude_code_client import run_stream
@@ -32,9 +31,12 @@ async def chat_ask(body: ChatRequest, db: AsyncSession = Depends(get_db)):
     Send a question to the AI assistant. Returns a streaming SSE response.
     The AI will search through notes and answer based on what it finds.
     """
-    if not shutil.which("claude"):
+    if not ai_backend_available():
         return StreamingResponse(
-            _error_stream("找不到 claude CLI，請確認 Claude Code 已安裝並登入。"),
+            _error_stream(
+                "AI 引擎尚未就緒：自訂 API 模式請到設定頁填好模型與金鑰；"
+                "Claude Code 模式請確認本機 claude CLI 已安裝並登入。"
+            ),
             media_type="text/event-stream",
         )
 

@@ -215,6 +215,12 @@ export const api = {
       fetchAPI<Draft>(`/api/v1/drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     generate: () =>
       fetchAPI<DraftGenerateResult>("/api/v1/drafts/generate", { method: "POST", timeoutMs: 30_000 }),
+    /** 從新的 Leiden 領域/子題生成文章（背景執行，預設一次 1 篇最成熟的子題） */
+    generateLeiden: (limit: number | null = 1) =>
+      fetchAPI<{ queued: number; eligible_pairs: number; already_done: number; min_notes: number }>(
+        "/api/v1/drafts/generate-leiden",
+        { method: "POST", body: JSON.stringify({ limit }), timeoutMs: 30_000 }
+      ),
     generateAnalysis: () =>
       fetchAPI<{ queued: number; already_exists: number }>("/api/v1/drafts/generate-analysis", { method: "POST", timeoutMs: 60_000 }),
     insightStats: () =>
