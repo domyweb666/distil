@@ -454,11 +454,6 @@ async def regenerate_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Draft not found")
     if not draft.cluster_id:
         raise HTTPException(status_code=400, detail="此草稿沒有對應叢集，無法重新生成")
-    if draft.status in ("published", "archived"):
-        raise HTTPException(
-            status_code=400,
-            detail="完稿或封存中的草稿請先「退回編輯」後再重新生成",
-        )
 
     # 先儲存當前版本
     await _save_version(db, draft, version_type="before_regenerate")
@@ -512,8 +507,6 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
         raise HTTPException(status_code=404, detail="Draft not found")
     if not (draft.content or "").strip():
         raise HTTPException(status_code=400, detail="草稿沒有內容可潤飾")
-    if draft.status in ("published", "archived"):
-        raise HTTPException(status_code=400, detail="完稿或封存中的草稿請先「退回編輯」再潤飾")
 
     style_result = await db.execute(
         select(WritingStyle).where(WritingStyle.id == payload.style_id)

@@ -580,13 +580,6 @@ const TYPE_FILTERS: { k: "all" | DraftType; l: string }[] = [
   { k: "insight",       l: "抽象連結" },
 ];
 
-const STATUS_FILTERS: { k: "all" | "draft" | "published" | "archived"; l: string }[] = [
-  { k: "all",       l: "全部狀態" },
-  { k: "draft",     l: "草稿"     },
-  { k: "published", l: "已發佈"   },
-  { k: "archived",  l: "封存"     },
-];
-
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -655,7 +648,6 @@ function ResizeHandle({
 
 export default function DraftsPage() {
   const [filter, setFilter] = useState<"all" | DraftType>("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "published" | "archived">("all");
   const [activeId, setActiveId] = useState<string | null>(null);
   // 支援深層連結 /drafts#<draft_id>
   useEffect(() => {
@@ -765,19 +757,12 @@ export default function DraftsPage() {
   }, [articles, gaps, contras, insights]);
 
   const visibleDrafts = useMemo(() => {
-    let base: typeof allDrafts;
-    if (filter === "all") base = allDrafts;
-    else if (filter === "article") base = articles ?? [];
-    else if (filter === "gap") base = gaps ?? [];
-    else if (filter === "contradiction") base = contras ?? [];
-    else base = insights ?? [];
-
-    if (statusFilter === "all") return base;
-    if (statusFilter === "published") return base.filter((d) => d.status === "published");
-    if (statusFilter === "archived") return base.filter((d) => d.status === "archived");
-    // "draft" = pending / generated / user_editing
-    return base.filter((d) => !["published", "archived"].includes(d.status));
-  }, [filter, statusFilter, allDrafts, articles, gaps, contras, insights]);
+    if (filter === "all") return allDrafts;
+    if (filter === "article") return articles ?? [];
+    if (filter === "gap") return gaps ?? [];
+    if (filter === "contradiction") return contras ?? [];
+    return insights ?? [];
+  }, [filter, allDrafts, articles, gaps, contras, insights]);
 
   // 穩定的 callback，讓 DraftListRow 的 memo 生效
   const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
@@ -957,22 +942,6 @@ export default function DraftsPage() {
     },
   });
 
-  const { mutate: publishDraft, isPending: publishing } = useMutation({
-    mutationFn: (d: DraftListItem) => api.drafts.update(d.id, { status: "published" }),
-    onSuccess: (updated, d) => {
-      qc.setQueryData(["draft", d.id], updated);
-      qc.invalidateQueries({ queryKey: ["drafts", d.draft_type] });
-    },
-  });
-
-  const { mutate: archiveDraft, isPending: archiving } = useMutation({
-    mutationFn: (d: DraftListItem) => api.drafts.update(d.id, { status: "archived" }),
-    onSuccess: (updated, d) => {
-      qc.setQueryData(["draft", d.id], updated);
-      qc.invalidateQueries({ queryKey: ["drafts", d.draft_type] });
-    },
-  });
-
   // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
   const [styleDialogOpen, setStyleDialogOpen] = useState(false);
   const { mutate: applyStyle, isPending: styling } = useMutation({
@@ -1026,30 +995,6 @@ export default function DraftsPage() {
           >
             <span className="material-symbols-outlined" style={{ fontSize: 14 }}>open_in_full</span>開啟
           </button>
-          {ctxMenu.draft.status !== "published" && (
-            <button
-              className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => { publishDraft(ctxMenu.draft); setCtxMenu(null); }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>play_arrow</span>發布
-            </button>
-          )}
-          {ctxMenu.draft.status !== "archived" && (
-            <button
-              className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => { archiveDraft(ctxMenu.draft); setCtxMenu(null); }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>inventory_2</span>封存
-            </button>
-          )}
-          {ctxMenu.draft.status === "archived" && (
-            <button
-              className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
-              onClick={() => { publishDraft(ctxMenu.draft); setCtxMenu(null); }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>unarchive</span>取消封存
-            </button>
-          )}
           <ExportMenuItems
             draftId={ctxMenu.draft.id}
             itemClassName="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
@@ -1083,23 +1028,8 @@ export default function DraftsPage() {
           </button>
         </div>
 
-        {/* Status filter — 放在上方讓狀態一目瞭然 */}
-        <div className="px-3 pt-2 pb-1 flex gap-1 flex-wrap shrink-0">
-          {STATUS_FILTERS.map(({ k, l }) => (
-            <button key={k} onClick={() => setStatusFilter(k)}
-              className="text-[10.5px] px-2.5 h-6 rounded-full transition-colors"
-              style={{
-                background: statusFilter === k ? "var(--ink-3)" : "transparent",
-                color: statusFilter === k ? "var(--paper)" : "var(--ink-4)",
-                border: `1px solid ${statusFilter === k ? "var(--ink-3)" : "var(--line-2)"}`,
-              }}>
-              {l}
-            </button>
-          ))}
-        </div>
-
         {/* Type filter */}
-        <div className="px-3 pb-2 flex gap-1 flex-wrap shrink-0">
+        <div className="px-3 pt-2 pb-2 flex gap-1 flex-wrap shrink-0">
           {TYPE_FILTERS.map(({ k, l }) => {
             const count = k === "all" ? allDrafts.length
               : k === "article" ? (articles?.length ?? 0)
@@ -1254,14 +1184,28 @@ export default function DraftsPage() {
 
               <div className="flex-1" />
 
-              {/* More menu: export + delete */}
+              {/* 風格潤飾 */}
+              <button
+                onClick={() => setStyleDialogOpen(true)}
+                disabled={styling || !(activeDetail?.content ?? "").trim()}
+                className="btn shrink-0"
+                style={{ fontSize: 12, background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid transparent" }}
+                title="用你訓練的寫作風格重寫整篇"
+              >
+                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>brush</span>
+                {styling ? "潤飾中…" : "風格潤飾"}
+              </button>
+
+              {/* 匯出下拉 */}
               <div className="relative group shrink-0">
                 <button
-                  className="w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
-                  style={{ color: "var(--ink-3)" }}
-                  title="更多操作"
+                  className="btn shrink-0 flex items-center gap-1"
+                  style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
+                  title="匯出草稿"
                 >
-                  <span className="material-symbols-outlined" style={{ fontSize: 18 }}>more_horiz</span>
+                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>download</span>
+                  匯出
+                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>expand_more</span>
                 </button>
                 {/* pt-1 當作 hover 橋接，補上按鈕與選單之間的空隙，避免滑過去時選單消失 */}
                 <div
@@ -1274,49 +1218,19 @@ export default function DraftsPage() {
                       itemClassName="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
                       itemStyle={{ color: "var(--ink-2)" }}
                     />
-                    <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
-                    <button
-                      onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft); }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
-                      style={{ color: "oklch(0.5 0.18 25)" }}>
-                      <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除草稿
-                    </button>
                   </div>
                 </div>
               </div>
 
-              {/* 風格潤飾 */}
+              {/* 刪除 */}
               <button
-                onClick={() => setStyleDialogOpen(true)}
-                disabled={styling || !(activeDetail?.content ?? "").trim() || activeDraft.status === "published" || activeDraft.status === "archived"}
-                className="btn shrink-0"
-                style={{ fontSize: 12, background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid transparent" }}
-                title="用你訓練的寫作風格重寫整篇"
+                onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft); }}
+                className="btn shrink-0 flex items-center gap-1"
+                style={{ fontSize: 12, background: "transparent", color: "oklch(0.5 0.18 25)", border: "1px solid var(--line-2)" }}
+                title="刪除草稿"
               >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>brush</span>
-                {styling ? "潤飾中…" : "風格潤飾"}
-              </button>
-
-              {/* Publish */}
-              <button
-                onClick={() => publishDraft(activeDraft)}
-                disabled={publishing || activeDraft.status === "published"}
-                className="btn btn-ink shrink-0"
-                style={{ fontSize: 12 }}
-              >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>play_arrow</span>
-                {publishing ? "發布中…" : activeDraft.status === "published" ? "已發布" : "發布"}
-              </button>
-
-              {/* Archive */}
-              <button
-                onClick={() => archiveDraft(activeDraft)}
-                disabled={archiving || activeDraft.status === "archived"}
-                className="btn shrink-0"
-                style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-              >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>inventory_2</span>
-                {archiving ? "封存中…" : activeDraft.status === "archived" ? "已封存" : "封存"}
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>
+                刪除
               </button>
 
               {/* Divider */}

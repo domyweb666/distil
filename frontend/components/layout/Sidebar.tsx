@@ -11,11 +11,7 @@ const NAV_ALL = [
   { id: "home",          href: "/",               icon: "edit_note",      label: "首頁",    filled: true,  basic: true  },
   { id: "notes",         href: "/notes",           icon: "inventory_2",    label: "筆記",    filled: false, basic: true  },
   { id: "drafts",        href: "/drafts",          icon: "auto_stories",   label: "草稿",    filled: false, basic: true  },
-  { id: "writing-styles",href: "/writing-styles",  icon: "brush",          label: "寫作風格", filled: false, basic: true  },
-  { id: "clusters",      href: "/clusters",        icon: "category",       label: "叢集",    filled: false, basic: false },
-  { id: "discoveries",   href: "/discoveries",     icon: "search_insights", label: "AI 發現", filled: false, basic: false },
   { id: "chat",          href: "/chat",            icon: "chat",           label: "AI 對話", filled: true,  basic: true  },
-  { id: "import",        href: "/import",          icon: "download",       label: "匯入",    filled: false, basic: true  },
 ];
 
 type SidebarMode = "basic" | "advanced";

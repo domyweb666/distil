@@ -4,6 +4,7 @@ Draft export to Word (.docx) and HTML.
 import io
 import re
 import logging
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,13 @@ from app.models.draft import Draft
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _content_disposition(filename: str) -> str:
+    """產生同時相容舊瀏覽器(ascii fallback)與 UTF-8 檔名的 Content-Disposition header。"""
+    ascii_name = filename.encode("ascii", "ignore").decode().strip() or "download"
+    quoted = quote(filename, safe="")
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quoted}"
 
 
 @router.get("/{draft_id}/export/docx")
@@ -37,7 +45,7 @@ async def export_docx(draft_id: str, db: AsyncSession = Depends(get_db)):
     return StreamingResponse(
         io.BytesIO(doc_bytes),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": _content_disposition(filename)},
     )
 
 
@@ -56,7 +64,7 @@ async def export_md(draft_id: str, db: AsyncSession = Depends(get_db)):
     return StreamingResponse(
         io.BytesIO(content.encode("utf-8")),
         media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": _content_disposition(filename)},
     )
 
 
@@ -69,7 +77,7 @@ async def export_txt(draft_id: str, db: AsyncSession = Depends(get_db)):
     return StreamingResponse(
         io.BytesIO(plain.encode("utf-8")),
         media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": _content_disposition(filename)},
     )
 
 
@@ -86,7 +94,7 @@ async def export_html(draft_id: str, db: AsyncSession = Depends(get_db)):
     return StreamingResponse(
         io.BytesIO(doc.encode("utf-8")),
         media_type="text/html; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": _content_disposition(filename)},
     )
 
 

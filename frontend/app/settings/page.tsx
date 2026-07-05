@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { parseUTC } from "@/lib/time";
+import ImportPanel from "@/components/import/ImportPanel";
 
 /* ─── Design system ─────────────────────────────────────────── */
 type Palette = "sanctuary" | "terra" | "nocturne" | "distil";
@@ -67,11 +68,6 @@ type SettingsData = {
   api_base_url?: string;
   api_model?: string;
 };
-
-const MODEL_CHOICES: { label: string; value: string }[] = [
-  { label: "Haiku 4.5（便宜、速度快）", value: "claude-haiku-4-5-20251001" },
-  { label: "Sonnet 4.6（品質最好，最貴）", value: "claude-sonnet-4-6" },
-];
 
 const HAIKU = "claude-haiku-4-5-20251001";
 const SONNET = "claude-sonnet-4-6";
@@ -197,34 +193,6 @@ function PaperInput({
       {suffix && (
         <div className="absolute right-3 top-1/2 -translate-y-1/2">{suffix}</div>
       )}
-    </div>
-  );
-}
-
-/* ─── Slider row ────────────────────────────────────────────── */
-function SliderRow({
-  label, desc, value, min, max, step, onChange, fmt,
-}: {
-  label: string; desc: string; value: number; min: number; max: number; step: number;
-  onChange: (v: number) => void; fmt?: (v: number) => string;
-}) {
-  return (
-    <div className="mb-6">
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-[13px]" style={{ color: "var(--ink-2)" }}>{label}</span>
-        <span
-          className="font-mono text-[12px] px-2 py-0.5 rounded-lg"
-          style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
-        >
-          {fmt ? fmt(value) : value}
-        </span>
-      </div>
-      <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>{desc}</p>
-      <input
-        type="range" min={min} max={max} step={step} value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[var(--accent)]"
-      />
     </div>
   );
 }
@@ -797,132 +765,6 @@ export default function SettingsPage() {
         </div>
       </SettingSection>
 
-      {/* ── 進階 AI 參數 ── */}
-      <SettingSection title="進階 AI 參數">
-        <details className="paper rounded-2xl overflow-hidden">
-          <summary
-            className="cursor-pointer px-5 py-4 flex items-center gap-2 select-none list-none [&::-webkit-details-marker]:hidden"
-            style={{ color: "var(--ink-2)" }}
-          >
-            <span className="material-symbols-outlined transition-transform [[open]>&]:rotate-90" style={{ fontSize: 16, color: "var(--ink-3)" }}>
-              chevron_right
-            </span>
-            <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>展開調整連結、草稿、門檻設定</span>
-          </summary>
-          <div className="px-5 pb-5 pt-2" style={{ borderTop: "1px solid var(--line-2)" }}>
-            <SliderRow
-              label="連結候選相似度門檻"
-              desc="愈高則相似候選愈少，Claude 連結驗證次數通常愈少（較省錢），但可能漏掉較弱的關聯。"
-              value={connectionSimilarity} min={0.35} max={0.95} step={0.01}
-              onChange={setConnectionSimilarity} fmt={(v) => v.toFixed(2)}
-            />
-            <SliderRow
-              label="每筆筆記最多連結驗證次數"
-              desc="每則「已完成」筆記在 Stage 2 最多對幾個相似候選呼叫 Claude；預設已降至 6 以節省費用。"
-              value={maxConnectionsPerNote} min={1} max={20} step={1}
-              onChange={setMaxConnectionsPerNote}
-            />
-            <label className="flex cursor-pointer items-start gap-2 mb-6 text-[13px]" style={{ color: "var(--ink-2)" }}>
-              <input
-                type="checkbox"
-                checked={skipConnectorLlm}
-                onChange={(e) => setSkipConnectorLlm(e.target.checked)}
-                className="mt-0.5 accent-[var(--accent)]"
-              />
-              <span>
-                <span className="font-medium" style={{ color: "var(--ink)" }}>略過連結的 Claude 驗證（僅用向量）</span>
-                <span className="block text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
-                  大幅減少 Anthropic 呼叫，改以相似度直接建連結；可能出現表面相似但語意不佳的連結。
-                </span>
-              </span>
-            </label>
-            <SliderRow
-              label="草稿素材每篇字數上限"
-              desc="長文草稿會合併多篇筆記；此上限截斷每篇送入 Claude 的正文，避免單次 prompt 過長。"
-              value={draftMaxChars} min={500} max={8000} step={100}
-              onChange={setDraftMaxChars}
-            />
-            <div className="mb-6">
-              <div className="text-[13px] mb-1" style={{ color: "var(--ink-2)" }}>
-                長文草稿模型（大叢集）
-              </div>
-              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                叢集筆記數 ≥ 下面的「小叢集門檻」時採用此模型。Sonnet 品質較好但較貴。
-              </p>
-              <select
-                value={settings?.draft_model || "claude-sonnet-4-6"}
-                disabled
-                className="w-full paper rounded-xl px-3 py-2 font-mono text-[12px]"
-                style={{ border: "1px solid var(--line-2)", color: "var(--ink-4)" }}
-              >
-                <option>{settings?.draft_model || "claude-sonnet-4-6"}（此欄為唯讀；修改 draft_model 請直接改 config.json）</option>
-              </select>
-            </div>
-            <div className="mb-6">
-              <div className="text-[13px] mb-1" style={{ color: "var(--ink-2)" }}>
-                小叢集改用的便宜模型
-              </div>
-              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                叢集筆記數 &lt; 下方門檻時使用；Haiku 處理 3–10 篇筆記通常已足夠。
-              </p>
-              <select
-                value={draftSmallModel}
-                onChange={(e) => setDraftSmallModel(e.target.value)}
-                className="w-full paper rounded-xl px-3 py-2 font-mono text-[12px]"
-                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
-              >
-                {MODEL_CHOICES.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
-            <SliderRow
-              label="小叢集門檻（篇數）"
-              desc="叢集筆記數少於此值時改用便宜模型。設 0 代表永遠用長文模型（不啟用降級）。"
-              value={draftSmallThreshold} min={0} max={30} step={1}
-              onChange={setDraftSmallThreshold}
-            />
-            <div className="mb-6">
-              <div className="text-[13px] mb-1" style={{ color: "var(--ink-2)" }}>
-                對話模型（Chat 頁）
-              </div>
-              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                RAG 對話的 Claude 模型。Haiku 速度快、費用低；Sonnet 推理與文筆較好。
-              </p>
-              <select
-                value={chatModel}
-                onChange={(e) => setChatModel(e.target.value)}
-                className="w-full paper rounded-xl px-3 py-2 font-mono text-[12px]"
-                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
-              >
-                {MODEL_CHOICES.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
-            <SliderRow
-              label="叢集概念分門檻（觸發草稿）"
-              desc="主題叢集的概念分（concept_score）達到此值，才會自動排程草稿。分數愈高代表主題愈成熟。"
-              value={articleThreshold} min={10} max={200} step={5}
-              onChange={setArticleThreshold}
-            />
-            <div className="flex justify-between text-[11px] -mt-5 mb-5" style={{ color: "var(--ink-4)" }}>
-              <span>10（較易觸發）</span><span>200（較難觸發）</span>
-            </div>
-            <SliderRow
-              label="草稿最少筆記數"
-              desc="叢集內筆記篇數至少達此數字，且概念分已過門檻，才會產生草稿。"
-              value={minClusterNotes} min={2} max={200} step={1}
-              onChange={setMinClusterNotes}
-            />
-            <div className="rounded-xl px-4 py-3 text-[12px]" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink-2)" }}>
-              <p className="font-medium mb-1.5" style={{ color: "var(--ink)" }}>改完參數後，舊草稿會怎樣？</p>
-              <p>上述設定主要影響之後何時為叢集自動排程新草稿。已產出的草稿不會自動改寫。若要套用新規則，請到草稿列表對該篇按「重新生成」。</p>
-            </div>
-          </div>
-        </details>
-      </SettingSection>
-
       {/* ── 向量資料庫維護 ── */}
       <SettingSection title="資料庫維護">
         <details className="paper rounded-2xl overflow-hidden">
@@ -1112,6 +954,28 @@ export default function SettingsPage() {
         ) : (
           <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>尚無 AI 呼叫紀錄</p>
         )}
+      </SettingSection>
+
+      {/* ── 寫作風格 ── */}
+      <SettingSection title="寫作風格">
+        <div className="paper rounded-2xl px-5 py-4">
+          <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
+            訓練 AI 學你的文風，草稿可用「風格潤飾」套用。
+          </p>
+          <Link
+            href="/writing-styles"
+            className="btn btn-ghost inline-flex items-center gap-1.5"
+            style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", textDecoration: "none" }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>brush</span>
+            開啟寫作風格訓練 →
+          </Link>
+        </div>
+      </SettingSection>
+
+      {/* ── 匯入資料 ── */}
+      <SettingSection title="匯入資料">
+        <ImportPanel />
       </SettingSection>
 
       {/* ── 整合服務 ── */}
