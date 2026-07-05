@@ -397,6 +397,25 @@ export default function SettingsPage() {
         <h1 className="font-serif" style={{ fontSize: 34, letterSpacing: "-0.01em" }}>設定</h1>
       </div>
 
+      {/* ── 新手教學 ── */}
+      <Link
+        href="/guide"
+        className="paper rounded-2xl px-5 py-4 mb-10 flex items-center gap-4 hover-lift"
+        style={{ border: "1px solid var(--line-2)", textDecoration: "none" }}
+      >
+        <div
+          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+          style={{ background: "var(--accent-soft)" }}
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 20, color: "var(--accent)" }}>school</span>
+        </div>
+        <div className="flex-1">
+          <div className="text-[14px] font-medium" style={{ color: "var(--ink)" }}>新手教學</div>
+          <div className="text-[12.5px] mt-0.5" style={{ color: "var(--ink-3)" }}>第一次用？一頁看懂每個地方在幹嘛。</div>
+        </div>
+        <span className="material-symbols-outlined shrink-0" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
+      </Link>
+
       {/* ── 介面模式 ── */}
       <SettingSection title="介面模式">
         <div className="flex gap-3">
