@@ -12,6 +12,15 @@ const PALETTES: { k: Palette; label: string; desc: string; bg: string; ink: stri
   { k: "nocturne",  label: "Nocturne",  desc: "深墨夜晚", bg: "#1a1c1e", ink: "#f4f1ea" },
 ];
 
+/* 文章長度快捷 */
+const LENGTH_PRESETS = [
+  { k: "short", label: "短文", desc: "約 1500 字",   min: 1200, max: 2000 },
+  { k: "std",   label: "標準", desc: "3000–5000",   min: 3000, max: 5000 },
+  { k: "long",  label: "長文", desc: "8000–12000",  min: 8000, max: 12000 },
+] as const;
+
+const clampWords = (v: number) => Math.max(500, Math.min(20000, Math.round(v) || 500));
+
 /* ─── Backend API ───────────────────────────────────────────── */
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 const FETCH_TIMEOUT_MS = 35_000;
@@ -45,6 +54,8 @@ type SettingsData = {
   max_connections_per_note: number;
   skip_connector_llm_verification: boolean;
   draft_max_chars_per_note: number;
+  draft_word_target_min?: number;
+  draft_word_target_max?: number;
   draft_small_cluster_model?: string;
   draft_small_cluster_threshold?: number;
   anthropic_key_preview: string;
@@ -137,6 +148,8 @@ export default function SettingsPage() {
   const [maxConnectionsPerNote, setMaxConnectionsPerNote] = useState(6);
   const [skipConnectorLlm, setSkipConnectorLlm] = useState(false);
   const [draftMaxChars, setDraftMaxChars] = useState(2500);
+  const [wordMin, setWordMin] = useState(3000);
+  const [wordMax, setWordMax] = useState(5000);
   const [draftSmallModel, setDraftSmallModel] = useState("claude-haiku-4-5-20251001");
   const [draftSmallThreshold, setDraftSmallThreshold] = useState(10);
   const [chatModel, setChatModel] = useState("claude-haiku-4-5-20251001");
@@ -170,6 +183,8 @@ export default function SettingsPage() {
         setMaxConnectionsPerNote(data.max_connections_per_note ?? 6);
         setSkipConnectorLlm(Boolean(data.skip_connector_llm_verification));
         setDraftMaxChars(data.draft_max_chars_per_note ?? 2500);
+        if (typeof data.draft_word_target_min === "number") setWordMin(data.draft_word_target_min);
+        if (typeof data.draft_word_target_max === "number") setWordMax(data.draft_word_target_max);
         if (data.draft_small_cluster_model) setDraftSmallModel(data.draft_small_cluster_model);
         if (typeof data.draft_small_cluster_threshold === "number") setDraftSmallThreshold(data.draft_small_cluster_threshold);
         if (data.chat_model) setChatModel(data.chat_model);
@@ -211,6 +226,8 @@ export default function SettingsPage() {
           max_connections_per_note: maxConnectionsPerNote,
           skip_connector_llm_verification: skipConnectorLlm,
           draft_max_chars_per_note: draftMaxChars,
+          draft_word_target_min: wordMin,
+          draft_word_target_max: wordMax,
           draft_small_cluster_model: draftSmallModel,
           draft_small_cluster_threshold: draftSmallThreshold,
           chat_model: chatModel,
@@ -227,6 +244,8 @@ export default function SettingsPage() {
       setMaxConnectionsPerNote(updated.max_connections_per_note ?? 6);
       setSkipConnectorLlm(Boolean(updated.skip_connector_llm_verification));
       setDraftMaxChars(updated.draft_max_chars_per_note ?? 2500);
+      if (typeof updated.draft_word_target_min === "number") setWordMin(updated.draft_word_target_min);
+      if (typeof updated.draft_word_target_max === "number") setWordMax(updated.draft_word_target_max);
       if (updated.draft_small_cluster_model) setDraftSmallModel(updated.draft_small_cluster_model);
       if (typeof updated.draft_small_cluster_threshold === "number") setDraftSmallThreshold(updated.draft_small_cluster_threshold);
       if (updated.chat_model) setChatModel(updated.chat_model);
@@ -534,6 +553,67 @@ export default function SettingsPage() {
               </button>
             }
           />
+        </div>
+      </SettingSection>
+
+      {/* ── 文章長度 ── */}
+      <SettingSection title="文章長度">
+        <div className="paper rounded-2xl px-5 py-4">
+          <p className="text-[13px] mb-3" style={{ color: "var(--ink-2)" }}>
+            長文草稿的目標字數。越長越花時間，也越容易在額度用完時整篇報廢重生；短一點更穩。這是給模型的目標，實際會小幅浮動。
+          </p>
+          <div className="flex gap-2 mb-4 flex-wrap">
+            {LENGTH_PRESETS.map((p) => {
+              const active = wordMin === p.min && wordMax === p.max;
+              return (
+                <button
+                  key={p.k}
+                  onClick={() => { setWordMin(p.min); setWordMax(p.max); }}
+                  className="rounded-xl px-3.5 py-2 text-left transition-all hover-lift"
+                  style={{
+                    background: active ? "var(--canvas)" : "var(--canvas-dim)",
+                    outline: active ? "2px solid var(--ink)" : "1px solid var(--line-2)",
+                    outlineOffset: -2,
+                  }}
+                >
+                  <div className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>{p.label}</div>
+                  <div className="font-mono text-[11px]" style={{ color: "var(--ink-3)" }}>{p.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="text-[12px]" style={{ color: "var(--ink-3)" }}>下限</span>
+              <input
+                type="number" min={500} max={20000} step={100}
+                value={wordMin}
+                onChange={(e) => setWordMin(clampWords(parseInt(e.target.value || "0", 10)))}
+                className="paper rounded-lg px-3 py-1.5 font-mono text-[13px] w-24 outline-none"
+                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+              />
+            </div>
+            <span style={{ color: "var(--ink-4)" }}>—</span>
+            <div className="flex items-center gap-2">
+              <span className="text-[12px]" style={{ color: "var(--ink-3)" }}>上限</span>
+              <input
+                type="number" min={500} max={20000} step={100}
+                value={wordMax}
+                onChange={(e) => setWordMax(clampWords(parseInt(e.target.value || "0", 10)))}
+                className="paper rounded-lg px-3 py-1.5 font-mono text-[13px] w-24 outline-none"
+                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+              />
+            </div>
+            <span className="text-[12px]" style={{ color: "var(--ink-3)" }}>字</span>
+          </div>
+          {wordMax < wordMin && (
+            <p className="text-[12px] mt-2" style={{ color: "oklch(0.50 0.15 25)" }}>
+              上限小於下限，儲存時會自動修正為下限值。
+            </p>
+          )}
+          <p className="text-[12px] mt-2" style={{ color: "var(--ink-4)" }}>
+            想要長文可把上限拉到 10000 以上（最高 20000，會明顯變慢）；喜歡短文設 1000 多即可。改完按下方「儲存設定」，重啟後端生效。
+          </p>
         </div>
       </SettingSection>
 

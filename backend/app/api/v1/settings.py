@@ -21,6 +21,8 @@ class SettingsPayload(BaseModel):
     max_connections_per_note: int | None = None
     skip_connector_llm_verification: bool | None = None
     draft_max_chars_per_note: int | None = None
+    draft_word_target_min: int | None = None
+    draft_word_target_max: int | None = None
     draft_small_cluster_model: str | None = None
     draft_small_cluster_threshold: int | None = None
     chat_model: str | None = None
@@ -41,6 +43,8 @@ class SettingsResponse(BaseModel):
     max_connections_per_note: int
     skip_connector_llm_verification: bool
     draft_max_chars_per_note: int
+    draft_word_target_min: int
+    draft_word_target_max: int
     draft_small_cluster_model: str
     draft_small_cluster_threshold: int
     anthropic_key_preview: str
@@ -73,6 +77,8 @@ async def get_settings():
         max_connections_per_note=settings.max_connections_per_note,
         skip_connector_llm_verification=settings.skip_connector_llm_verification,
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
+        draft_word_target_min=settings.draft_word_target_min,
+        draft_word_target_max=settings.draft_word_target_max,
         draft_small_cluster_model=settings.draft_small_cluster_model,
         draft_small_cluster_threshold=settings.draft_small_cluster_threshold,
         anthropic_key_preview=_mask(ak),
@@ -121,6 +127,11 @@ async def update_settings(payload: SettingsPayload):
         cfg["skip_connector_llm_verification"] = bool(payload.skip_connector_llm_verification)
     if payload.draft_max_chars_per_note is not None:
         cfg["draft_max_chars_per_note"] = max(500, min(20_000, int(payload.draft_max_chars_per_note)))
+    if payload.draft_word_target_min is not None:
+        cfg["draft_word_target_min"] = max(500, min(20_000, int(payload.draft_word_target_min)))
+    if payload.draft_word_target_max is not None:
+        _lo = int(cfg.get("draft_word_target_min", 3000))
+        cfg["draft_word_target_max"] = max(_lo, min(20_000, int(payload.draft_word_target_max)))
     if payload.draft_small_cluster_model is not None:
         v = payload.draft_small_cluster_model.strip()
         if v:
@@ -173,6 +184,8 @@ async def update_settings(payload: SettingsPayload):
         max_connections_per_note=settings.max_connections_per_note,
         skip_connector_llm_verification=settings.skip_connector_llm_verification,
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
+        draft_word_target_min=settings.draft_word_target_min,
+        draft_word_target_max=settings.draft_word_target_max,
         draft_small_cluster_model=settings.draft_small_cluster_model,
         draft_small_cluster_threshold=settings.draft_small_cluster_threshold,
         anthropic_key_preview=_mask(ak),
