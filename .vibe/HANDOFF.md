@@ -1,59 +1,65 @@
-# Handoff：一整輪使用者驅動 UI/UX 收斂 + 生成/自動化功能落地（傻瓜化第三輪起算）
+# Handoff：自動生成提速/健壯化 + 字數可控 + 死碼清除（截圖驅動的一輪）
 
-> 產出時間：2026-07-05 14:21
-> 這是一場超長對話，使用者逐張截圖提需求、我逐項改。上一份（傻瓜化兩輪）在 .vibe/handoff/archive/2026-07-05-1421.md
-> 分支 master，12 個 commit 待 push（f4cffc2 → 8029c8b）。
+> 產出時間：2026-07-05 16:08
+> 接續上一份（UI/UX 收斂 + 生成落地）：.vibe/handoff/archive/2026-07-05-1421.md
+> 分支 master，本輪 **5 個 commit（69f87eb → 8368dff）**，這次 handoff 後一起 push。
 
-## ⚠️ 最重要：交接當下的狀態與下一步
+## ⚠️ 最重要：狀態與下一步
 
-1. **前後端伺服器都被我停掉了**（3200 + 8000 都已釋放）。使用者要用時**自己跑 `start-ai-note.bat`**——它會載入本輪全部新 code（含後端 Sonnet 5、Stage 6 自動生成 worker）。
-2. **backend 一定要重啟才生效**的東西：`transform_model=claude-sonnet-5`（快速動作改寫）、`/drafts/auto-generation` 端點、Stage 6 `_leiden_auto_draft_worker`。bat 會處理。
-3. **config.json 現況**（~/.ainote/config.json，不是 backend/）：我測開關時 POST 過一次，導致 `auto_article_generation=false` **且** `legacy_draft_auto_trigger=false`。→ **目前完全不自動生成文章**（新舊兩條路都關）。使用者要自動生成，去筆記頁頂部把「自動把筆記變成文章」開關打開。
-4. **Sonnet 5 caveat**：若使用者訂閱/CLI 沒開通 `claude-sonnet-5`，快速動作改寫會報錯 → 改 config.json 的 `transform_model` 成 `claude-sonnet-4-6`。
+1. **後端一定要重啟才生效**——本輪動的都是啟動時載入的東西：自動生成 worker（輪詢 30→3 分、兩階段、逾時）、字數上限、`/drafts/auto-generation/status` 端點、Tier 2 死 endpoint 移除。**現在跑著的後端還是舊行為**。用 `start-ai-note.bat` 或 run_dev.py 重啟。
+2. **前端重新整理**即可看到：筆記頁自動生成狀態列 + 「立即檢查」鈕、設定頁「文章長度」控制、設定頁移除 Token 面板 / AI 模型併入關於。
+3. 使用者本輪把筆記頁「自動把筆記變成文章」**開關打開了**（截圖顯示「開啟中」）→ config `auto_article_generation` 應為 true。重啟後 3 分內會開始生。
+4. **最大待辦仍是 e2e 真跑**：開自動生成 → 看狀態列（排隊中/生成中/已追平）→ 按「立即檢查」→ 確認文章連續冒、字數落 3000–5000、失敗的分析下輪有補。會動資料/花訂閱額度，留給使用者。
 
-## ✅ 這場對話做了什麼（12 commits）
+## ✅ 這次完成了什麼（5 commits）
 
-**側邊欄演進**（6730088/766ddf9/09a3a73）：72px 純圖示軌 → **200px icon+文字橫列**（Distil 品牌字 + 筆記/草稿/AI對話 + 系統狀態 + 設定）。砍掉：首頁項（點 logo 回首頁）、寫作風格、叢集、AI發現、匯入、左下 JL 頭像。
+**設定頁三改**（69f87eb）：移除「Token 用量」整段面板（連 tokenStats state/effect/parseUTC import）；「目前使用的 AI 模型」卡併入「關於」並修掉寫死的假模型名（改讀後端真實六項）；確認**整合服務(Notion/Readwise)是真接通**（端到端：驗 token→sync→ingest_note），只是**手動同步、無排程**。
 
-**設定頁大清理**（8af503f/ec4f627/8029c8b + 本輪）：移除 介面模式、AI用量檔位preset、進階AI參數、**資料庫維護整段**。色調只留 Sanctuary/Nocturne。加：頂端「新手教學」卡（連 /guide）、寫作風格入口、匯入完整版（ImportPanel）、底部「聯絡作者多米」外連（https://domyweb.org/tools/distil/）。Token 用量搬到「整合服務」下方。區塊標題改 16px 粗黑。
+**自動生成狀態信號**（69f87eb）：筆記頁開關下方加即時狀態列（排隊 N / 下次掃描時間 / 生成中 / 已追平）+「立即檢查」鈕（當場觸發、不等排程）。後端 worker 加心跳 `_auto_draft_status` + 唯讀端點 `GET /drafts/auto-generation/status`（scan_status 純計數不燒 token）。
 
-**草稿頁**：工具列 `風格潤飾｜匯出▾｜刪除`（移除發布/封存整套 status 機的前端；後端守衛也拆，DB 欄位保留不 migration）。移除清單標題旁「+」鈕（底部已有「生成新草稿」）。
-- **匯出中文檔名 500 修復**：export.py 四端點共用 RFC5987 `_content_disposition()`。
-- **風格對話框**：自動選中唯一風格（修「按了沒反應」）+ 時間估算進度條。
-- **「請 AI 繼續寫」修復**：原本只 setShowAI(true)、什麼都不送 → 改成 bump continueNonce 送續寫 prompt 到 /chat/ask。
-- **快速動作變真編輯**（0dab50b + 本輪）：選取段落 → `POST /drafts/transform`（run_once，**model=transform_model=Sonnet 5**）→ insertContentAt 替換選取範圍。system prompt 只回改寫結果、保留作者語氣。
+**死碼清除 Tier 1+2**（0480d95，42-agent adversarial 稽核）：刪 ChatDrawer.tsx / noteDisplay.ts 整檔、draftContent.joinDraftContent、config.py 四死符號（_data_dir/get_db_path/use_leiden_clustering/anthropic_configured）、generate_insight_for_cluster、settings 死 state、死 .pyc、4 個未用 npm 依賴（lucide-react/d3-force/@types/d3-force/@tiptap/extension-highlight）。死 endpoint：token-stats、rebuild-embeddings(+status)、notes/ids、drafts regenerate/clearPending、clusters+superclusters 命名類，連 api.ts wrapper。背後活的 worker 函式全留。
 
-**生成與自動化**（8d26708/a30ffbc + 本輪）：
-- **前台生成入口補上**：「生成新草稿」按鈕改接 Leiden（`POST /drafts/generate-leiden`，背景 scan_and_trigger 預設生 1 篇最成熟子題）。舊質心 /generate 端點保留但前台不用。
-- **自動生成總開關**：筆記頁頂部切換。config `auto_article_generation`(預設 False) + **Stage 6 worker `_leiden_auto_draft_worker`**（每 30 分小批 3 篇跑 Leiden，_is_done 防重生、追平即閒置）。`GET/POST /drafts/auto-generation`（放 /{draft_id} 前避免被吃）。**POST 一律關 legacy_draft_auto_trigger**（退休舊自動路徑，不並跑）。
+**自動生成提速+健壯化**（c499d03）：輪詢 1800→180s；兩階段 `run_auto_generation`（Phase A 只生文章 chain=False 讓文章連續冒；Phase B 文章追平後才補分析）；**分析可續生**（逐 draft_type marker 追蹤，上輪失敗下輪補，修掉「文章生了但分析永久漏」缺口）；**240s wall-clock 逾時**（單配對卡住跳過、下輪重試，不拖垮 worker）。
 
-**聊天/其他**：
-- `/chat/ask` **開放自訂 API 模式**（chat.py 的 `shutil.which("claude")` 守衛 → `ai_backend_available()`；run_stream 本就有 ai_mode 分流）。
-- 移除聊天「本文/來源筆記」上下文開關（弱又誤導，後端 RAG 蓋過它）。移除筆記頁「孤島/樞紐」篩選。
-- 聊天頁誠實化：「讀全庫」文案 → 「索引裡每次撈最相關的幾則」（實際 RAG top~15）；footer 寫死的「Sonnet 4.6」→ 讀真實模型（`api.settings.get`→chat_model/api_model）。
-- 新增 /guide 新手教學頁。
+**字數壓在 3000–5000 + 做進設定頁**（5d10869 + 8368dff）：字數原本隨筆記數線性放大（72篇→破萬字、輸出逼近 2 萬 token、慢又易中途報廢）。加 config `draft_word_target_min/max`（預設 3000/5000），`_length_hints` 加 word_cap/floor（llm_prompts 保持無 config 依賴，服務層傳入）。設定頁「文章長度」區：短文/標準/長文快捷 + 自訂上下限（500–20000），放儲存鈕前。
+
+## 🚧 還沒做完 / 待決定
+
+- **本輪所有後端變更尚未在跑著的後端生效** — 待重啟（見上）。
+- **Tier 3 死 endpoint 故意保留**，待使用者拍板要不要拔：`POST /capture/webhook`（外部整合合約）、`POST /superclusters/rebuild`（手動救援，run_rebuild_now.py 用）、drafts 版本組（`/versions`+`/versions/{id}`+`/restore`——**與 drafts 頁 line ~961 的「可從版本還原」toast 綁死，拔前要嘛補 UI 要嘛連 toast 收**）、`frontend/app/clusters/page.tsx`（側邊欄拿掉入口但可書籤深連結 ?domain=）。
+- **`run_auto_generation` 沒補專屬 smoke test**（兩階段判斷跟 DB 綁緊，要先把「決策/執行」拆開才好測）— 待後續。
+- Optional（使用者這輪沒選）：整合服務「自動定期同步」；自動生成完一篇跳 SSE toast（使用者選了狀態列版）。
 
 ## 📌 關鍵決策（別再爭論）
-- **app 是單人下載自用，不多人化**（砍掉舊 handoff 的多人化懸案）。
-- **exe 打包要把本機 claude CLI 一起帶進去**（未來任務，一般使用者裝不起 Claude Code）。
-- config 存 `~/.ainote/config.json`（不在 backend/）。
-- 傻瓜化原則不變：系統該做的事不做成按鈕；維護 UI 只在出事時出現。
 
-## ✅ 驗證狀態（誠實）
-- 每輪都過：backend pytest（54，含新增 test_draft_transform 4 項）、frontend tsc、關鍵頁 runtime 200。
-- 用 Claude Preview 做過 DOM 級驗證（側邊欄、設定區塊、草稿工具列、風格對話框自動選中、繼續寫發 /chat/ask、Word 中文匯出 HTTP+python-docx 開檔）。
-- **沒 live 跑過**（會動資料/花錢，留給使用者）：快速動作真改寫、Leiden 生成按鈕實生、自動生成 worker、Sonnet-5 是否可用。**e2e 真人全流程點過仍是最大待辦**。
+- **自動生成 = 文章優先**：Phase A article-only 先狂生，分析(gap/矛盾/insight)延後 + 可續生；輪詢 3 分；單次 240s 逾時。
+- **文章長度預設 3000–5000 硬上限**，可在設定頁調（短/標準/長 + 自訂，最高 20000）。**別再把預設放寬回破萬**。這是「刻意再加回一個進階控制到簡化過的設定頁」——由使用者明確要求，非違反傻瓜化。
+- **死碼刪除一律先 adversarial 驗證**；Tier 3 是「看起來死但有外部/救援/深連結理由」→ 保留，別當漏網又想刪。
+- 整合服務(Notion/Readwise)確認**真接通、手動同步**，不是空殼。
+- 沿用：app 單人自用；config 在 `~/.ainote/config.json`；系統該做的事不做成按鈕。
 
 ## 📂 下個會話最重要的檔案
-- backend/app/workers/queue_manager.py ← Stage 5/6 worker（維護 + 自動生成）
-- backend/app/workers/tasks/leiden_draft.py ← scan_and_trigger 生成鏈
-- backend/app/api/v1/drafts.py ← /generate-leiden、/auto-generation、/transform
-- backend/app/config.py ← auto_article_generation、transform_model、legacy_draft_auto_trigger
-- frontend/app/settings/page.tsx、notes/page.tsx（自動開關）、drafts/page.tsx、chat/page.tsx、guide/page.tsx
-- frontend/components/layout/Sidebar.tsx、AppShell.tsx（200px 偏移）
 
-## 🗑️ 雜訊/踩坑（別重踩）
-- **next build 汙染 dev server**：驗證別在 dev server 開著時跑 `npm run build`（.next 壞→Cannot find module './XXXX.js'）。用 tsc + 打 dev server runtime。見 [[feedback-next-build-pollutes-dev]]。
-- **重啟後端殺不乾淨**：run_dev.py 有 uvicorn --reload，reloader 會重生子程序；死掉的 PID 還會殘留成孤兒 listening socket（netstat 顯示但 Get-Process 找不到）。正解：`Get-Process python` 找活著的兩個（reloader 母 + worker 子），`taskkill /PID x /T /F` 整棵樹殺。PowerShell 別用 `$pid`（保留變數）。
-- **30 秒開啟 lag**：next dev on-demand 編譯的天性，非 bug。要根治改 production（next build → next start）。
-- Token 用量：只算 analysis/connector/draft，不算聊天/快速動作；每次重啟歸零；Claude Code 訂閱模式 SDK 可能不吐 token 數（常 0）。
+- backend/app/workers/tasks/leiden_draft.py ← `run_auto_generation`(兩階段)、`backfill_analyses_for_pair`、`scan_status`、`_markers_with_type`
+- backend/app/workers/queue_manager.py ← `_leiden_auto_draft_worker`(poll 180 + 心跳)、`_auto_draft_status`、常數 `_AUTO_DRAFT_*`
+- backend/app/api/v1/drafts.py ← `GET /drafts/auto-generation/status`
+- backend/app/services/ai/llm_prompts.py ← `_length_hints(word_cap, word_floor)`；draft_generator.py 兩處呼叫；config.py `draft_word_target_min/max`
+- backend/app/api/v1/settings.py ← 字數欄位（payload/response/get/update clamp）
+- frontend/app/notes/page.tsx ← 狀態列 + 立即檢查
+- frontend/app/settings/page.tsx ← 「文章長度」控制 + Token 移除 + AI 模型併入關於
+- **死碼稽核完整報告（在 scratchpad，不在 repo）**：`C:\Users\fcharlie\AppData\Local\Temp\claude\E--AI-NOTE\2bf234b6-2c04-47b6-a101-4fd6a9857613\scratchpad\dead-code-audit.md` — 要處理 Tier 3 時參考（session 換了會消失，需要就先搬進 repo）
+
+## ⏭️ 下一步從哪繼續
+
+1. 先讀這份 `.vibe/HANDOFF.md`。
+2. **重啟後端 + 重整前端**（套用本輪 worker/生成/字數/設定變更）。
+3. 筆記頁開「自動把筆記變成文章」→ 看狀態列、按「立即檢查」→ 確認：文章 ~3 分內連續冒、字數 3000–5000、生成中狀態會動。
+4. 順的話再決定 Tier 3 死 endpoint 拔不拔、要不要補整合自動同步 / run_auto_generation 測試。
+
+## 🗑️ 雜訊 / 踩坑（別重踩）
+
+- **token-stats 端點是本輪移除面板後才變死 → 同輪已清**，別再去找它。
+- 字數別再放寬回破萬當預設（線性放大是舊行為，已封頂）。
+- **重啟後端殺不乾淨 SOP**：`Get-Process python` 找活著的（reloader 母 + worker 子）→ `taskkill /PID x /T /F` 整棵殺；PowerShell 別用保留變數 `$pid`。見 [[feedback-backend-restart-stale-code]]、[[feedback-windows-uvicorn-restart]]。
+- 驗證別在 dev server 開著時 `npm run build`（汙染 .next）；優先 tsc --noEmit + runtime。見 [[feedback-next-build-pollutes-dev]]。
+- Claude Code 訂閱模式 SDK 常不吐 token 數（proxy 計數）；「token 燒完」是撞 Max/Pro 5 小時額度，非 API 計費。
