@@ -260,11 +260,13 @@ class Settings:
     def draft_generation_concurrency(self) -> int:
         """生成文章的並發上限：同時最多幾篇一起打 Claude。舊路徑是無上限 fire-and-forget
         (又快又多，但會搶 claude.exe)，這裡用有界並發折衷。太高會讓多個 claude.exe 互搶
-        初始化而逾時（run_once 有 init-timeout 重試墊底）。預設 3，改 config.json 可調。"""
+        初始化而逾時（run_once 有 init-timeout 重試墊底）。預設 5（對齊舊模式峰值），
+        改 config.json 可調 1–8。這是「同時最多幾個 claude.exe 在生草稿」的總上限，
+        文章(Phase A)與分析(Phase B)共用這個數。"""
         try:
-            return max(1, min(8, int(get_setting("draft_generation_concurrency", "3"))))
+            return max(1, min(8, int(get_setting("draft_generation_concurrency", "5"))))
         except (TypeError, ValueError):
-            return 3
+            return 5
 
     @property
     def analyzer_model(self) -> str:

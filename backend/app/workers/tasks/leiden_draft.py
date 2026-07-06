@@ -533,11 +533,17 @@ async def run_auto_generation(
                 cands.append((d, s, missing))
         # 缺 gap/contradiction（要真的跑 LLM）排前面；只缺 insight 的排後面（多半是無 peer 的便宜 skip）
         cands.sort(key=lambda c: 0 if (c[2] & {"gap", "contradiction"}) else 1)
-        for d, s, missing in cands[:analysis_limit]:
-            res = await _guarded(
-                backfill_analyses_for_pair(d, s, missing),
-                "analyses", d, s, (call_timeout * 3 if call_timeout else None),
-            )
+        async def _one_backfill(d: int, s: int, missing: set[str]):
+            async with sem:  # 與文章共用同一個並發上限：draft_generation_concurrency
+                return await _guarded(
+                    backfill_analyses_for_pair(d, s, missing),
+                    "analyses", d, s, (call_timeout * 3 if call_timeout else None),
+                )
+
+        b_results = await asyncio.gather(
+            *[_one_backfill(d, s, m) for d, s, m in cands[:analysis_limit]]
+        )
+        for res in b_results:
             if res:
                 analyses_made += len(res.get("generated", []))
 

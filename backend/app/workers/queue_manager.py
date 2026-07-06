@@ -92,8 +92,8 @@ async def _leiden_maintenance_worker():
 
 
 _AUTO_DRAFT_POLL = 180          # 每 3 分鐘巡一次（原 30 分太久，感覺像沒在動）
-_AUTO_DRAFT_ARTICLE_BATCH = 3   # 每輪最多生幾篇文章（文章優先，連續冒出來）
-_AUTO_DRAFT_ANALYSIS_BATCH = 3  # 文章追平後，每輪最多補幾個配對的分析
+_AUTO_DRAFT_ARTICLE_BATCH = 5   # 每輪最多生幾篇文章（文章優先，連續冒出來）；配合並發上限一波跑滿
+_AUTO_DRAFT_ANALYSIS_BATCH = 5  # 文章追平後，每輪最多補幾個配對的分析
 _AUTO_DRAFT_CALL_TIMEOUT = 240  # 單次生成的 wall-clock 逾時（秒）；卡住就跳過、下輪重試
 
 # 自動生成 worker 的即時心跳（筆記頁狀態列讀）：上次/下次掃描、是否正在生成、本次啟動累計生成數。

@@ -103,7 +103,7 @@ function NotesPageContent() {
   });
   // 「立即檢查」：不等 30 分排程，當場掃描成熟主題並開始生成，用數字證明它有在動
   const { mutate: checkNow, isPending: checkingNow } = useMutation({
-    mutationFn: () => api.drafts.generateLeiden(3),
+    mutationFn: () => api.drafts.generateLeiden(5),
     onSuccess: (r) => {
       showToast(
         r.queued > 0

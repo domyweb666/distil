@@ -925,7 +925,7 @@ export default function DraftsPage() {
 
   const { mutate: generateDraft, isPending: generating } = useMutation({
     // 一次生一小批並發（後端 chain=False 只生文章、有界並發），多篇快速冒出來，貼近舊模式手感
-    mutationFn: () => api.drafts.generateLeiden(3),
+    mutationFn: () => api.drafts.generateLeiden(5),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
       if (res.queued > 0) {
