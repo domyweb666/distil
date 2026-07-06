@@ -12,8 +12,11 @@ const TYPE_LABEL: Record<string, string> = {
   before_restore: "還原前",
 };
 
-function typeLabel(t: string): string {
-  return TYPE_LABEL[t] ?? t;
+/** 潤飾前的快照直接秀套用的風格名（如「多米風格」），一眼看出這版是用哪個風格潤的；
+ *  舊資料沒存 label 時退回泛稱。 */
+function badgeLabel(v: DraftVersionItem): string {
+  if (v.version_type === "before_style_polish" && v.label) return v.label;
+  return TYPE_LABEL[v.version_type] ?? v.version_type;
 }
 
 /** 版本歷史側欄：列出草稿的所有快照，可預覽任一版並一鍵還原。
@@ -120,8 +123,9 @@ export function VersionHistoryDialog({
                       <span
                         className="chip shrink-0"
                         style={{ fontSize: 10.5, background: "var(--accent-soft)", color: "var(--accent)" }}
+                        title={v.version_type === "before_style_polish" && v.label ? `用「${v.label}」潤飾前的原文` : undefined}
                       >
-                        {typeLabel(v.version_type)}
+                        {badgeLabel(v)}
                       </span>
                       <span className="text-[11.5px] truncate" style={{ color: "var(--ink-3)" }}>
                         {v.title || "（無標題）"}

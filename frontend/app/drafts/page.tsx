@@ -788,6 +788,9 @@ export default function DraftsPage() {
     queryFn: () => api.drafts.get(activeDraftId!),
     enabled: !!activeDraftId,
     staleTime: 30_000,
+    // 潤飾若在使用者離開此頁後才完成（onSuccess 沒跑到），後端已存新內容；
+    // 重新進來時強制重抓，確保看到的是伺服器上的最新版而非舊快取
+    refetchOnMount: "always",
   });
 
   const { body: bodyRaw, sourcesBlock } = useMemo(
@@ -930,9 +933,19 @@ export default function DraftsPage() {
   // 版本歷史側欄
   const [versionsOpen, setVersionsOpen] = useState(false);
 
-  // 把後端回傳的草稿內容套回編輯器與快取（風格潤飾、版本還原共用）
-  const applyUpdatedDraft = useCallback((updated: Draft) => {
-    // 同 id 內容變動不會觸發編輯器 reload，手動把新內文寫進 TipTap
+  // 把後端回傳的草稿內容套回編輯器與快取（風格潤飾、版本還原共用）。
+  // 回傳 true 表示這篇正是當前開著的草稿、已即時寫進編輯器；false 表示只更新了快取
+  //（潤飾期間使用者已切到別篇），下次打開該篇會從快取取到新內容。
+  const applyUpdatedDraft = useCallback((updated: Draft): boolean => {
+    // 一律更新快取，確保即使當下沒開這篇，之後打開也是新內容
+    qc.setQueryData(["draft", updated.id], updated);
+    qc.invalidateQueries({ queryKey: ["drafts", updated.draft_type] });
+    qc.invalidateQueries({ queryKey: ["draft-versions", updated.id] });
+
+    // 只有這篇還開著才動編輯器；否則寫進去會覆蓋到別篇正在編輯的內容
+    const isActive = activeDraftRef.current?.id === updated.id;
+    if (!isActive) return false;
+
     const { body } = splitDraftContent(updated.content ?? "");
     if (editor && !editor.isDestroyed) {
       isSettingContentRef.current = true;
@@ -942,9 +955,7 @@ export default function DraftsPage() {
     if (titleRef.current) titleRef.current.textContent = updated.title || "(無標題草稿)";
     dirtyRef.current = false;
     setDirty(false);
-    qc.setQueryData(["draft", updated.id], updated);
-    qc.invalidateQueries({ queryKey: ["drafts", updated.draft_type] });
-    qc.invalidateQueries({ queryKey: ["draft-versions", updated.id] });
+    return true;
   }, [editor, qc]);
 
   // 一鍵還原到某版本（潤飾後反悔用）：直接還原到指定 version id
@@ -966,7 +977,12 @@ export default function DraftsPage() {
       showToast(`正在用風格重寫整篇，預計約 ${eta} 秒⋯`, undefined, eta * 1000 + 5000);
     },
     onSuccess: async (updated) => {
-      applyUpdatedDraft(updated);
+      const isActive = applyUpdatedDraft(updated);
+      // 潤飾期間已切到別篇：不搶編輯器，只提示已存好，回到那篇即是新內容
+      if (!isActive) {
+        showToast(`「${updated.title ?? "另一篇草稿"}」的風格潤飾已完成並儲存，可從「版本」還原`);
+        return;
+      }
       // 撈出剛剛存的「風格潤飾前」快照，讓 toast 直接給一鍵還原
       let undoId: string | null = null;
       try {

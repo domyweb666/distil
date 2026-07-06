@@ -163,13 +163,16 @@ def _content_preview(raw: str | None, limit: int = 200) -> str:
     return plain[:limit]
 
 
-async def _save_version(db: AsyncSession, draft: Draft, version_type: str = "auto"):
-    """儲存一筆草稿版本"""
+async def _save_version(
+    db: AsyncSession, draft: Draft, version_type: str = "auto", label: str | None = None
+):
+    """儲存一筆草稿版本；label 記該快照關聯的動作（如潤飾用的風格名）。"""
     version = DraftVersion(
         draft_id=draft.id,
         title=draft.title,
         content=draft.content,
         version_type=version_type,
+        label=label,
     )
     db.add(version)
 
@@ -580,8 +583,8 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
         raise HTTPException(status_code=502, detail="風格潤飾失敗（內容可能過長或 LLM 錯誤），已保留原文")
     styled = f"{styled_body}\n\n{sources_block}" if sources_block else styled_body
 
-    # 先存當前版本再覆寫，隨時可一鍵還原
-    await _save_version(db, draft, version_type="before_style_polish")
+    # 先存當前版本再覆寫，隨時可一鍵還原；label 記下這次用的風格名，前端徽章顯示
+    await _save_version(db, draft, version_type="before_style_polish", label=style.name)
     draft.content = styled
     draft.updated_at = datetime.utcnow().isoformat()
     await db.commit()
@@ -651,6 +654,8 @@ class VersionOut(BaseModel):
     id: str
     title: str | None
     version_type: str
+    # 該快照關聯的動作補充（如潤飾用的風格名）；舊資料為 None
+    label: str | None = None
     created_at: str
 
 
@@ -673,6 +678,7 @@ async def list_versions(draft_id: str, db: AsyncSession = Depends(get_db)):
             id=v.id,
             title=v.title,
             version_type=v.version_type,
+            label=v.label,
             created_at=v.created_at,
         )
         for v in versions
@@ -694,6 +700,7 @@ async def get_version(draft_id: str, version_id: str, db: AsyncSession = Depends
         title=version.title,
         content=version.content,
         version_type=version.version_type,
+        label=version.label,
         created_at=version.created_at,
     )
 

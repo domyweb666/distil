@@ -440,6 +440,8 @@ export type DraftVersionItem = {
   id: string;
   title: string | null;
   version_type: string;
+  /** 該快照關聯的動作補充：潤飾前快照存套用的風格名，舊資料為 null */
+  label: string | null;
   created_at: string;
 };
 

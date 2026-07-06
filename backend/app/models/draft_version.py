@@ -14,4 +14,6 @@ class DraftVersion(Base):
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
     version_type: Mapped[str] = mapped_column(String(20), default="auto")  # "ai_generated" | "user_edit" | "auto"
+    # 該快照關聯的動作補充；目前用於「風格潤飾前」記下套用的風格名（前端徽章顯示）
+    label: Mapped[str | None] = mapped_column(String(120), nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())

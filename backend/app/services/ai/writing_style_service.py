@@ -125,19 +125,38 @@ async def polish_draft(
     prompt = build_polish_prompt(profile_to_text(style_profile), content)
     # 輸出上限跟著草稿長度動態放大（繁中約 1 字 ≥ 1 token，抓 1.8 倍留餘裕）
     max_out = min(32000, int(len(content) * 1.8) + 1200)
-    try:
-        out = await run_once(
-            prompt,
-            model=settings.writing_style_model,
-            max_tokens=max_out,
-            token_stats=token_stats,
-        )
-    except Exception as exc:
-        logger.error("風格潤飾 LLM 呼叫失敗: %s", exc)
-        return None
+    # 整篇重寫應與原文長度相當；回傳明顯過短多半是模型只回了一句致意/被中途截掉，
+    # 視為失敗並重試一次，拉高實際複寫成功率（潤飾成功率低的主因之一）。
+    min_len = max(40, int(len(content) * 0.5))
 
-    out = (out or "").strip()
-    # 保險：若模型仍用 code fence 包住整篇，剝掉
-    out = re.sub(r"^```(?:markdown)?\s*", "", out)
-    out = re.sub(r"\s*```$", "", out)
-    return out.strip() or None
+    last_reason = "未知"
+    for attempt in range(2):
+        try:
+            out = await run_once(
+                prompt,
+                model=settings.writing_style_model,
+                max_tokens=max_out,
+                token_stats=token_stats,
+            )
+        except Exception as exc:
+            last_reason = f"LLM 呼叫失敗：{exc}"
+            logger.error("風格潤飾 LLM 呼叫失敗（第 %d 次）: %s", attempt + 1, exc)
+            continue
+
+        out = (out or "").strip()
+        # 保險：若模型仍用 code fence 包住整篇，剝掉
+        out = re.sub(r"^```(?:markdown)?\s*", "", out)
+        out = re.sub(r"\s*```$", "", out)
+        out = out.strip()
+
+        if len(out) >= min_len:
+            return out
+        last_reason = f"回傳過短（{len(out)} 字 < 門檻 {min_len}）"
+        logger.warning(
+            "風格潤飾回傳過短（第 %d 次）：out=%d chars, 原文=%d chars，%s",
+            attempt + 1, len(out), len(content),
+            "重試" if attempt == 0 else "放棄",
+        )
+
+    logger.error("風格潤飾最終失敗：%s", last_reason)
+    return None
