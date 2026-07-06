@@ -23,6 +23,9 @@ class SettingsPayload(BaseModel):
     draft_max_chars_per_note: int | None = None
     draft_word_target_min: int | None = None
     draft_word_target_max: int | None = None
+    draft_generation_concurrency: int | None = None
+    draft_article_batch: int | None = None
+    draft_analysis_batch: int | None = None
     draft_small_cluster_model: str | None = None
     draft_small_cluster_threshold: int | None = None
     chat_model: str | None = None
@@ -45,6 +48,9 @@ class SettingsResponse(BaseModel):
     draft_max_chars_per_note: int
     draft_word_target_min: int
     draft_word_target_max: int
+    draft_generation_concurrency: int
+    draft_article_batch: int
+    draft_analysis_batch: int
     draft_small_cluster_model: str
     draft_small_cluster_threshold: int
     anthropic_key_preview: str
@@ -79,6 +85,9 @@ async def get_settings():
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
         draft_word_target_min=settings.draft_word_target_min,
         draft_word_target_max=settings.draft_word_target_max,
+        draft_generation_concurrency=settings.draft_generation_concurrency,
+        draft_article_batch=settings.draft_article_batch,
+        draft_analysis_batch=settings.draft_analysis_batch,
         draft_small_cluster_model=settings.draft_small_cluster_model,
         draft_small_cluster_threshold=settings.draft_small_cluster_threshold,
         anthropic_key_preview=_mask(ak),
@@ -132,6 +141,12 @@ async def update_settings(payload: SettingsPayload):
     if payload.draft_word_target_max is not None:
         _lo = int(cfg.get("draft_word_target_min", 3000))
         cfg["draft_word_target_max"] = max(_lo, min(20_000, int(payload.draft_word_target_max)))
+    if payload.draft_generation_concurrency is not None:
+        cfg["draft_generation_concurrency"] = max(1, min(8, int(payload.draft_generation_concurrency)))
+    if payload.draft_article_batch is not None:
+        cfg["draft_article_batch"] = max(1, min(20, int(payload.draft_article_batch)))
+    if payload.draft_analysis_batch is not None:
+        cfg["draft_analysis_batch"] = max(1, min(20, int(payload.draft_analysis_batch)))
     if payload.draft_small_cluster_model is not None:
         v = payload.draft_small_cluster_model.strip()
         if v:
@@ -186,6 +201,9 @@ async def update_settings(payload: SettingsPayload):
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
         draft_word_target_min=settings.draft_word_target_min,
         draft_word_target_max=settings.draft_word_target_max,
+        draft_generation_concurrency=settings.draft_generation_concurrency,
+        draft_article_batch=settings.draft_article_batch,
+        draft_analysis_batch=settings.draft_analysis_batch,
         draft_small_cluster_model=settings.draft_small_cluster_model,
         draft_small_cluster_threshold=settings.draft_small_cluster_threshold,
         anthropic_key_preview=_mask(ak),

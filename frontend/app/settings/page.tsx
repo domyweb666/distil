@@ -56,6 +56,9 @@ type SettingsData = {
   draft_max_chars_per_note: number;
   draft_word_target_min?: number;
   draft_word_target_max?: number;
+  draft_generation_concurrency?: number;
+  draft_article_batch?: number;
+  draft_analysis_batch?: number;
   draft_small_cluster_model?: string;
   draft_small_cluster_threshold?: number;
   anthropic_key_preview: string;
@@ -228,6 +231,9 @@ export default function SettingsPage() {
   const [draftMaxChars, setDraftMaxChars] = useState(2500);
   const [wordMin, setWordMin] = useState(3000);
   const [wordMax, setWordMax] = useState(5000);
+  const [genConcurrency, setGenConcurrency] = useState(5);
+  const [articleBatch, setArticleBatch] = useState(5);
+  const [analysisBatch, setAnalysisBatch] = useState(5);
   const [draftSmallModel, setDraftSmallModel] = useState("claude-haiku-4-5-20251001");
   const [draftSmallThreshold, setDraftSmallThreshold] = useState(10);
   const [chatModel, setChatModel] = useState("claude-haiku-4-5-20251001");
@@ -263,6 +269,9 @@ export default function SettingsPage() {
         setDraftMaxChars(data.draft_max_chars_per_note ?? 2500);
         if (typeof data.draft_word_target_min === "number") setWordMin(data.draft_word_target_min);
         if (typeof data.draft_word_target_max === "number") setWordMax(data.draft_word_target_max);
+        if (typeof data.draft_generation_concurrency === "number") setGenConcurrency(data.draft_generation_concurrency);
+        if (typeof data.draft_article_batch === "number") setArticleBatch(data.draft_article_batch);
+        if (typeof data.draft_analysis_batch === "number") setAnalysisBatch(data.draft_analysis_batch);
         if (data.draft_small_cluster_model) setDraftSmallModel(data.draft_small_cluster_model);
         if (typeof data.draft_small_cluster_threshold === "number") setDraftSmallThreshold(data.draft_small_cluster_threshold);
         if (data.chat_model) setChatModel(data.chat_model);
@@ -306,6 +315,9 @@ export default function SettingsPage() {
           draft_max_chars_per_note: draftMaxChars,
           draft_word_target_min: wordMin,
           draft_word_target_max: wordMax,
+          draft_generation_concurrency: genConcurrency,
+          draft_article_batch: articleBatch,
+          draft_analysis_batch: analysisBatch,
           draft_small_cluster_model: draftSmallModel,
           draft_small_cluster_threshold: draftSmallThreshold,
           chat_model: chatModel,
@@ -324,6 +336,9 @@ export default function SettingsPage() {
       setDraftMaxChars(updated.draft_max_chars_per_note ?? 2500);
       if (typeof updated.draft_word_target_min === "number") setWordMin(updated.draft_word_target_min);
       if (typeof updated.draft_word_target_max === "number") setWordMax(updated.draft_word_target_max);
+      if (typeof updated.draft_generation_concurrency === "number") setGenConcurrency(updated.draft_generation_concurrency);
+      if (typeof updated.draft_article_batch === "number") setArticleBatch(updated.draft_article_batch);
+      if (typeof updated.draft_analysis_batch === "number") setAnalysisBatch(updated.draft_analysis_batch);
       if (updated.draft_small_cluster_model) setDraftSmallModel(updated.draft_small_cluster_model);
       if (typeof updated.draft_small_cluster_threshold === "number") setDraftSmallThreshold(updated.draft_small_cluster_threshold);
       if (updated.chat_model) setChatModel(updated.chat_model);
@@ -694,6 +709,73 @@ export default function SettingsPage() {
           )}
           <p className="text-[12px] mt-2" style={{ color: "var(--ink-4)" }}>
             想要長文可把上限拉到 10000 以上（最高 20000，會明顯變慢）；喜歡短文設 1000 多即可。改完按下方「儲存設定」，重啟後端生效。
+          </p>
+        </div>
+      </SettingSection>
+
+      {/* ── 生成速度 ── */}
+      <SettingSection title="生成速度">
+        <div className="paper rounded-2xl px-5 py-4">
+          <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
+            控制自動／手動生成草稿的火力。並發越高越快、但同時開太多會互相搶資源而逾時；每輪數量是背景每 3 分鐘一輪最多生幾篇。
+          </p>
+
+          {/* 同時生成篇數（並發上限） */}
+          <div className="mb-5">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>同時生成篇數（並發）</span>
+              <span className="font-mono text-[13px]" style={{ color: "var(--accent)" }}>{genConcurrency}</span>
+            </div>
+            <input
+              type="range" min={1} max={8} step={1}
+              value={genConcurrency}
+              onChange={(e) => setGenConcurrency(parseInt(e.target.value, 10))}
+              className="w-full"
+              style={{ accentColor: "var(--accent)" }}
+            />
+            <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>
+              同時最多幾個生成一起跑（文章與分析共用）。舊版峰值是 5；出現逾時就往下調到 4 或 3。
+            </p>
+          </div>
+
+          {/* 每輪文章數 */}
+          <div className="mb-5">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>每輪文章數</span>
+              <span className="font-mono text-[13px]" style={{ color: "var(--accent)" }}>{articleBatch}</span>
+            </div>
+            <input
+              type="range" min={1} max={20} step={1}
+              value={articleBatch}
+              onChange={(e) => setArticleBatch(parseInt(e.target.value, 10))}
+              className="w-full"
+              style={{ accentColor: "var(--accent)" }}
+            />
+            <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>
+              自動生成每輪（約 3 分鐘）最多生幾篇文章。
+            </p>
+          </div>
+
+          {/* 每輪分析數 */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>每輪分析數</span>
+              <span className="font-mono text-[13px]" style={{ color: "var(--accent)" }}>{analysisBatch}</span>
+            </div>
+            <input
+              type="range" min={1} max={20} step={1}
+              value={analysisBatch}
+              onChange={(e) => setAnalysisBatch(parseInt(e.target.value, 10))}
+              className="w-full"
+              style={{ accentColor: "var(--accent)" }}
+            />
+            <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>
+              文章追平後，每輪最多補幾個主題的缺漏／矛盾／跨領域連結分析。
+            </p>
+          </div>
+
+          <p className="text-[12px] mt-4" style={{ color: "var(--ink-4)" }}>
+            並發改完需重啟後端生效；每輪數量下一輪（最多 3 分鐘）自動生效。
           </p>
         </div>
       </SettingSection>
