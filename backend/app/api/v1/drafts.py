@@ -60,18 +60,30 @@ async def _cluster_names_map(db: AsyncSession, cluster_ids: list[str]) -> dict[s
     return {str(r[0]): (r[1] or "") for r in rows.all()}
 
 
+# 來源筆記區塊每則帶 data-note-id="<uuid>"（見 workers/tasks/generate_draft.py 的
+# _build_source_section）。空 id（data-note-id=""）不算，避免把佔位符計入。
+_SOURCE_NOTE_ID_RE = re.compile(r'data-note-id="[^"]+"')
+
+
+def _count_source_notes(content: str | None) -> int:
+    """數草稿引用了幾則來源筆記 = 內文 data-note-id 標記數。空殼草稿自然回 0。"""
+    if not content:
+        return 0
+    return len(_SOURCE_NOTE_ID_RE.findall(content))
+
+
 def _draft_dict_from_row(
     draft: Draft,
     stats: dict[str, tuple[int, float]] | None,
     cluster_names: dict[str, str] | None = None,
 ) -> dict:
-    note_count = 0
+    # note_count 一律數草稿實際引用的來源筆記（內文 data-note-id），對舊質心草稿、
+    # Leiden 草稿、跨領域 insight 都一致。舊寫法只認 draft.cluster_id 的叢集 stats，
+    # 導致 cluster_id 為 NULL 的 Leiden 草稿永遠顯示 0。
+    note_count = _count_source_notes(draft.content)
     concept_score = 0.0
-    if draft.cluster_id:
-        if stats is not None:
-            note_count, concept_score = stats.get(draft.cluster_id, (0, 0.0))
-        else:
-            note_count, concept_score = 0, 0.0
+    if draft.cluster_id and stats is not None:
+        _, concept_score = stats.get(draft.cluster_id, (0, 0.0))
     threshold = settings.article_threshold
     threshold_progress = min(1.0, concept_score / threshold) if threshold > 0 else 0.0
 
