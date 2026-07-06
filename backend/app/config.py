@@ -257,6 +257,16 @@ class Settings:
             return max(lo, 5000)
 
     @property
+    def draft_generation_concurrency(self) -> int:
+        """生成文章的並發上限：同時最多幾篇一起打 Claude。舊路徑是無上限 fire-and-forget
+        (又快又多，但會搶 claude.exe)，這裡用有界並發折衷。太高會讓多個 claude.exe 互搶
+        初始化而逾時（run_once 有 init-timeout 重試墊底）。預設 3，改 config.json 可調。"""
+        try:
+            return max(1, min(8, int(get_setting("draft_generation_concurrency", "3"))))
+        except (TypeError, ValueError):
+            return 3
+
+    @property
     def analyzer_model(self) -> str:
         raw = get_setting("analyzer_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)

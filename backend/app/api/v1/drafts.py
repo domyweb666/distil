@@ -317,6 +317,7 @@ async def generate_leiden(body: LeidenGenIn):
     min_notes = body.min_notes if (body.min_notes and body.min_notes > 0) else DEFAULT_MIN_NOTES
     preview = await scan_and_trigger(min_notes=min_notes, dry_run=True, limit=body.limit)
     to_gen = preview.get("to_generate", 0)
+    concurrency = settings.draft_generation_concurrency
 
     if to_gen > 0:
         async def _bg():
@@ -326,16 +327,23 @@ async def generate_leiden(body: LeidenGenIn):
             # 更新共用心跳，讓筆記頁狀態列即時顯示「生成中…（已生成 N 篇）」，計數不再卡 0
             mark_manual_generation_start()
             try:
-                res = await scan_and_trigger(min_notes=min_notes, dry_run=False, limit=body.limit)
+                # chain=False：只生文章（快），對齊舊模式「只自動生 article、分析延後」；
+                # gap/contradiction/insight 由背景 Phase B 之後補上。concurrency>1 多篇並發。
+                res = await scan_and_trigger(
+                    min_notes=min_notes, dry_run=False, limit=body.limit,
+                    chain=False, concurrency=concurrency,
+                )
                 made = sum(1 for r in res.get("results", []) if r.get("generated"))
                 bump_generated_session(made)
-                logger.info("Leiden 手動生成完成 %s 篇（min_notes=%s, limit=%s）", made, min_notes, body.limit)
+                logger.info("Leiden 手動生成完成 %s 篇（min_notes=%s, limit=%s, 並發=%s）",
+                            made, min_notes, body.limit, concurrency)
             except Exception as exc:  # 背景任務例外要自己吞＋記錄，否則靜默丟失
                 logger.error("Leiden 草稿背景生成失敗：%s", exc)
             finally:
                 mark_manual_generation_end()
         asyncio.create_task(_bg())
-        logger.info("Leiden 生成已排入 %s 篇（min_notes=%s, limit=%s）", to_gen, min_notes, body.limit)
+        logger.info("Leiden 生成已排入 %s 篇（min_notes=%s, limit=%s, 並發=%s）",
+                    to_gen, min_notes, body.limit, concurrency)
 
     return {
         "queued": to_gen,

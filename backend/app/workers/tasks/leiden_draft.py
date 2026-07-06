@@ -344,9 +344,11 @@ def _build_source(notes_for_ai: list[dict]) -> str:
 
 
 async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = True,
-                           limit: int | None = None, chain: bool = True) -> dict:
+                           limit: int | None = None, chain: bool = True,
+                           concurrency: int = 1) -> dict:
     """掃描所有 Leiden (領域, 子題) 配對，對「筆記數 >= min_notes 且尚未生過」者生草稿。
-    limit 非 None 時只取前 N 個（依筆記數 desc），用來先小批測試品質。"""
+    limit 非 None 時只取前 N 個（依筆記數 desc），用來先小批測試品質。
+    concurrency > 1 時多篇並發生成（有界，避免搶爆 claude.exe）——舊模式又快又多靠的就是並發。"""
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(text(
             "SELECT domain_idx, subtopic_idx, COUNT(*) AS c FROM leiden_assignments "
@@ -357,9 +359,22 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
     candidates = [(int(d), int(s)) for d, s, _c in rows if not _is_done(int(d), int(s), done)]
     if limit is not None:
         candidates = candidates[:limit]
-    results = []
-    for d, s in candidates:
-        results.append(await generate_draft_for_leiden_subtopic(d, s, dry_run=dry_run, chain=chain))
+
+    if dry_run:
+        results = [await generate_draft_for_leiden_subtopic(d, s, dry_run=True, chain=chain)
+                   for d, s in candidates]
+    else:
+        sem = asyncio.Semaphore(max(1, concurrency))
+
+        async def _one(d: int, s: int):
+            async with sem:
+                try:
+                    return await generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=chain)
+                except Exception as exc:  # 單篇失敗不拖垮整批
+                    logger.error("Leiden 配對 (%s,%s) 生成失敗：%s", d, s, exc)
+                    return {"domain": d, "subtopic": s, "generated": False}
+
+        results = await asyncio.gather(*[_one(d, s) for d, s in candidates])
 
     return {
         "eligible_pairs": len(rows),
@@ -483,16 +498,21 @@ async def run_auto_generation(
             logger.error("Leiden %s (%s,%s) failed: %s", tag, d, s, exc)
         return None
 
-    # ── Phase A：文章優先 ──
+    # ── Phase A：文章優先（有界並發，快速把文章冒出來）──
+    from app.config import settings as _settings
     need_article = [(d, s) for (d, s) in pairs if not _is_done(d, s, article_done)]
     articles_made = 0
-    for d, s in need_article[:article_limit]:
-        res = await _guarded(
-            generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=False),
-            "article", d, s, call_timeout,
-        )
-        if res and res.get("generated"):
-            articles_made += 1
+    sem = asyncio.Semaphore(max(1, _settings.draft_generation_concurrency))
+
+    async def _one_article(d: int, s: int):
+        async with sem:
+            return await _guarded(
+                generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=False),
+                "article", d, s, call_timeout,
+            )
+
+    a_results = await asyncio.gather(*[_one_article(d, s) for d, s in need_article[:article_limit]])
+    articles_made = sum(1 for r in a_results if r and r.get("generated"))
 
     # ── Phase B：文章追平後才補分析（可續生）──
     analyses_made = 0
