@@ -320,10 +320,20 @@ async def generate_leiden(body: LeidenGenIn):
 
     if to_gen > 0:
         async def _bg():
+            from app.workers.queue_manager import (
+                mark_manual_generation_start, mark_manual_generation_end, bump_generated_session,
+            )
+            # 更新共用心跳，讓筆記頁狀態列即時顯示「生成中…（已生成 N 篇）」，計數不再卡 0
+            mark_manual_generation_start()
             try:
-                await scan_and_trigger(min_notes=min_notes, dry_run=False, limit=body.limit)
+                res = await scan_and_trigger(min_notes=min_notes, dry_run=False, limit=body.limit)
+                made = sum(1 for r in res.get("results", []) if r.get("generated"))
+                bump_generated_session(made)
+                logger.info("Leiden 手動生成完成 %s 篇（min_notes=%s, limit=%s）", made, min_notes, body.limit)
             except Exception as exc:  # 背景任務例外要自己吞＋記錄，否則靜默丟失
                 logger.error("Leiden 草稿背景生成失敗：%s", exc)
+            finally:
+                mark_manual_generation_end()
         asyncio.create_task(_bg())
         logger.info("Leiden 生成已排入 %s 篇（min_notes=%s, limit=%s）", to_gen, min_notes, body.limit)
 

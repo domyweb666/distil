@@ -112,6 +112,25 @@ def get_auto_draft_status() -> dict:
     return dict(_auto_draft_status)
 
 
+def mark_manual_generation_start() -> None:
+    """手動觸發（立即檢查 / 生成新草稿）開始生成：讓狀態列顯示「生成中」。
+
+    與自動 worker 共用同一份心跳，使用者手動生成時筆記頁狀態列也能即時反映，
+    計數不再永遠停在 0。"""
+    _auto_draft_status["running"] = True
+
+
+def bump_generated_session(n: int) -> None:
+    """手動生成完成 n 篇文章：累加到本次啟動計數。"""
+    _auto_draft_status["generated_session"] += max(0, int(n))
+
+
+def mark_manual_generation_end() -> None:
+    """手動生成結束：清掉「生成中」並更新上次生成時間。"""
+    _auto_draft_status["running"] = False
+    _auto_draft_status["last_run_at"] = _iso_from_now()
+
+
 def _iso_from_now(seconds: int = 0) -> str:
     from datetime import datetime, timedelta
     return (datetime.utcnow() + timedelta(seconds=seconds)).isoformat()

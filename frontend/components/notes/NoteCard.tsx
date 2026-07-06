@@ -26,13 +26,6 @@ const SRC_ICON: Record<string, string> = {
   podcast: "graphic_eq",
 };
 
-/** Simple hash → deterministic chip color per tag name */
-const TAG_CHIP_CLASSES = ["chip-gap", "chip-accent", "chip"] as const;
-function tagChipClass(name: string): string {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) & 0xffffff;
-  return TAG_CHIP_CLASSES[h % TAG_CHIP_CLASSES.length];
-}
 
 interface Props {
   note: Note;
@@ -92,7 +85,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
             {icon}
           </span>
           {firstTag && (
-            <span className={`chip ${tagChipClass(firstTag)}`} style={{ fontSize: 10.5 }}>
+            <span className="chip chip-accent" style={{ fontSize: 10.5 }}>
               {firstTag}
             </span>
           )}
@@ -128,7 +121,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         {note.status === "ready" && (
           note.has_embedding
             ? (
-              <span className="chip chip-gap" style={{ fontSize: 10 }}>
+              <span className="chip chip-accent" style={{ fontSize: 10 }}>
                 <span className="material-symbols-outlined" style={{ fontSize: 11 }}>hub</span>
                 {note.connection_count > 0 ? `連結 ${note.connection_count}` : "已向量化"}
               </span>

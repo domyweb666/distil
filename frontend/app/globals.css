@@ -289,6 +289,9 @@ main[data-layout="with-pill"] {
   border-color: transparent;
 }
 
+/* 進度轉圈（progress_activity 圖示用）；原本只定義在 AnalysisDiagnostic 內，提為全域 */
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
 /* ── Editorial section rule (`01 Title ───── link`) ─────────────────────── */
 .rule-h {
   display: flex;

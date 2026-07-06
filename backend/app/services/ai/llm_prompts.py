@@ -158,7 +158,7 @@ DRAFT_GENERATION_PROMPT = """\
 - 用繁體中文撰寫
 - 寫一個精準概括主題的標題（# 標題）
 - 按邏輯分成 {para_min}-{para_max} 個主要段落或章節，每段用小標題（## 小標題）區隔；素材多時可細分，避免全部擠成少數大段
-- 全文字數目標約 {word_min}-{word_max} 字（繁體中文），依素材量充實內容，避免過度濃縮成摘要體
+- 全文長度寫到 {word_min}–{word_max} 字（繁體中文）。素材多就把每個重點充分展開；素材較少時，靠把每個論點講透、補上具體例子與延伸推論來寫足字數，但不要灌水重複、也不要捏造原文沒有的事實。不要濃縮成摘要體。
 - 盡量保留筆記的原文內容和觀點，不要大幅改寫
 - 在不同筆記段落之間，加上 1-2 句過渡句，讓讀者理解前後邏輯關係
 - 做基礎潤飾：修正錯字、統一用詞、讓句子更通順，但保留原文風格
@@ -314,8 +314,14 @@ def _length_hints(n_notes: int, word_cap: int = 10000, word_floor: int | None = 
     n = max(1, min(n_notes, MAX_NOTES_IN_PROMPT))
     para_min = max(3, min(6, 2 + n // 25))
     para_max = max(para_min + 1, min(14, 5 + n // 8))
-    word_max = min(word_cap, 1000 + 280 * n)
-    word_min = min(600 + n * 95, word_max)
     if word_floor is not None:
-        word_min = min(max(word_min, word_floor), word_max)
+        # 使用者在設定頁指定了字數範圍：直接照他設定的 [下限, 上限]，不再用筆記數把
+        # 上限縮小。舊式 word_max=1000+280n 會把小叢集（如 4 則）壓到 ~2000，導致
+        # 「設了 3000–5000 卻只出 1700」——設定被靜默蓋掉。
+        word_max = max(word_floor, word_cap)
+        word_min = min(word_floor, word_max)
+    else:
+        # 沒指定範圍（少數內部呼叫）：維持舊的依筆記數縮放行為
+        word_max = min(word_cap, 1000 + 280 * n)
+        word_min = min(600 + n * 95, word_max)
     return {"para_min": para_min, "para_max": para_max, "word_min": word_min, "word_max": word_max}

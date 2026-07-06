@@ -913,12 +913,24 @@ export default function DraftsPage() {
     },
   });
 
+  // 生成是背景進行；用心跳輪詢讓使用者「看得到它在動」，不再按了像沒反應
+  const [genActive, setGenActive] = useState(false);
+  const genStartedRef = useRef(0);
+  const { data: genStatus } = useQuery({
+    queryKey: ["auto-generation-status"],
+    queryFn: () => api.drafts.getAutoGenerationStatus(),
+    enabled: genActive,
+    refetchInterval: genActive ? 3000 : false,
+  });
+
   const { mutate: generateDraft, isPending: generating } = useMutation({
     mutationFn: () => api.drafts.generateLeiden(1),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
       if (res.queued > 0) {
-        showToast(`已開始生成 ${res.queued} 篇文章（每篇約 30–60 秒），完成後會出現在列表`);
+        genStartedRef.current = Date.now();
+        setGenActive(true);
+        showToast(`已開始生成 ${res.queued} 篇文章（背景進行，每篇約 30–60 秒），完成會自動出現在列表`, undefined, 8000);
       } else if (res.eligible_pairs === 0) {
         showToast(`目前沒有達標的領域子題（子題筆記需 ≥ ${res.min_notes} 則）`);
       } else {
@@ -929,6 +941,27 @@ export default function DraftsPage() {
       showToast("草稿生成失敗，請確認後端服務正常", undefined, 5000);
     },
   });
+
+  // 生成期間定期刷新文章清單，生成好會自動冒出來
+  useEffect(() => {
+    if (!genActive) return;
+    const iv = window.setInterval(() => {
+      qc.invalidateQueries({ queryKey: ["drafts", "article"] });
+    }, 5000);
+    return () => window.clearInterval(iv);
+  }, [genActive, qc]);
+
+  // 收尾：心跳顯示這輪已結束（running=false 且至少過了 8 秒），或超過 150 秒上限 → 停止輪詢
+  useEffect(() => {
+    if (!genActive) return;
+    const elapsed = Date.now() - genStartedRef.current;
+    const done = genStatus && !genStatus.running && elapsed > 8000;
+    if (done || elapsed > 150_000) {
+      setGenActive(false);
+      qc.invalidateQueries({ queryKey: ["drafts", "article"] });
+      showToast("草稿生成完成", undefined, 4000);
+    }
+  }, [genActive, genStatus, qc, showToast]);
 
   // 版本歷史側欄
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -1136,11 +1169,18 @@ export default function DraftsPage() {
 
         {/* Generate button */}
         <div className="shrink-0 p-3 hairline-t">
-          <button onClick={() => generateDraft()} disabled={generating}
+          <button onClick={() => generateDraft()} disabled={generating || genActive}
             className="w-full btn btn-ink flex items-center justify-center gap-1.5"
             style={{ fontSize: 12 }}>
-            <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>auto_awesome</span>
-            {generating ? "生成中…" : "生成新草稿"}
+            <span
+              className="material-symbols-outlined msf"
+              style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }}
+            >
+              {genActive || generating ? "progress_activity" : "auto_awesome"}
+            </span>
+            {genActive
+              ? `生成中…${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
+              : generating ? "啟動生成…" : "生成新草稿"}
           </button>
           {genToast && (
             <div
