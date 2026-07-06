@@ -9,6 +9,8 @@ from app.models.note import Note
 from app.models.tag import NoteTag, Tag
 from app.schemas.note import (
     NoteCreate,
+    NoteBulkCreate,
+    NoteBulkCreateResponse,
     NoteOut,
     NoteList,
     NoteUpdate,
@@ -95,6 +97,51 @@ async def create_note(payload: NoteCreate, db: AsyncSession = Depends(get_db)):
 
     result = await db.execute(select(Note).where(Note.id == outcome.note_id))
     return _to_note_out(result.scalar_one())
+
+
+@router.post("/bulk", response_model=NoteBulkCreateResponse, status_code=200)
+async def create_notes_bulk(body: NoteBulkCreate, db: AsyncSession = Depends(get_db)):
+    """批次建立筆記：給 Chrome 剪藏外掛的離線佇列一次沖出用。
+    每則獨立走 ingest_note（與單筆建立同規則：清洗＋content_hash 去重、保留短句），
+    逐則 commit 使批內重複也能被後一則偵測到；單則失敗不影響其餘。"""
+    from app.services.ingestion.ingest import ingest_note
+
+    created = duplicate = skipped = 0
+
+    for item in body.items:
+        raw_text = (item.raw_content or "").strip()
+        # 單一裸網址不入庫（與單筆端點一致），歸為 skipped
+        if not raw_text or (raw_text.startswith("http") and " " not in raw_text):
+            skipped += 1
+            continue
+        try:
+            outcome = await ingest_note(
+                db,
+                raw_content=raw_text,
+                source_type=item.source_type,
+                source_url=item.source_url,
+                title=item.external_title,
+                already_clean=False,
+                run_garbage_check=False,
+                dedup=True,
+                dedup_by_url=False,
+            )
+            if outcome.status == "created":
+                await db.commit()
+                created += 1
+            elif outcome.status == "duplicate":
+                await db.rollback()
+                duplicate += 1
+            else:
+                await db.rollback()
+                skipped += 1
+        except Exception:
+            await db.rollback()
+            skipped += 1
+
+    return NoteBulkCreateResponse(
+        total=len(body.items), created=created, duplicate=duplicate, skipped=skipped
+    )
 
 
 @router.get("", response_model=NoteList)

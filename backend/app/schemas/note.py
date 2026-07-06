@@ -11,6 +11,18 @@ class NoteCreate(BaseModel):
     external_title: str | None = None  # 來源頁標題（如 Chrome 擴充功能傳入），analyzer 抽不到時用作 fallback
 
 
+class NoteBulkCreate(BaseModel):
+    """外掛離線佇列一次沖出多則速記。每則獨立走 ingest_note（清洗＋content_hash 去重）。"""
+    items: list[NoteCreate]
+
+
+class NoteBulkCreateResponse(BaseModel):
+    total: int       # 收到的筆數
+    created: int     # 實際新建
+    duplicate: int   # 內容已存在（去重跳過）
+    skipped: int     # 清理後為空／無效而跳過
+
+
 class NoteUpdate(BaseModel):
     raw_content: str | None = None
 

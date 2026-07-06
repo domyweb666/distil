@@ -127,6 +127,86 @@ function PaperInput({
   );
 }
 
+/* ─── Chrome 剪藏外掛安裝卡 ─────────────────────────────────── */
+const CLIPPER_FOLDER = "E:\\AI NOTE\\chrome-extension";
+
+function ClipperCard() {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const copyFolder = async () => {
+    try {
+      await navigator.clipboard.writeText(CLIPPER_FOLDER);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* 剪貼簿被擋就算了，路徑本身看得到 */
+    }
+  };
+
+  return (
+    <div className="paper rounded-2xl px-5 py-4 mb-10" style={{ border: "1px solid var(--line-2)" }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center gap-4 text-left hover-lift"
+        style={{ background: "transparent", border: "none", padding: 0 }}
+      >
+        <div
+          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+          style={{ background: "var(--accent-soft)" }}
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 20, color: "var(--accent)" }}>extension</span>
+        </div>
+        <div className="flex-1">
+          <div className="text-[14px] font-medium" style={{ color: "var(--ink)" }}>Chrome 剪藏外掛</div>
+          <div className="text-[12.5px] mt-0.5" style={{ color: "var(--ink-3)" }}>
+            在網頁上劃線右鍵就存進筆記庫。Distil 沒開也能先存，開了自動補匯入。
+          </div>
+        </div>
+        <span
+          className="material-symbols-outlined shrink-0"
+          style={{ fontSize: 20, color: "var(--ink-4)", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }}
+        >
+          chevron_right
+        </span>
+      </button>
+
+      {open && (
+        <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--line-2)" }}>
+          <div className="text-[12.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+            這個外掛沒有上架商店，用開發人員模式手動載入即可：
+          </div>
+          <ol className="mt-3 space-y-2 text-[12.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+            <li>1. 網址列輸入 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome://extensions</code>（不能從這裡自動跳，請自己貼上）</li>
+            <li>2. 打開右上角「開發人員模式」</li>
+            <li>3. 點「載入未封裝項目」，選下面這個資料夾：</li>
+          </ol>
+          <div className="mt-3 flex items-center gap-2">
+            <code
+              className="flex-1 font-mono text-[12px] px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
+              style={{ background: "var(--accent-soft)", color: "var(--ink-2)" }}
+            >
+              {CLIPPER_FOLDER}
+            </code>
+            <button
+              onClick={copyFolder}
+              className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-lg text-[12px] hover-lift"
+              style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+            >
+              <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>{copied ? "check" : "content_copy"}</span>
+              {copied ? "已複製" : "複製路徑"}
+            </button>
+          </div>
+          <div className="text-[11.5px] mt-3" style={{ color: "var(--ink-3)" }}>
+            載入後在任何網頁選一段文字 → 右鍵「存到 Distil」。第一次會自動把後端設成
+            <code className="font-mono mx-1">http://127.0.0.1:8000</code>，要改點外掛圖示。
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ─── Main page ─────────────────────────────────────────────── */
 export default function SettingsPage() {
   /* Design prefs */
@@ -307,6 +387,9 @@ export default function SettingsPage() {
         </div>
         <span className="material-symbols-outlined shrink-0" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
       </Link>
+
+      {/* ── Chrome 剪藏外掛 ── */}
+      <ClipperCard />
 
       {/* ── 色調 ── */}
       <SettingSection title="色調">
