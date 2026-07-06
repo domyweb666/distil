@@ -7,20 +7,31 @@ import { api } from "@/lib/api";
 
 const LAST_STYLE_KEY = "distil.lastStyleId";
 
+/** 依草稿字數估潤飾秒數：潤飾是整篇重寫，輸出越長、LLM 生成越久，所以隨字數線性成長。
+ *  取保守偏高值，讓進度條不會太早卡在 95%。上限貼近後端 180 秒 timeout。 */
+export function estimatePolishSeconds(content: string | null | undefined): number {
+  const chars = (content ?? "").trim().length;
+  return Math.min(160, Math.max(20, Math.round(chars / 22) + 12));
+}
+
 /** 工具列上的「風格潤飾」控制：左側顯示當前風格（可下拉切換），右側按鈕直接用當前風格重寫。
  *  取代舊的「先開 dialog 才選風格」流程——多風格時隨時看得到、換得掉當前風格。 */
 export function StylePolishControl({
   applying,
   hasContent,
+  etaSeconds = 50,
   onApply,
 }: {
   applying: boolean;
   hasContent: boolean;
+  /** 預估潤飾秒數，進度條照這個時間漸近推進（由草稿字數估） */
+  etaSeconds?: number;
   onApply: (styleId: string) => void;
 }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [remainSec, setRemainSec] = useState(0);
   const initedRef = useRef(false);
 
   const { data: styles } = useQuery({
@@ -49,17 +60,20 @@ export function StylePolishControl({
     }
   }, [usable, currentId]);
 
-  // 潤飾是單次阻塞 LLM 呼叫、後端不回進度；用時間估算漸近逼近 95%，不謊報完成
+  // 潤飾是單次阻塞 LLM 呼叫、後端不回進度；用「依字數估的時間」漸近逼近 95%，不謊報完成
   useEffect(() => {
-    if (!applying) { setProgress(0); return; }
+    if (!applying) { setProgress(0); setRemainSec(0); return; }
+    const EST_MS = Math.max(8, etaSeconds) * 1000;
     setProgress(6);
-    const EST_MS = 50_000;
+    setRemainSec(etaSeconds);
     const startedAt = performance.now();
     const id = window.setInterval(() => {
-      setProgress(Math.min(95, 6 + ((performance.now() - startedAt) / EST_MS) * 89));
+      const elapsed = performance.now() - startedAt;
+      setProgress(Math.min(95, 6 + (elapsed / EST_MS) * 89));
+      setRemainSec(Math.max(0, Math.ceil((EST_MS - elapsed) / 1000)));
     }, 300);
     return () => window.clearInterval(id);
-  }, [applying]);
+  }, [applying, etaSeconds]);
 
   const selectStyle = (id: string) => {
     setCurrentId(id);
@@ -78,32 +92,32 @@ export function StylePolishControl({
 
       <div
         className="flex items-center rounded-md overflow-hidden"
-        style={{ border: "1px solid transparent", background: "var(--accent-soft)" }}
+        style={{ border: "1px solid var(--line-2)", background: "var(--canvas-dim)" }}
       >
         {/* 當前風格 + 下拉 */}
         <button
           onClick={() => setMenuOpen((v) => !v)}
           disabled={applying}
           className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors hover:bg-black/5"
-          style={{ fontSize: 12, color: "var(--accent)", maxWidth: 150 }}
+          style={{ fontSize: 12, color: "var(--ink-3)", maxWidth: 150 }}
           title="切換要用的寫作風格"
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>brush</span>
+          <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>brush</span>
           <span className="truncate">{current ? current.name : "選風格"}</span>
           <span className="material-symbols-outlined" style={{ fontSize: 14 }}>expand_more</span>
         </button>
 
-        <div className="w-px self-stretch my-1" style={{ background: "var(--accent)", opacity: 0.25 }} />
+        <div className="w-px self-stretch my-1" style={{ background: "var(--line-2)" }} />
 
         {/* 直接用當前風格重寫 */}
         <button
           onClick={() => current && onApply(current.id)}
           disabled={!canRun}
-          className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5"
-          style={{ fontSize: 12, color: "var(--accent)", opacity: canRun ? 1 : 0.5 }}
+          className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5 whitespace-nowrap"
+          style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
           title={current ? `用「${current.name}」重寫整篇` : "先選一個風格"}
         >
-          {applying ? "潤飾中…" : "風格潤飾"}
+          {applying ? `潤飾中…約 ${remainSec}s` : "風格潤飾"}
         </button>
       </div>
 

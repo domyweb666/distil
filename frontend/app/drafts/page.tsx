@@ -6,7 +6,7 @@ import { api, type Draft, type DraftListItem, type DraftType, type Note, type Re
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
-import { StylePolishControl } from "@/components/drafts/StylePolishControl";
+import { StylePolishControl, estimatePolishSeconds } from "@/components/drafts/StylePolishControl";
 import { VersionHistoryDialog } from "@/components/drafts/VersionHistoryDialog";
 import {
   markdownToHtmlBody,
@@ -67,31 +67,6 @@ function editorMarkdown(e: TiptapEditor): string {
   return md.replace(/\\\[(\d+)\\\]/g, "[$1]");
 }
 
-function statusLabel(d: { status: Draft["status"] }): string {
-  switch (d.status) {
-    case "pending":      return "AI 初稿";
-    case "generated":    return "AI 初稿";
-    case "user_editing": return "編輯中";
-    case "published":    return "已發布";
-    case "archived":     return "已封存";
-    default:             return "草稿";
-  }
-}
-
-function statusChipStyle(d: { status: Draft["status"] }): React.CSSProperties {
-  switch (d.status) {
-    case "generated":
-    case "pending":
-      return { background: "var(--accent-soft)", color: "var(--accent)", border: "none" };
-    case "user_editing":
-      return { background: "var(--warn-soft)", color: "var(--warn)", border: "none" };
-    case "published":
-      return { background: "var(--gap-soft)", color: "var(--gap)", border: "none" };
-    default:
-      return { background: "var(--canvas-dim)", color: "var(--ink-3)", border: "none" };
-  }
-}
-
 function typeLabel(t: DraftType | "all"): string {
   switch (t) {
     case "article":       return "文章";
@@ -123,9 +98,6 @@ const DraftListRow = memo(function DraftListRow({
         borderLeft: `2px solid ${isActive ? "var(--ink)" : "transparent"}`,
       }}>
       <div className="flex items-center gap-1.5 mb-1.5">
-        <span className="chip text-[10px]" style={{ ...statusChipStyle(d), padding: "1px 7px" }}>
-          {statusLabel(d)}
-        </span>
         <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
           {formatAgo(d.updated_at)}
         </span>
@@ -989,6 +961,10 @@ export default function DraftsPage() {
   // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
   const { mutate: applyStyle, isPending: styling } = useMutation({
     mutationFn: (styleId: string) => api.drafts.applyStyle(activeDraft!.id, styleId),
+    onMutate: () => {
+      const eta = estimatePolishSeconds(activeDetail?.content);
+      showToast(`正在用風格重寫整篇，預計約 ${eta} 秒⋯`, undefined, eta * 1000 + 5000);
+    },
     onSuccess: async (updated) => {
       applyUpdatedDraft(updated);
       // 撈出剛剛存的「風格潤飾前」快照，讓 toast 直接給一鍵還原
@@ -1211,12 +1187,6 @@ export default function DraftsPage() {
               {/* Divider */}
               <div className="shrink-0 w-px h-4" style={{ background: "var(--line-2)" }} />
 
-              {/* Status chip */}
-              <span className="chip flex items-center gap-1 shrink-0" style={{ ...statusChipStyle(activeDraft), fontSize: 11 }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 11 }}>edit</span>
-                {statusLabel(activeDraft)}
-              </span>
-
               {/* cluster / type */}
               {activeDraft.cluster_id && (
                 <span className="text-[12px] font-medium truncate" style={{ color: "var(--ink-2)", maxWidth: 140 }}>
@@ -1261,6 +1231,7 @@ export default function DraftsPage() {
               <StylePolishControl
                 applying={styling}
                 hasContent={!!(activeDetail?.content ?? "").trim()}
+                etaSeconds={estimatePolishSeconds(activeDetail?.content)}
                 onApply={(styleId) => applyStyle(styleId)}
               />
 
