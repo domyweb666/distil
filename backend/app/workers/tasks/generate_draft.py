@@ -201,8 +201,10 @@ async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
         "contradiction": "Contradiction analysis",
         "insight": "Insight analysis",
     }.get(draft_type, "Draft")
-    if not generated:
-        logger.warning(f"AI {type_label} generation returned None for cluster {cluster_id[:8]}")
+    # None = 生成失敗；content 全空 = 空殼（run_once 空回應時 generator 已回 None，
+    # 這裡再擋一層，確保任何路徑都不會把「未命名草稿 + 空正文」落庫）。
+    if not generated or not (generated.get("content") or "").strip():
+        logger.warning(f"AI {type_label} generation empty/None for cluster {cluster_id[:8]} — 不建立草稿")
         return
 
     # 附加來源筆記區塊（由後端產生，確保資料正確）

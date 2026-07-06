@@ -105,6 +105,15 @@ async def _generate_with_prompt(
             max_tokens=max_out,
             token_stats=token_stats,
         )
+        # run_once 可能「沒拋例外但回空字串」（逾時、circuit breaker、CLI 空回應）。
+        # 若不擋，_extract_title_and_body("") 會給出「未命名草稿」+ 空正文，
+        # 呼叫端 `if not generated` 擋不到真值 dict，就落庫成空殼草稿。→ 回 None。
+        if not (content or "").strip():
+            logger.warning(
+                "%s generation got empty output (notes_in_prompt=%d, model=%s) — 不落庫空殼",
+                label, len(notes_slice), effective_model,
+            )
+            return None
         title, content = _extract_title_and_body(content)
 
         logger.info(
@@ -217,6 +226,15 @@ async def generate_cross_domain_insight(
             max_tokens=max_out,
             token_stats=token_stats,
         )
+        # run_once 可能「沒拋例外但回空字串」（逾時、circuit breaker、CLI 空回應）。
+        # 若不擋，_extract_title_and_body("") 會給出「未命名草稿」+ 空正文，
+        # 呼叫端 `if not generated` 擋不到真值 dict，就落庫成空殼草稿。→ 回 None。
+        if not (content or "").strip():
+            logger.warning(
+                "Cross-domain insight got empty output (notes=%d, model=%s) — 不落庫空殼",
+                len(flat_notes), effective_model,
+            )
+            return None
         title, content = _extract_title_and_body(content)
 
         logger.info(
