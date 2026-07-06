@@ -490,10 +490,12 @@ async def run_auto_generation(
     pairs = [(int(d), int(s)) for d, s, *_ in rows]
 
     async def _guarded(coro, tag: str, d: int, s: int, timeout):
+        # 不再用 asyncio.wait_for 包：claude-agent-sdk 底層是 anyio，用 asyncio.wait_for
+        # 把它的 query() 丟到另一個 task 跑會破壞 anyio 的 cancel scope / task group，
+        # 造成當場 deadlock（2026-07-06 自動生成卡死後端的真因）。手動路徑本來就沒包、能跑，
+        # 這裡對齊：直接 await，靠單篇 try/except 隔離失敗即可（timeout 參數保留但不再使用）。
         try:
-            return await (asyncio.wait_for(coro, timeout=timeout) if timeout else coro)
-        except asyncio.TimeoutError:
-            logger.warning("Leiden %s (%s,%s) 逾時 %ss，跳過（下輪重試）", tag, d, s, timeout)
+            return await coro
         except Exception as exc:
             logger.error("Leiden %s (%s,%s) failed: %s", tag, d, s, exc)
         return None
