@@ -128,29 +128,27 @@ function PaperInput({
 }
 
 /* ─── Chrome 剪藏外掛安裝卡 ─────────────────────────────────── */
-const CLIPPER_FOLDER = "E:\\AI NOTE\\chrome-extension";
+const CLIPPER_DIRNAME = "chrome-extension";
+const CLIPPER_EXAMPLE = "範例：D:\\你的專案\\distil\\chrome-extension";
 
 function ClipperCard() {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const copyFolder = async () => {
+  const copyDir = async () => {
     try {
-      await navigator.clipboard.writeText(CLIPPER_FOLDER);
+      await navigator.clipboard.writeText(CLIPPER_DIRNAME);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      /* 剪貼簿被擋就算了，路徑本身看得到 */
+      /* 剪貼簿被擋就算了，名稱本身看得到 */
     }
   };
 
   return (
     <div className="paper rounded-2xl px-5 py-4 mb-10" style={{ border: "1px solid var(--line-2)" }}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-4 text-left hover-lift"
-        style={{ background: "transparent", border: "none", padding: 0 }}
-      >
+      {/* header：與「新手教學」同結構（用 div 不用 button，避免圖示 ligature 失效） */}
+      <div onClick={() => setOpen((v) => !v)} className="flex items-center gap-4 cursor-pointer">
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
           style={{ background: "var(--accent-soft)" }}
@@ -169,7 +167,7 @@ function ClipperCard() {
         >
           chevron_right
         </span>
-      </button>
+      </div>
 
       {open && (
         <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--line-2)" }}>
@@ -179,22 +177,22 @@ function ClipperCard() {
           <ol className="mt-3 space-y-2 text-[12.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
             <li>1. 網址列輸入 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome://extensions</code>（不能從這裡自動跳，請自己貼上）</li>
             <li>2. 打開右上角「開發人員模式」</li>
-            <li>3. 點「載入未封裝項目」，選下面這個資料夾：</li>
+            <li>3. 點「載入未封裝項目」，選你存放 Distil 專案資料夾裡的 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome-extension</code> 子資料夾</li>
           </ol>
           <div className="mt-3 flex items-center gap-2">
             <code
               className="flex-1 font-mono text-[12px] px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
-              style={{ background: "var(--accent-soft)", color: "var(--ink-2)" }}
+              style={{ background: "var(--paper-2, var(--accent-soft))", color: "var(--ink-3)" }}
             >
-              {CLIPPER_FOLDER}
+              {CLIPPER_EXAMPLE}
             </code>
             <button
-              onClick={copyFolder}
+              onClick={copyDir}
               className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-lg text-[12px] hover-lift"
               style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
             >
               <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>{copied ? "check" : "content_copy"}</span>
-              {copied ? "已複製" : "複製路徑"}
+              {copied ? "已複製" : "複製資料夾名稱"}
             </button>
           </div>
           <div className="text-[11.5px] mt-3" style={{ color: "var(--ink-3)" }}>
