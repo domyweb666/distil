@@ -1,0 +1,180 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+
+const LAST_STYLE_KEY = "distil.lastStyleId";
+
+/** 工具列上的「風格潤飾」控制：左側顯示當前風格（可下拉切換），右側按鈕直接用當前風格重寫。
+ *  取代舊的「先開 dialog 才選風格」流程——多風格時隨時看得到、換得掉當前風格。 */
+export function StylePolishControl({
+  applying,
+  hasContent,
+  onApply,
+}: {
+  applying: boolean;
+  hasContent: boolean;
+  onApply: (styleId: string) => void;
+}) {
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const initedRef = useRef(false);
+
+  const { data: styles } = useQuery({
+    queryKey: ["writing-styles"],
+    queryFn: () => api.writingStyles.list(),
+    staleTime: 15_000,
+  });
+
+  // 只有「已命名且已訓練出畫像」的風格能用來潤飾
+  const usable = (styles ?? []).filter((s) => s.name && s.style_profile);
+
+  // 載入後決定當前風格：優先沿用上次選的（localStorage），否則第一個可用風格
+  useEffect(() => {
+    if (!styles || initedRef.current) return;
+    const stored = typeof window !== "undefined" ? window.localStorage.getItem(LAST_STYLE_KEY) : null;
+    const pick = usable.find((s) => s.id === stored)?.id ?? usable[0]?.id ?? null;
+    setCurrentId(pick);
+    initedRef.current = true;
+  }, [styles, usable]);
+
+  // 當前風格若被刪除，回退到第一個可用的
+  useEffect(() => {
+    if (!currentId) return;
+    if (usable.length && !usable.some((s) => s.id === currentId)) {
+      setCurrentId(usable[0].id);
+    }
+  }, [usable, currentId]);
+
+  // 潤飾是單次阻塞 LLM 呼叫、後端不回進度；用時間估算漸近逼近 95%，不謊報完成
+  useEffect(() => {
+    if (!applying) { setProgress(0); return; }
+    setProgress(6);
+    const EST_MS = 50_000;
+    const startedAt = performance.now();
+    const id = window.setInterval(() => {
+      setProgress(Math.min(95, 6 + ((performance.now() - startedAt) / EST_MS) * 89));
+    }, 300);
+    return () => window.clearInterval(id);
+  }, [applying]);
+
+  const selectStyle = (id: string) => {
+    setCurrentId(id);
+    setMenuOpen(false);
+    try { window.localStorage.setItem(LAST_STYLE_KEY, id); } catch { /* localStorage 不可用時忽略 */ }
+  };
+
+  const current = usable.find((s) => s.id === currentId) ?? null;
+  const canRun = hasContent && !applying && !!current;
+
+  return (
+    <div className="relative shrink-0 flex items-center">
+      {menuOpen && (
+        <div className="fixed inset-0 z-[19]" onClick={() => setMenuOpen(false)} />
+      )}
+
+      <div
+        className="flex items-center rounded-md overflow-hidden"
+        style={{ border: "1px solid transparent", background: "var(--accent-soft)" }}
+      >
+        {/* 當前風格 + 下拉 */}
+        <button
+          onClick={() => setMenuOpen((v) => !v)}
+          disabled={applying}
+          className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors hover:bg-black/5"
+          style={{ fontSize: 12, color: "var(--accent)", maxWidth: 150 }}
+          title="切換要用的寫作風格"
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>brush</span>
+          <span className="truncate">{current ? current.name : "選風格"}</span>
+          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>expand_more</span>
+        </button>
+
+        <div className="w-px self-stretch my-1" style={{ background: "var(--accent)", opacity: 0.25 }} />
+
+        {/* 直接用當前風格重寫 */}
+        <button
+          onClick={() => current && onApply(current.id)}
+          disabled={!canRun}
+          className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5"
+          style={{ fontSize: 12, color: "var(--accent)", opacity: canRun ? 1 : 0.5 }}
+          title={current ? `用「${current.name}」重寫整篇` : "先選一個風格"}
+        >
+          {applying ? "潤飾中…" : "風格潤飾"}
+        </button>
+      </div>
+
+      {/* 進度條（潤飾中，貼在控制下方） */}
+      {applying && (
+        <div
+          className="absolute left-0 right-0 -bottom-1.5 h-1 rounded-full overflow-hidden"
+          style={{ background: "var(--canvas-dim)" }}
+        >
+          <div
+            className="h-full rounded-full"
+            style={{ width: `${progress}%`, background: "var(--accent)", transition: "width 0.3s linear" }}
+          />
+        </div>
+      )}
+
+      {/* 下拉選單 */}
+      {menuOpen && (
+        <div
+          className="absolute right-0 top-full mt-1 paper rounded-xl py-1 z-20"
+          style={{ width: 240, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
+        >
+          {usable.length === 0 ? (
+            <div className="px-3 py-3 text-[12px] leading-relaxed" style={{ color: "var(--ink-3)" }}>
+              還沒有可用的風格。先到{" "}
+              <Link href="/writing-styles" className="underline" style={{ color: "var(--accent)" }}>
+                寫作風格
+              </Link>{" "}
+              貼上文稿，完成訓練與命名。
+            </div>
+          ) : (
+            <>
+              <div className="px-3 py-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>
+                用哪個風格重寫
+              </div>
+              {usable.map((s) => {
+                const on = s.id === currentId;
+                return (
+                  <button
+                    key={s.id}
+                    onClick={() => selectStyle(s.id)}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-black/5"
+                  >
+                    <span
+                      className="material-symbols-outlined"
+                      style={{ fontSize: 16, color: on ? "var(--accent)" : "transparent" }}
+                    >
+                      check
+                    </span>
+                    <span className="flex-1 truncate" style={{ fontSize: 12.5, color: "var(--ink)" }}>
+                      {s.name}
+                    </span>
+                    <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>
+                      {Math.round(s.readiness)}%
+                    </span>
+                  </button>
+                );
+              })}
+              <div className="hairline-t mt-1 pt-1">
+                <Link
+                  href="/writing-styles"
+                  className="block px-3 py-2 text-[12px] hover:bg-black/5"
+                  style={{ color: "var(--ink-3)" }}
+                >
+                  管理風格…
+                </Link>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -6,7 +6,8 @@ import { api, type Draft, type DraftListItem, type DraftType, type Note, type Re
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
-import { StyleRefineDialog } from "@/components/drafts/StyleRefineDialog";
+import { StylePolishControl } from "@/components/drafts/StylePolishControl";
+import { VersionHistoryDialog } from "@/components/drafts/VersionHistoryDialog";
 import {
   markdownToHtmlBody,
   splitDraftContent,
@@ -669,6 +670,21 @@ export default function DraftsPage() {
   const [wordGoal, setWordGoal] = useState(0); // 0 = 關閉；其餘為目標字數
   const [dirty, setDirty] = useState(false);
   const [genToast, setGenToast] = useState<string | null>(null);
+  // toast 附帶的一鍵動作（如風格潤飾後的「還原原文」）；每次新 toast 都會清掉舊動作，避免殘留
+  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
+  const toastTimerRef = useRef<number | undefined>(undefined);
+  const showToast = useCallback(
+    (msg: string, action?: { label: string; run: () => void }, ms = 6000) => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      setGenToast(msg);
+      setToastAction(action ?? null);
+      toastTimerRef.current = window.setTimeout(() => {
+        setGenToast(null);
+        setToastAction(null);
+      }, ms);
+    },
+    []
+  );
   const dirtyRef = useRef(false);
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
 
@@ -927,43 +943,72 @@ export default function DraftsPage() {
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
       if (res.queued > 0) {
-        setGenToast(`已開始生成 ${res.queued} 篇文章（每篇約 30–60 秒），完成後會出現在列表`);
+        showToast(`已開始生成 ${res.queued} 篇文章（每篇約 30–60 秒），完成後會出現在列表`);
       } else if (res.eligible_pairs === 0) {
-        setGenToast(`目前沒有達標的領域子題（子題筆記需 ≥ ${res.min_notes} 則）`);
+        showToast(`目前沒有達標的領域子題（子題筆記需 ≥ ${res.min_notes} 則）`);
       } else {
-        setGenToast("符合條件的領域子題都已生成過草稿了");
+        showToast("符合條件的領域子題都已生成過草稿了");
       }
-      setTimeout(() => setGenToast(null), 6000);
     },
     onError: () => {
-      setGenToast("草稿生成失敗，請確認後端服務正常");
-      setTimeout(() => setGenToast(null), 5000);
+      showToast("草稿生成失敗，請確認後端服務正常", undefined, 5000);
     },
   });
 
+  // 版本歷史側欄
+  const [versionsOpen, setVersionsOpen] = useState(false);
+
+  // 把後端回傳的草稿內容套回編輯器與快取（風格潤飾、版本還原共用）
+  const applyUpdatedDraft = useCallback((updated: Draft) => {
+    // 同 id 內容變動不會觸發編輯器 reload，手動把新內文寫進 TipTap
+    const { body } = splitDraftContent(updated.content ?? "");
+    if (editor && !editor.isDestroyed) {
+      isSettingContentRef.current = true;
+      editor.commands.setContent(body);
+      isSettingContentRef.current = false;
+    }
+    if (titleRef.current) titleRef.current.textContent = updated.title || "(無標題草稿)";
+    dirtyRef.current = false;
+    setDirty(false);
+    qc.setQueryData(["draft", updated.id], updated);
+    qc.invalidateQueries({ queryKey: ["drafts", updated.draft_type] });
+    qc.invalidateQueries({ queryKey: ["draft-versions", updated.id] });
+  }, [editor, qc]);
+
+  // 一鍵還原到某版本（潤飾後反悔用）：直接還原到指定 version id
+  const undoToVersion = useCallback(async (draftId: string, versionId: string) => {
+    try {
+      const restored = await api.drafts.versions.restore(draftId, versionId);
+      applyUpdatedDraft(restored);
+      showToast("已還原到潤飾前的原文");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "還原失敗");
+    }
+  }, [applyUpdatedDraft, showToast]);
+
   // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
-  const [styleDialogOpen, setStyleDialogOpen] = useState(false);
   const { mutate: applyStyle, isPending: styling } = useMutation({
     mutationFn: (styleId: string) => api.drafts.applyStyle(activeDraft!.id, styleId),
-    onSuccess: (updated) => {
-      // 同 id 內容變動不會觸發編輯器 reload，手動把新內文寫進 TipTap
-      const { body } = splitDraftContent(updated.content ?? "");
-      if (editor && !editor.isDestroyed) {
-        isSettingContentRef.current = true;
-        editor.commands.setContent(body);
-        isSettingContentRef.current = false;
+    onSuccess: async (updated) => {
+      applyUpdatedDraft(updated);
+      // 撈出剛剛存的「風格潤飾前」快照，讓 toast 直接給一鍵還原
+      let undoId: string | null = null;
+      try {
+        const versions = await api.drafts.versions.list(updated.id);
+        undoId = versions.find((v) => v.version_type === "before_style_polish")?.id ?? null;
+      } catch { /* 撈不到版本就退化成純提示，仍可從「版本」還原 */ }
+      if (undoId) {
+        showToast(
+          "已用風格重寫整篇",
+          { label: "↩ 還原原文", run: () => undoToVersion(updated.id, undoId!) },
+          12000
+        );
+      } else {
+        showToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
       }
-      dirtyRef.current = false;
-      setDirty(false);
-      qc.setQueryData(["draft", updated.id], updated);
-      qc.invalidateQueries({ queryKey: ["drafts", updated.draft_type] });
-      setStyleDialogOpen(false);
-      setGenToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
-      setTimeout(() => setGenToast(null), 6000);
     },
     onError: (e) => {
-      setGenToast(e instanceof Error ? e.message : "風格潤飾失敗");
-      setTimeout(() => setGenToast(null), 6000);
+      showToast(e instanceof Error ? e.message : "風格潤飾失敗");
     },
   });
 
@@ -973,8 +1018,7 @@ export default function DraftsPage() {
     if (!editor || quickActionRunning) return;
     const { from, to } = editor.state.selection;
     if (from === to) {
-      setGenToast("先在草稿裡選取一段文字，再按快速動作");
-      setTimeout(() => setGenToast(null), 4000);
+      showToast("先在草稿裡選取一段文字，再按快速動作", undefined, 4000);
       return;
     }
     const selected = editor.state.doc.textBetween(from, to, "\n").trim();
@@ -985,15 +1029,13 @@ export default function DraftsPage() {
       editor.chain().focus().insertContentAt({ from, to }, result).run();
       dirtyRef.current = true;
       setDirty(true);
-      setGenToast("已改寫選取段落");
-      setTimeout(() => setGenToast(null), 4000);
+      showToast("已改寫選取段落", undefined, 4000);
     } catch (e) {
-      setGenToast(e instanceof Error ? e.message : "改寫失敗");
-      setTimeout(() => setGenToast(null), 5000);
+      showToast(e instanceof Error ? e.message : "改寫失敗", undefined, 5000);
     } finally {
       setQuickActionRunning(null);
     }
-  }, [editor, quickActionRunning]);
+  }, [editor, quickActionRunning, showToast]);
 
   const wordCount = useMemo(() => {
     if (!bodyRaw) return 0;
@@ -1110,10 +1152,18 @@ export default function DraftsPage() {
           </button>
           {genToast && (
             <div
-              className="mt-2 rounded-lg px-3 py-2 text-[11px] leading-snug"
+              className="mt-2 rounded-lg px-3 py-2 text-[11px] leading-snug flex items-center gap-2"
               style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}
             >
-              {genToast}
+              <span className="flex-1">{genToast}</span>
+              {toastAction && (
+                <button
+                  onClick={() => { toastAction.run(); setGenToast(null); setToastAction(null); }}
+                  className="btn btn-ink shrink-0 text-[11px] px-2 py-1"
+                >
+                  {toastAction.label}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1207,16 +1257,22 @@ export default function DraftsPage() {
 
               <div className="flex-1" />
 
-              {/* 風格潤飾 */}
+              {/* 風格潤飾：當前風格可下拉切換，按鈕直接用當前風格重寫 */}
+              <StylePolishControl
+                applying={styling}
+                hasContent={!!(activeDetail?.content ?? "").trim()}
+                onApply={(styleId) => applyStyle(styleId)}
+              />
+
+              {/* 版本歷史 */}
               <button
-                onClick={() => setStyleDialogOpen(true)}
-                disabled={styling || !(activeDetail?.content ?? "").trim()}
-                className="btn shrink-0"
-                style={{ fontSize: 12, background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid transparent" }}
-                title="用你訓練的寫作風格重寫整篇"
+                onClick={() => setVersionsOpen(true)}
+                className="btn shrink-0 flex items-center gap-1"
+                style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
+                title="版本歷史：還原到潤飾前或先前的版本"
               >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>brush</span>
-                {styling ? "潤飾中…" : "風格潤飾"}
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>history</span>
+                版本
               </button>
 
               {/* 匯出下拉 */}
@@ -1502,12 +1558,12 @@ export default function DraftsPage() {
         />
       )}
 
-      {/* ── 風格潤飾 dialog ── */}
-      <StyleRefineDialog
-        open={styleDialogOpen}
-        onClose={() => setStyleDialogOpen(false)}
-        onApply={(styleId) => applyStyle(styleId)}
-        applying={styling}
+      {/* ── 版本歷史側欄 ── */}
+      <VersionHistoryDialog
+        open={versionsOpen}
+        draftId={activeDraftId}
+        onClose={() => setVersionsOpen(false)}
+        onRestored={(updated) => { applyUpdatedDraft(updated); showToast("已還原到選定的版本"); }}
       />
     </div>
   );

@@ -258,6 +258,19 @@ export const api = {
         body: JSON.stringify({ text, action }),
         timeoutMs: 90_000,
       }),
+    /** 版本歷史：潤飾／編輯／還原前都會存一份快照，可回溯 */
+    versions: {
+      list: (draftId: string) =>
+        fetchAPI<DraftVersionItem[]>(`/api/v1/drafts/${draftId}/versions`),
+      get: (draftId: string, versionId: string) =>
+        fetchAPI<DraftVersionDetail>(`/api/v1/drafts/${draftId}/versions/${versionId}`),
+      /** 還原到指定版本；後端會先把當前內容存成 before_restore 再覆寫，所以還原本身也可再還原 */
+      restore: (draftId: string, versionId: string) =>
+        fetchAPI<Draft>(`/api/v1/drafts/${draftId}/versions/${versionId}/restore`, {
+          method: "POST",
+          timeoutMs: 30_000,
+        }),
+    },
   },
   writingStyles: {
     list: () => fetchAPI<WritingStyle[]>("/api/v1/writing-styles"),
@@ -415,6 +428,22 @@ export type DraftList = {
   page: number;
   size: number;
 };
+
+/** 版本快照類型：AI 生成 / 手動編輯 / 風格潤飾前 / 還原前 */
+export type DraftVersionType =
+  | "ai_generated"
+  | "user_edit"
+  | "before_style_polish"
+  | "before_restore";
+
+export type DraftVersionItem = {
+  id: string;
+  title: string | null;
+  version_type: string;
+  created_at: string;
+};
+
+export type DraftVersionDetail = DraftVersionItem & { content: string | null };
 
 /** Claude 從樣本萃取出的結構化風格畫像 */
 export type StyleProfile = {
