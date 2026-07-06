@@ -194,6 +194,15 @@ class Settings:
             return 20
 
     @property
+    def auto_name_gap_seconds(self) -> float:
+        """自動命名每個叢集之間的間隔秒數。命名一次 spawn 一個 claude.exe，連續不停會把
+        生成的資源餓死；插入間隔讓其他 worker（尤其草稿生成）有空檔。預設 3 秒，config.json 可調。"""
+        try:
+            return max(0.0, min(30.0, float(get_setting("auto_name_gap_seconds", "3"))))
+        except (TypeError, ValueError):
+            return 3.0
+
+    @property
     def legacy_draft_auto_trigger(self) -> bool:
         """False 時關閉舊質心路徑的草稿自動觸發（Stage 3 draft worker 巡邏），
         改由 Leiden 路徑（scripts/leiden_draft_trigger.py）手動控量生草稿。

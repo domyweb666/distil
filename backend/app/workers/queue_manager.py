@@ -514,6 +514,7 @@ async def auto_name_unnamed_clusters(limit: int) -> int:
     """
     from app.db.session import AsyncSessionLocal
     from app.models.cluster import TopicCluster, TopicClusterNote
+    from app.config import settings
     from sqlalchemy import select, func
 
     async with AsyncSessionLocal() as db:
@@ -535,8 +536,15 @@ async def auto_name_unnamed_clusters(limit: int) -> int:
     for cluster_id in rows:
         if _processing_paused() or analysis_circuit.is_open():
             break
+        # 生成優先：草稿生成進行中就讓路，命名延到下一輪，避免命名連續 spawn claude.exe
+        # 把生成的資源餓死（使用者反映命名 worker 狂跑擠掉生成）
+        if _auto_draft_status.get("running"):
+            logger.info("命名讓路：偵測到草稿生成進行中，本輪剩餘 %d 個延後", len(rows) - done)
+            break
         await name_cluster(cluster_id)
         done += 1
+        # 每個之間喘一下，別把 claude.exe 佔滿；讓其他 worker 有空檔
+        await asyncio.sleep(settings.auto_name_gap_seconds)
     return done
 
 
