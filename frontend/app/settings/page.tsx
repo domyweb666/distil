@@ -708,7 +708,7 @@ export default function SettingsPage() {
             </p>
           )}
           <p className="text-[12px] mt-2" style={{ color: "var(--ink-4)" }}>
-            想要長文可把上限拉到 10000 以上（最高 20000，會明顯變慢）；喜歡短文設 1000 多即可。改完按下方「儲存設定」，重啟後端生效。
+            想要長文可把上限拉到 10000 以上（最高 20000，會明顯變慢）；喜歡短文設 1000 多即可。改完按下方「儲存設定」，下次生成即生效，不用重啟。
           </p>
         </div>
       </SettingSection>

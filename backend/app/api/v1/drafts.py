@@ -400,12 +400,38 @@ async def set_auto_generation(body: AutoGenIn):
     關＝完全不自動生成。兩種情況都一併關掉舊質心自動路徑（legacy_draft_auto_trigger），
     避免新舊兩套並跑。手動「生成新草稿」按鈕不受此開關影響。
     """
-    from app.config import load_config, save_config
+    from app.config import load_config, save_config, ai_backend_available
     cfg = load_config()
     cfg["auto_article_generation"] = bool(body.enabled)
     cfg["legacy_draft_auto_trigger"] = False  # 退休舊質心自動路徑（不影響手動 API）
     save_config(cfg)
     logger.info("自動生成文章開關 = %s（舊質心自動路徑一併關閉）", bool(body.enabled))
+
+    # 開啟時立刻觸發一輪，不用等背景 worker 睡滿 3 分鐘（原本迴圈是先 sleep 再跑）
+    if bool(body.enabled) and not settings.processing_paused and ai_backend_available():
+        import asyncio
+        from app.workers.queue_manager import (
+            mark_manual_generation_start, mark_manual_generation_end,
+            bump_generated_session, _AUTO_DRAFT_CALL_TIMEOUT,
+        )
+        from app.workers.tasks.leiden_draft import run_auto_generation
+
+        async def _kick():
+            mark_manual_generation_start()
+            try:
+                res = await run_auto_generation(
+                    article_limit=settings.draft_article_batch,
+                    analysis_limit=settings.draft_analysis_batch,
+                    call_timeout=_AUTO_DRAFT_CALL_TIMEOUT,
+                )
+                bump_generated_session(res.get("articles_made", 0) or 0)
+                logger.info("開啟自動生成→即時觸發：文章 %s 篇", res.get("articles_made", 0))
+            except Exception as exc:
+                logger.error("開啟自動生成後的即時觸發失敗：%s", exc)
+            finally:
+                mark_manual_generation_end()
+        asyncio.create_task(_kick())
+
     return {"enabled": bool(body.enabled)}
 
 
