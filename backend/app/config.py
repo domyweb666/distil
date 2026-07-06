@@ -269,6 +269,24 @@ class Settings:
             return 5
 
     @property
+    def draft_article_batch(self) -> int:
+        """自動生成 worker 每輪（每 3 分鐘）最多生幾篇文章。配合並發上限一波跑滿。
+        預設 5，改 config.json 可調 1–20（每輪重讀，免重啟）。"""
+        try:
+            return max(1, min(20, int(get_setting("draft_article_batch", "5"))))
+        except (TypeError, ValueError):
+            return 5
+
+    @property
+    def draft_analysis_batch(self) -> int:
+        """自動生成 worker 每輪（每 3 分鐘）文章追平後，最多補幾個配對的分析
+        （gap/contradiction/insight）。預設 5，改 config.json 可調 1–20（每輪重讀，免重啟）。"""
+        try:
+            return max(1, min(20, int(get_setting("draft_analysis_batch", "5"))))
+        except (TypeError, ValueError):
+            return 5
+
+    @property
     def analyzer_model(self) -> str:
         raw = get_setting("analyzer_model", _DEFAULT_ANALYZER_MODEL)
         return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)

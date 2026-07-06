@@ -92,9 +92,9 @@ async def _leiden_maintenance_worker():
 
 
 _AUTO_DRAFT_POLL = 180          # 每 3 分鐘巡一次（原 30 分太久，感覺像沒在動）
-_AUTO_DRAFT_ARTICLE_BATCH = 5   # 每輪最多生幾篇文章（文章優先，連續冒出來）；配合並發上限一波跑滿
-_AUTO_DRAFT_ANALYSIS_BATCH = 5  # 文章追平後，每輪最多補幾個配對的分析
 _AUTO_DRAFT_CALL_TIMEOUT = 240  # 單次生成的 wall-clock 逾時（秒）；卡住就跳過、下輪重試
+# 每輪文章/分析批次改由 config.json 控（settings.draft_article_batch / draft_analysis_batch，
+# 每輪重讀免重啟）；並發上限走 settings.draft_generation_concurrency
 
 # 自動生成 worker 的即時心跳（筆記頁狀態列讀）：上次/下次掃描、是否正在生成、本次啟動累計生成數。
 # 純記憶體，重啟歸零 — 只為讓使用者「看得到它活著」，不是持久統計。
@@ -155,8 +155,8 @@ async def _leiden_auto_draft_worker():
             _auto_draft_status["running"] = True
             from app.workers.tasks.leiden_draft import run_auto_generation
             result = await run_auto_generation(
-                article_limit=_AUTO_DRAFT_ARTICLE_BATCH,
-                analysis_limit=_AUTO_DRAFT_ANALYSIS_BATCH,
+                article_limit=settings.draft_article_batch,
+                analysis_limit=settings.draft_analysis_batch,
                 call_timeout=_AUTO_DRAFT_CALL_TIMEOUT,
             )
             made = result.get("articles_made", 0) or 0
