@@ -129,7 +129,7 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 
 | 旋鈕 | 建議 | 說明 |
 | --- | --- | --- |
-| `draft_generation_concurrency` | `1` | >1 會多個 claude.exe 同時 spawn 互搶初始化而卡死。序列最穩。 |
+| `draft_generation_concurrency` | `3` | 併發不是卡死的原因（一度誤判）。真兇是殭屍後端 + 沒逾時。乾淨狀態下實測 3 併發順順生、零卡死。只有在你同時**大量互動使用 Claude Code**、機器已很忙時，才考慮降到 1-2 讓路。 |
 | `claude_call_timeout_seconds` | `600` | 單次 Claude 呼叫逾時（`run_once` 用 `anyio.move_on_after`，非 `asyncio.wait_for`——後者包 anyio SDK 會 deadlock，見 [[lesson_waitfor_anyio_deadlock]]）。**設太短會在長草稿快完成時砍掉它**，這就是「開了卻不出文章」的最終真兇。0=不設限（不建議，會凍住整批）。 |
 | `MAX_NOTES_IN_PROMPT`（`llm_prompts.py` 常數，非 config）| `30`（原 72）| 單篇草稿納入的筆記上限。72 讓 prompt 巨大、單篇 5-10 分鐘、常撞逾時。降 30：~2-3 分鐘、也降概念稀釋。與 `analysis_min_notes`(12) 相容。 |
 | `draft_word_target_min/max` | `2000` / `3000`（原 3000/5000）| 字數目標越大越慢。2-3 千字約 2-3 分鐘、穩過 600s 逾時。 |
