@@ -123,6 +123,12 @@ async def _save_draft(*, title: str, content: str, draft_type: str,
         return str(draft.id)
 
 
+# 正在生成中的 article marker（防競態重複生成）。同一後端行程內，多輪同時搶到同一
+# (領域,子題) 時，只有第一個能認領、其餘跳過。認領到整篇生成結束（含 LLM 呼叫）才釋放。
+# 2026-07-07：反覆觸發 + concurrency>1 讓同一子題被生成 4-5 次的競態，就是這裡沒認領。
+_INFLIGHT_ARTICLE_MARKERS: set[str] = set()
+
+
 async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
                                              dry_run: bool = True,
                                              chain: bool = True) -> dict:
@@ -145,35 +151,51 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
     if dry_run:
         return {**base, "generated": False}
 
-    notes_for_ai = notes_data[: min(len(notes_data), MAX_NOTES_IN_PROMPT)]
-    threshold = _settings.draft_small_cluster_threshold
-    draft_model = (_settings.draft_small_cluster_model
-                   if threshold > 0 and len(notes_for_ai) < threshold
-                   else _settings.draft_model)
-
-    stats: dict = {}
-    generated = await ai_generate(notes_for_ai, token_stats=stats, model=draft_model)
-    if stats:
-        token_tracker.record("draft", stats)
-    if not generated:
-        logger.warning("Leiden 配對 (%s,%s) 生成回傳 None", domain_idx, subtopic_idx)
-        return {**base, "generated": False}
-
     marker = _marker(domain_idx, subtopic_idx)
-    source_section = _build_source(notes_for_ai)
-    await _save_draft(
-        title=generated["title"],
-        content=generated["content"] + "\n\n" + source_section,
-        draft_type="article",
-        cluster_ids=[marker],
-    )
-    logger.info("Leiden 配對 (%s,%s) 草稿生成: %s", domain_idx, subtopic_idx, generated["title"])
 
-    if chain:
-        await _chain_analyses(domain_idx, subtopic_idx, marker, notes_for_ai,
-                              sub_name or dom_name, draft_model)
+    # ── 認領（同步 check-and-add，中間無 await → asyncio 下為原子操作）──
+    if marker in _INFLIGHT_ARTICLE_MARKERS:
+        logger.info("Leiden (%s,%s) 正在生成中，跳過以防重複", domain_idx, subtopic_idx)
+        return {**base, "generated": False, "skipped": "inflight"}
+    _INFLIGHT_ARTICLE_MARKERS.add(marker)
+    try:
+        # 已生過就跳過（處理前一輪已 commit 的情況；認領只擋同時、這條擋先後）
+        async with AsyncSessionLocal() as db:
+            done = await _done_markers(db)
+        if _is_done(domain_idx, subtopic_idx, done):
+            logger.info("Leiden (%s,%s) 已生過 article，跳過以防重複", domain_idx, subtopic_idx)
+            return {**base, "generated": False, "skipped": "done"}
 
-    return {**base, "generated": True, "title": generated["title"]}
+        notes_for_ai = notes_data[: min(len(notes_data), MAX_NOTES_IN_PROMPT)]
+        threshold = _settings.draft_small_cluster_threshold
+        draft_model = (_settings.draft_small_cluster_model
+                       if threshold > 0 and len(notes_for_ai) < threshold
+                       else _settings.draft_model)
+
+        stats: dict = {}
+        generated = await ai_generate(notes_for_ai, token_stats=stats, model=draft_model)
+        if stats:
+            token_tracker.record("draft", stats)
+        if not generated:
+            logger.warning("Leiden 配對 (%s,%s) 生成回傳 None", domain_idx, subtopic_idx)
+            return {**base, "generated": False}
+
+        source_section = _build_source(notes_for_ai)
+        await _save_draft(
+            title=generated["title"],
+            content=generated["content"] + "\n\n" + source_section,
+            draft_type="article",
+            cluster_ids=[marker],
+        )
+        logger.info("Leiden 配對 (%s,%s) 草稿生成: %s", domain_idx, subtopic_idx, generated["title"])
+
+        if chain:
+            await _chain_analyses(domain_idx, subtopic_idx, marker, notes_for_ai,
+                                  sub_name or dom_name, draft_model)
+
+        return {**base, "generated": True, "title": generated["title"]}
+    finally:
+        _INFLIGHT_ARTICLE_MARKERS.discard(marker)
 
 
 async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,
