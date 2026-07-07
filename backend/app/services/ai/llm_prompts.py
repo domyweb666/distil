@@ -309,7 +309,8 @@ def _truncate_for_draft(text: str, max_chars: int) -> str:
     return t[:max_chars].rstrip() + "…（以下略，已截斷以節省 API）"
 
 
-def _length_hints(n_notes: int, word_cap: int = 10000, word_floor: int | None = None) -> dict[str, int]:
+def _length_hints(n_notes: int, word_cap: int = 10000, word_floor: int | None = None,
+                  auto: bool = False) -> dict[str, int]:
     """字數/段落建議。
 
     word_cap 硬壓字數上限（預設 10000＝舊行為）；服務層會傳入 config 的
@@ -318,10 +319,19 @@ def _length_hints(n_notes: int, word_cap: int = 10000, word_floor: int | None = 
     n = max(1, min(n_notes, MAX_NOTES_IN_PROMPT))
     para_min = max(3, min(6, 2 + n // 25))
     para_max = max(para_min + 1, min(14, 5 + n // 8))
-    if word_floor is not None:
-        # 使用者在設定頁指定了字數範圍：直接照他設定的 [下限, 上限]，不再用筆記數把
-        # 上限縮小。舊式 word_max=1000+280n 會把小叢集（如 4 則）壓到 ~2000，導致
-        # 「設了 3000–5000 卻只出 1700」——設定被靜默蓋掉。
+    if auto and word_floor is not None:
+        # 依筆記數自動決定篇幅：把 [word_floor, word_cap] 當「最短~最長」帶，
+        # 用 MIN_NOTES(8)~MAX_NOTES 線性插值——素材多→靠上限、素材少→靠下限，
+        # 讓篇幅始終配得上素材量（不灌水、也不浪費）。比舊式 1000+280n 好在：
+        # 上下限由使用者的設定帶控制，不會硬把小叢集壓到 ~2000 蓋掉使用者意圖。
+        lo, hi = min(word_floor, word_cap), max(word_floor, word_cap)
+        span = max(1, MAX_NOTES_IN_PROMPT - 8)
+        frac = max(0.0, min(1.0, (n - 8) / span))
+        target = int(lo + frac * (hi - lo))
+        word_min = max(lo, int(target * 0.9))
+        word_max = min(hi, max(word_min, int(target * 1.1) + 300))
+    elif word_floor is not None:
+        # 固定範圍：直接照使用者設定的 [下限, 上限]，不隨筆記數變。
         word_max = max(word_floor, word_cap)
         word_min = min(word_floor, word_max)
     else:

@@ -132,14 +132,16 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 | `draft_generation_concurrency` | `3` | 併發不是卡死的原因（一度誤判）。真兇是殭屍後端 + 沒逾時。乾淨狀態下實測 3 併發順順生、零卡死。只有在你同時**大量互動使用 Claude Code**、機器已很忙時，才考慮降到 1-2 讓路。 |
 | `claude_call_timeout_seconds` | `1800`（=30 分） | 單次 Claude 呼叫逾時＝**防凍住的保險絲**（`run_once` 用 `anyio.move_on_after`，非 `asyncio.wait_for`——後者包 anyio SDK 會 deadlock，見 [[lesson_waitfor_anyio_deadlock]]）。分辨「慢」vs「卡死」：只砍真的當掉的進程、不碰慢慢寫的長文。**必須 ≥ 最長草稿的耗時**，否則會在長文快完成時砍掉它。0=不設限（不建議，一個卡死就凍住整批＝踩過 5 次的坑）。 |
 
-**長 vs 快是一個對調的旋鈕**（`MAX_NOTES_IN_PROMPT` 在 `llm_prompts.py`，字數在 config；逾時要跟著調）：
+**篇幅：自動 vs 固定（`draft_auto_length`，使用者現選「自動」）**
 
-| 取向 | 筆記上限 | 字數目標 | 逾時 | 單篇耗時 |
-| --- | --- | --- | --- | --- |
-| **長、豐富**（使用者現選） | `72` | `3000/5000` | `1800` | 5-10 分鐘 |
-| **短、快、聚焦** | `30` | `2000/3000` | `600` | 2-3 分鐘（也降概念稀釋） |
+| 模式 | `draft_auto_length` | 行為 |
+| --- | --- | --- |
+| **自動（推薦，現用）** | `True` | 篇幅依筆記數在 `[word_target_min, word_target_max]` 帶內線性插值（`_length_hints` 的 auto 分支，MIN_NOTES 8 ~ MAX_NOTES 72）。素材多→靠上限、素材少→靠下限，永遠維持健康的蒸餾比例，自動避開「筆記少硬拉長=灌水」與「筆記多寫太短=浪費」。|
+| **固定** | `False` | 不管筆記數，一律照 min/max 固定範圍。|
 
-改長文一定要同步把逾時放大，否則長草稿寫不完就被砍。`analysis_min_notes`(12) 兩種都相容。
+現用帶 `3000/8000`（config.json），實測配比：8 篇→3000、30 篇→~5000、72 篇→8000 字。想更長就把 `draft_word_target_max` 拉高（但受 `max_out` 32000 token ≈ 2 萬多字硬頂 + 素材撐不起就灌水）。
+
+**其他相關旋鈕**：`MAX_NOTES_IN_PROMPT`（`llm_prompts.py` 常數，現 72）＝素材上限，決定最長草稿的天花板；`claude_call_timeout_seconds` 要 ≥ 最長草稿（72 篇→8000 字→約 5-8 分鐘）的耗時，現 1800s 綽綽有餘。`analysis_min_notes`(12) 與自動/固定皆相容。
 
 **注**：背景批量生成與使用者互動用的 Claude Code 共用同一個 Max/Pro 訂閱，同時跑多個 claude.exe 會互相拖慢。機器閒時（沒在互動用 Claude）生成最快。
 

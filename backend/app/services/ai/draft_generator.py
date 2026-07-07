@@ -79,6 +79,7 @@ async def _generate_with_prompt(
         len(notes_slice),
         word_cap=settings.draft_word_target_max,
         word_floor=settings.draft_word_target_min,
+        auto=settings.draft_auto_length,
     )
 
     body_cap = _effective_body_cap(

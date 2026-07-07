@@ -453,6 +453,14 @@ class Settings:
         return max(2, int(get_setting("analysis_min_notes", "12")))
 
     @property
+    def draft_auto_length(self) -> bool:
+        """草稿篇幅是否依筆記數自動決定（素材多→長、素材少→短，維持健康的蒸餾比例，
+        自動避開「筆記不夠硬拉長→灌水」與「筆記多卻寫太短→浪費素材」）。
+        True：draft_word_target_min/max 當成「最短/最長」帶，系統依筆記數在帶內插值。
+        False：直接照 min/max 固定範圍走。可由 config.json 覆寫。"""
+        return str(get_setting("draft_auto_length", "")).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
     def claude_call_timeout_seconds(self) -> float:
         """單次 Claude Code 呼叫（run_once）的逾時秒數。用 anyio.move_on_after 實作，
         逾時就放棄該次、讓上層跳過並在下輪重試，避免一個卡住的 claude.exe 凍結整個生成。
