@@ -102,6 +102,7 @@ async def _generate_with_prompt(
         content = await run_once(
             prompt,
             model=effective_model,
+            tier="high",
             max_tokens=max_out,
             token_stats=token_stats,
         )
@@ -223,6 +224,7 @@ async def generate_cross_domain_insight(
         content = await run_once(
             prompt,
             model=effective_model,
+            tier="high",
             max_tokens=max_out,
             token_stats=token_stats,
         )

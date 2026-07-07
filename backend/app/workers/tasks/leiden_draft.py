@@ -187,9 +187,18 @@ async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,
         generate_contradiction_analysis as ai_generate_contradiction,
     )
     from app.services.token_tracker import token_tracker
+    from app.config import settings as _settings
+
+    # 缺漏/矛盾比文章需要更多筆記才有料，否則只是硬湊；跨領域 insight 不受此限（另有 peer 條件）。
+    enough_for_analysis = len(notes_for_ai) >= _settings.analysis_min_notes
+    if not enough_for_analysis:
+        logger.info("Leiden (%s,%s) 筆記 %d < 分析門檻 %d，跳過缺漏/矛盾",
+                    domain_idx, subtopic_idx, len(notes_for_ai), _settings.analysis_min_notes)
 
     for draft_type, fn in (("gap", ai_generate_gap),
                            ("contradiction", ai_generate_contradiction)):
+        if not enough_for_analysis:
+            continue
         try:
             stats: dict = {}
             generated = await fn(notes_for_ai, token_stats=stats, model=draft_model)
@@ -430,9 +439,12 @@ async def backfill_analyses_for_pair(domain_idx: int, subtopic_idx: int, missing
                    if threshold > 0 and len(notes_for_ai) < threshold
                    else _settings.draft_model)
 
+    # 缺漏/矛盾需比文章更多筆記，否則只是硬湊（與 _chain_analyses 同門檻）。
+    enough_for_analysis = len(notes_for_ai) >= _settings.analysis_min_notes
+
     generated: list[str] = []
     for dtype, fn in (("gap", ai_generate_gap), ("contradiction", ai_generate_contradiction)):
-        if dtype not in missing:
+        if dtype not in missing or not enough_for_analysis:
             continue
         try:
             stats: dict = {}

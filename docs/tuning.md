@@ -11,12 +11,24 @@
 | --- | --- | --- | --- | --- |
 | `article_threshold` | `10` | cluster.concept_score 達此值觸發 draft | draft 更少更精緻、省 Sonnet | draft 更頻繁、可能在概念不成熟時就產草稿 |
 | `min_cluster_notes_for_draft` | `2` | 單 cluster 最少要幾篇 note 才能 draft | 避免「一篇即成文」、要求多視角 | 允許單篇也 draft（debug 時可用） |
+| `analysis_min_notes` | `12` | 缺漏/矛盾分析的 note 下限（比文章高，見 §1.2） | 分析更少更有料 | 更容易硬湊出稀薄的缺漏/矛盾 |
 | `connection_similarity_threshold` | `0.65` | 候選 Connection 的向量相似度下限 | 候選變少 → Claude 驗證次數↓、省 API；可能漏連 | 候選變多 → API 燒得兇、誤連率↑ |
 | `cluster_assignment_threshold` | `0.65` | note 被指派到既有 cluster 的 cosine 下限 | cluster 更純、note 容易孤立 | cluster 更雜、centroid 會漂移 |
 | `supercluster_similarity_threshold` | `0.55`（clamp 0.30–0.95）| cluster centroid 併入既有 SuperCluster 的下限 | SuperCluster 更多、粒度更細 | SuperCluster 更少、領域更寬 |
 | `max_connections_per_note` | `3` | 每篇 note 最多幾條 Connection | 每篇 Stage2 最多呼叫 N 次 Claude 驗證 | 驗證次數↓、圖會變稀疏 |
 | `draft_small_cluster_threshold` | `10` | note 數 < 此值的 cluster，draft 改用 Haiku | Haiku 使用面擴大、更省錢、品質略降 | Sonnet 使用面擴大、更貴但品質更穩 |
 | `draft_debounce_minutes` | `10` | 同 cluster 上次產 draft 後多久才允許再產 | 更少重複 draft、等更久才有新版 | 更頻繁、耗 API |
+
+### 1.2 缺漏/矛盾的「硬生」防呆（2026-07-07 新增）
+
+背景：gap / contradiction 是 article 生成成功後**無條件接力**（Leiden 的 `_chain_analyses` / `backfill_analyses_for_pair`、舊路徑 `_generate_from_cluster`），而 `GAP` prompt 原本命令「請分析缺漏」、`CONTRADICTION` 命令「請找出矛盾」，沒有煞車 → 就算那 8 篇筆記同質、根本沒缺漏/矛盾，也會硬擠一篇出來。
+
+兩道修正：
+
+1. **門檻**：`analysis_min_notes`（預設 `12`，config.json 可覆寫，**未上設定頁 UI**）。缺漏/矛盾要比文章門檻（Leiden `DEFAULT_MIN_NOTES=8`）更多筆記才生，不足直接跳過。三處 gate：`leiden_draft.py` 的 `_chain_analyses`、`backfill_analyses_for_pair`，`generate_draft.py` 的 `_generate_from_cluster`。**article / insight 不受此限**（insight 另有 peer 條件與自身煞車）。
+2. **prompt 煞車句**：`GAP` 補了「找不到有意義的缺漏就老實說、不要硬湊」（原本一句都沒有）；`CONTRADICTION` 強化既有的誠實句（寧可短也不要湊組數）。改完要重啟 backend（prompt 是模組載入時組好的字串）。
+
+判斷用的是進 prompt 的筆記數（`len(notes_for_ai)`，上限 `MAX_NOTES_IN_PROMPT=72`）；因 12 < 72，等同於配對真實筆記數 ≥ 12。
 
 ### 1.1 跨領域抽象連結（Insight 跨叢集版）
 
@@ -155,6 +167,20 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 | `writing_style_model` | `claude-sonnet-4-6` | 風格潤稿：萃取風格畫像 + 潤飾草稿。風格改寫吃品質，用 Sonnet 等級 |
 
 所有模型字串都經過 `_normalize_anthropic_model()`。若使用者 config.json 仍寫著已下架的 legacy ID（如 `claude-3-5-haiku-20241022`），會自動映射到現行預設。Legacy ID 清單在 `config.py` 的 `_LEGACY_MODEL_MARKERS`，未來下架新 ID 時請往這裡加。
+
+### 5.1 自訂 API 進階分層（2026-07-07 新增）
+
+上表是 Claude Code 模式（`ai_mode=claude_code`）的分工。自訂 API 模式（`ai_mode=api`）預設所有工作共用單一 `api_model`；開 `api_advanced=True` 後拆成三檔，設定頁「進階模式」toggle 對應。
+
+| config key | 對應工作 | tier |
+| --- | --- | --- |
+| `api_model_low` | 筆記分析、連結驗證、叢集命名（高頻雜活） | `low` |
+| `api_model_mid` | 對話（寫作夥伴） | `mid` |
+| `api_model_high` | 長文草稿、缺漏/矛盾/連結分析（吃品質） | `high` |
+
+- tier 由各 AI 呼叫點傳給 `run_once/run_stream` 的 `tier` 參數，經 `claude_code_client` → `custom_api_client`，最後 `settings.api_model_for_tier(tier)` 選模型。
+- 任一檔留空自動退回：該檔 → `api_model` → `mid` → `high` → `low`，確保永遠有模型可用（不會因漏填某檔而報錯）。
+- Claude Code 模式**完全忽略 tier**，仍走上表的 `analyzer_model` / `chat_model` / `draft_model`。
 
 ---
 

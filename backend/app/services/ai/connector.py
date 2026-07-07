@@ -183,6 +183,7 @@ async def detect_connections(db: AsyncSession, note: Note, token_stats: dict | N
         raw = await run_once(
             prompt,
             model=settings.connector_model,
+            tier="low",
             max_tokens=512,
             token_stats=token_stats,
         )

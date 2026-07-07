@@ -174,8 +174,15 @@ async def _generate_from_cluster(cluster_id: str, draft_type: str = "article"):
     # 與 draft_generator 使用相同切片，注腳 [n] 與「來源筆記」編號一致
     notes_for_ai = notes_data[: min(len(notes_data), MAX_NOTES_IN_PROMPT)]
 
-    # 小叢集用便宜模型（Haiku）；threshold=0 則全部走 draft_model
     from app.config import settings as _settings
+
+    # 缺漏/矛盾比文章需要更多筆記才有料，不足時跳過避免硬湊（article/insight 不受此限）。
+    if draft_type in ("gap", "contradiction") and len(notes_for_ai) < _settings.analysis_min_notes:
+        logger.info("Cluster %s 筆記 %d < 分析門檻 %d，跳過 %s",
+                    cluster_id[:8], len(notes_for_ai), _settings.analysis_min_notes, draft_type)
+        return
+
+    # 小叢集用便宜模型（Haiku）；threshold=0 則全部走 draft_model
     threshold = _settings.draft_small_cluster_threshold
     if threshold > 0 and len(notes_for_ai) < threshold:
         draft_model = _settings.draft_small_cluster_model
@@ -554,7 +561,7 @@ async def _name_cluster(cluster_id: str) -> None:
             + summary_block
         )
         raw_name = await run_once(
-            prompt, model=settings.analyzer_model, max_tokens=32
+            prompt, model=settings.analyzer_model, tier="low", max_tokens=32
         )
         name = _to_traditional_zh(raw_name.strip())[:100]
         if name:

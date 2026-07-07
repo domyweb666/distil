@@ -58,6 +58,7 @@ async def chat_ask(body: ChatRequest, db: AsyncSession = Depends(get_db)):
                 body.message,
                 system=system_prompt,
                 model=settings.chat_model,
+                tier="mid",
                 history=history,
             ):
                 yield f"data: {json.dumps({'type': 'delta', 'content': chunk}, ensure_ascii=False)}\n\n"

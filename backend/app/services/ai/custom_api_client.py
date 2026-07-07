@@ -8,8 +8,9 @@
 由 claude_code_client.run_once / run_stream 在 api 模式時轉發進來，
 所以呼叫端（analyzer/connector/draft/chat）完全不用改，仍從統一入口走。
 
-設計取捨：api 模式下忽略呼叫端傳入的分 stage 模型 id，
-一律用 settings.api_model（單一模型）。詳見 settings 頁說明。
+模型選擇：預設所有工作共用 settings.api_model（單一模型）。
+若使用者開啟「進階模式」（api_advanced），則依呼叫端傳入的 tier（low/mid/high）
+分別取 api_model_low/mid/high；該檔留空時自動退回 api_model。詳見 settings 頁說明。
 """
 from __future__ import annotations
 
@@ -23,11 +24,12 @@ logger = logging.getLogger(__name__)
 _DEFAULT_MAX_TOKENS = 4096
 
 
-def _resolve() -> tuple[str, str, str, str]:
-    """回傳 (protocol, base_url, model, api_key)；缺 model / key 時丟出明確錯誤。"""
+def _resolve(tier: str | None = None) -> tuple[str, str, str, str]:
+    """回傳 (protocol, base_url, model, api_key)；缺 model / key 時丟出明確錯誤。
+    tier（low/mid/high）在進階模式下決定用哪一檔模型，未開進階時退回單一 api_model。"""
     protocol = settings.api_protocol
     base_url = settings.api_base_url
-    model = settings.api_model
+    model = settings.api_model_for_tier(tier)
     api_key = settings.anthropic_api_key  # 共用既有的金鑰欄位
     if not model:
         raise RuntimeError("自訂 API 模式未設定 Model name，請到設定頁填寫")
@@ -138,11 +140,12 @@ async def run_once(
     prompt: str,
     *,
     system: str | None = None,
-    model: str | None = None,  # noqa: ARG001 — api 模式統一用 settings.api_model
+    model: str | None = None,  # noqa: ARG001 — api 模式改用 tier 選模型，不吃 Claude 模型 id
     max_tokens: int | None = None,
     token_stats: dict | None = None,
+    tier: str | None = None,
 ) -> str:
-    protocol, base_url, mdl, api_key = _resolve()
+    protocol, base_url, mdl, api_key = _resolve(tier)
     try:
         if protocol == "anthropic":
             return await _anthropic_once(prompt, system, mdl, max_tokens, base_url, api_key, token_stats)
@@ -156,10 +159,11 @@ async def run_stream(
     prompt: str,
     *,
     system: str | None = None,
-    model: str | None = None,  # noqa: ARG001 — api 模式統一用 settings.api_model
+    model: str | None = None,  # noqa: ARG001 — api 模式改用 tier 選模型，不吃 Claude 模型 id
     history: list[dict] | None = None,
+    tier: str | None = None,
 ) -> AsyncIterator[str]:
-    protocol, base_url, mdl, api_key = _resolve()
+    protocol, base_url, mdl, api_key = _resolve(tier)
     # 把歷史對話序列化進 prompt（與 claude_code_client.run_stream 同策略）
     full_prompt = prompt
     if history:

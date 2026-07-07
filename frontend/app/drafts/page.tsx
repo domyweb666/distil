@@ -77,6 +77,17 @@ function typeLabel(t: DraftType | "all"): string {
   }
 }
 
+// 每種草稿類型一個顏色，讓列表一眼分得出文章/缺漏/矛盾/連結。
+// 配色沿用探索面板：缺漏＝紫、矛盾＝橘，與 discoveries 一致。
+function typeChipClass(t: DraftType): string {
+  switch (t) {
+    case "gap":           return "chip-gap";      // 紫
+    case "contradiction": return "chip-warn";     // 橘
+    case "insight":       return "chip-ink";      // 深色
+    default:              return "chip-accent";   // 文章＝綠
+  }
+}
+
 // 左側草稿清單的單筆項目。memo 化：只有 isActive / preview / draft 變動才重繪，
 // 避免父層因打字、autosave 等狀態變化時把整列（最多數百筆）全部重繪造成卡頓。
 const DraftListRow = memo(function DraftListRow({
@@ -98,6 +109,9 @@ const DraftListRow = memo(function DraftListRow({
         borderLeft: `2px solid ${isActive ? "var(--ink)" : "transparent"}`,
       }}>
       <div className="flex items-center gap-1.5 mb-1.5">
+        <span className={`chip ${typeChipClass(d.draft_type)}`} style={{ fontSize: 10, padding: "1px 8px" }}>
+          {typeLabel(d.draft_type)}
+        </span>
         <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
           {formatAgo(d.updated_at)}
         </span>
@@ -113,7 +127,6 @@ const DraftListRow = memo(function DraftListRow({
       )}
       <div className="font-mono text-[10px] mt-1" style={{ color: "var(--ink-4)" }}>
         {d.note_count} 則來源
-        {d.draft_type !== "article" && ` · ${typeLabel(d.draft_type)}`}
       </div>
     </button>
   );

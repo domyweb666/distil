@@ -418,9 +418,49 @@ class Settings:
         return (get_setting("api_model", "") or "").strip()
 
     @property
+    def api_advanced(self) -> bool:
+        """api 模式進階：低/中/高各自指定模型（雜活走便宜模型省錢）。關則所有工作共用 api_model。"""
+        return str(get_setting("api_advanced", "")).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
+    def api_model_low(self) -> str:
+        """進階低階模型：筆記分析、連結驗證、叢集命名等高頻雜活。空則退回 api_model。"""
+        return (get_setting("api_model_low", "") or "").strip()
+
+    @property
+    def api_model_mid(self) -> str:
+        """進階中階模型：對話。空則退回 api_model。"""
+        return (get_setting("api_model_mid", "") or "").strip()
+
+    @property
+    def api_model_high(self) -> str:
+        """進階高階模型：長文草稿、缺漏/矛盾/連結分析。空則退回 api_model。"""
+        return (get_setting("api_model_high", "") or "").strip()
+
+    def api_model_for_tier(self, tier: str | None) -> str:
+        """依 tier（low/mid/high）取 api 模式模型。
+        未開進階：一律用單一 api_model。
+        開進階：用該檔；該檔留空則依序退回 api_model → mid → high → low，確保永遠有模型可用。"""
+        if self.api_advanced:
+            low, mid, high = self.api_model_low, self.api_model_mid, self.api_model_high
+            picked = {"low": low, "mid": mid, "high": high}.get(tier or "", "")
+            return picked or self.api_model or mid or high or low
+        return self.api_model
+
+    @property
+    def analysis_min_notes(self) -> int:
+        """缺漏/矛盾分析的筆記下限（比文章門檻高，避免筆記太少硬生分析）。可由 config.json 覆寫。"""
+        return max(2, int(get_setting("analysis_min_notes", "12")))
+
+    @property
     def api_configured(self) -> bool:
-        """api 模式是否已備妥可呼叫（model + key 必填，base_url 可留空用官方端點）。"""
-        return bool(self.api_model and (self.anthropic_api_key or "").strip())
+        """api 模式是否已備妥可呼叫（model + key 必填，base_url 可留空用官方端點）。
+        進階模式下只要三檔任一有填，即視為已備妥（不強制單一 api_model）。"""
+        has_model = bool(
+            self.api_model
+            or (self.api_advanced and (self.api_model_low or self.api_model_mid or self.api_model_high))
+        )
+        return bool(has_model and (self.anthropic_api_key or "").strip())
 
     def is_configured(self) -> bool:
         return bool(self.anthropic_api_key)

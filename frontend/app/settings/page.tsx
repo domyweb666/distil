@@ -72,6 +72,10 @@ type SettingsData = {
   api_protocol?: string;
   api_base_url?: string;
   api_model?: string;
+  api_advanced?: boolean;
+  api_model_low?: string;
+  api_model_mid?: string;
+  api_model_high?: string;
 };
 
 function isLikelyDeprecatedAnthropicModel(id: string): boolean {
@@ -219,6 +223,10 @@ export default function SettingsPage() {
   const [apiProtocol, setApiProtocol] = useState<"openai" | "anthropic">("openai");
   const [apiBaseUrl, setApiBaseUrl] = useState("");
   const [apiModel, setApiModel] = useState("");
+  const [apiAdvanced, setApiAdvanced] = useState(false);
+  const [apiModelLow, setApiModelLow] = useState("");
+  const [apiModelMid, setApiModelMid] = useState("");
+  const [apiModelHigh, setApiModelHigh] = useState("");
   const [anthropicKey, setAnthropicKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [showAnthropic, setShowAnthropic] = useState(false);
@@ -261,6 +269,10 @@ export default function SettingsPage() {
         if (data.api_protocol === "openai" || data.api_protocol === "anthropic") setApiProtocol(data.api_protocol);
         if (typeof data.api_base_url === "string") setApiBaseUrl(data.api_base_url);
         if (typeof data.api_model === "string") setApiModel(data.api_model);
+        setApiAdvanced(Boolean(data.api_advanced));
+        if (typeof data.api_model_low === "string") setApiModelLow(data.api_model_low);
+        if (typeof data.api_model_mid === "string") setApiModelMid(data.api_model_mid);
+        if (typeof data.api_model_high === "string") setApiModelHigh(data.api_model_high);
         setArticleThreshold(data.article_threshold);
         setMinClusterNotes(data.min_cluster_notes_for_draft ?? 2);
         setConnectionSimilarity(data.connection_similarity_threshold ?? 0.6);
@@ -325,6 +337,10 @@ export default function SettingsPage() {
           api_protocol: apiProtocol,
           api_base_url: apiBaseUrl,
           api_model: apiModel,
+          api_advanced: apiAdvanced,
+          api_model_low: apiModelLow,
+          api_model_mid: apiModelMid,
+          api_model_high: apiModelHigh,
         }),
       });
       if (!res.ok) throw new Error(await parseErrorDetail(res));
@@ -345,6 +361,10 @@ export default function SettingsPage() {
       if (updated.api_protocol === "openai" || updated.api_protocol === "anthropic") setApiProtocol(updated.api_protocol);
       if (typeof updated.api_base_url === "string") setApiBaseUrl(updated.api_base_url);
       if (typeof updated.api_model === "string") setApiModel(updated.api_model);
+      setApiAdvanced(Boolean(updated.api_advanced));
+      if (typeof updated.api_model_low === "string") setApiModelLow(updated.api_model_low);
+      if (typeof updated.api_model_mid === "string") setApiModelMid(updated.api_model_mid);
+      if (typeof updated.api_model_high === "string") setApiModelHigh(updated.api_model_high);
       setAnthropicKey("");
       setOpenaiKey("");
       setSaved(true);
@@ -362,10 +382,13 @@ export default function SettingsPage() {
     }
   };
 
+  const hasApiModel = apiAdvanced
+    ? Boolean(apiModel.trim() || apiModelLow.trim() || apiModelMid.trim() || apiModelHigh.trim())
+    : Boolean(apiModel.trim());
   const isReady =
     aiMode === "claude_code"
       ? true
-      : Boolean((settings?.anthropic_api_key_set || anthropicKey) && apiModel.trim());
+      : Boolean((settings?.anthropic_api_key_set || anthropicKey) && hasApiModel);
   const hasDeprecated =
     settings &&
     (isLikelyDeprecatedAnthropicModel(settings.analyzer_model || "") ||
@@ -580,18 +603,77 @@ export default function SettingsPage() {
               />
             </div>
 
-            {/* Model name */}
+            {/* Model name（單一或進階分層）*/}
             <div>
-              <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>Model name（必填）</label>
-              <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。
-              </p>
-              <PaperInput
-                type="text"
-                placeholder="deepseek-chat"
-                value={apiModel}
-                onChange={setApiModel}
-              />
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>
+                  {apiAdvanced ? "分層模型（低 / 中 / 高）" : "Model name（必填）"}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setApiAdvanced((v) => !v)}
+                  className="flex items-center gap-1 text-[12px]"
+                  style={{ color: apiAdvanced ? "var(--accent)" : "var(--ink-3)" }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 17 }}>
+                    {apiAdvanced ? "toggle_on" : "toggle_off"}
+                  </span>
+                  進階模式
+                </button>
+              </div>
+
+              {!apiAdvanced ? (
+                <>
+                  <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
+                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
+                  </p>
+                  <PaperInput
+                    type="text"
+                    placeholder="deepseek-chat"
+                    value={apiModel}
+                    onChange={setApiModel}
+                  />
+                </>
+              ) : (
+                <>
+                  <p className="text-[12px] mb-3" style={{ color: "var(--ink-3)" }}>
+                    軟體很多工作用便宜模型就夠，只有長文草稿才值得動用最強的。依難度分三檔，各填一個模型名稱。<strong>任一檔留空會自動退回其他已填的檔</strong>，不會出錯。
+                  </p>
+
+                  {/* 低 */}
+                  <div className="mb-3">
+                    <label className="text-[12.5px] font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
+                      低階 · 高頻雜活
+                    </label>
+                    <p className="text-[11.5px] mb-1.5" style={{ color: "var(--ink-3)" }}>
+                      筆記分析、連結驗證、叢集命名——量最大、最該省。填最便宜的模型（Haiku 級），例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。
+                    </p>
+                    <PaperInput type="text" placeholder="低階模型（最便宜）" value={apiModelLow} onChange={setApiModelLow} />
+                  </div>
+
+                  {/* 中 */}
+                  <div className="mb-3">
+                    <label className="text-[12.5px] font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
+                      中階 · 對話
+                    </label>
+                    <p className="text-[11.5px] mb-1.5" style={{ color: "var(--ink-3)" }}>
+                      寫作夥伴對話——要通順但不必最貴。填中等模型（Sonnet 級）。
+                    </p>
+                    <PaperInput type="text" placeholder="中階模型（留空退回其他檔）" value={apiModelMid} onChange={setApiModelMid} />
+                  </div>
+
+                  {/* 高 */}
+                  <div>
+                    <label className="text-[12.5px] font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
+                      高階 · 長文草稿與分析
+                    </label>
+                    <p className="text-[11.5px] mb-1.5" style={{ color: "var(--ink-3)" }}>
+                      長文草稿、缺漏／矛盾／連結分析——最吃品質的地方。填最強的模型（Opus 級），例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-reasoner</code>。
+                    </p>
+                    <PaperInput type="text" placeholder="高階模型（最強）" value={apiModelHigh} onChange={setApiModelHigh} />
+                  </div>
+                </>
+              )}
             </div>
 
             {/* API Key */}

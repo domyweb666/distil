@@ -33,6 +33,10 @@ class SettingsPayload(BaseModel):
     api_protocol: str | None = None  # "openai" | "anthropic"
     api_base_url: str | None = None
     api_model: str | None = None
+    api_advanced: bool | None = None  # 進階模式：低/中/高分別指定模型
+    api_model_low: str | None = None
+    api_model_mid: str | None = None
+    api_model_high: str | None = None
 
 
 class SettingsResponse(BaseModel):
@@ -65,6 +69,10 @@ class SettingsResponse(BaseModel):
     api_protocol: str = "openai"
     api_base_url: str = ""
     api_model: str = ""
+    api_advanced: bool = False
+    api_model_low: str = ""
+    api_model_mid: str = ""
+    api_model_high: str = ""
 
 
 @router.get("", response_model=SettingsResponse)
@@ -101,6 +109,10 @@ async def get_settings():
         api_protocol=settings.api_protocol,
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
+        api_advanced=settings.api_advanced,
+        api_model_low=settings.api_model_low,
+        api_model_mid=settings.api_model_mid,
+        api_model_high=settings.api_model_high,
     )
 
 
@@ -177,6 +189,19 @@ async def update_settings(payload: SettingsPayload):
             cfg["api_model"] = v
         else:
             cfg.pop("api_model", None)
+    if payload.api_advanced is not None:
+        cfg["api_advanced"] = bool(payload.api_advanced)
+    for _key, _val in (
+        ("api_model_low", payload.api_model_low),
+        ("api_model_mid", payload.api_model_mid),
+        ("api_model_high", payload.api_model_high),
+    ):
+        if _val is not None:
+            _v = _val.strip()
+            if _v:
+                cfg[_key] = _v
+            else:
+                cfg.pop(_key, None)
 
     # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
     await asyncio.to_thread(save_config, cfg)
@@ -217,6 +242,10 @@ async def update_settings(payload: SettingsPayload):
         api_protocol=settings.api_protocol,
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
+        api_advanced=settings.api_advanced,
+        api_model_low=settings.api_model_low,
+        api_model_mid=settings.api_model_mid,
+        api_model_high=settings.api_model_high,
     )
 
 

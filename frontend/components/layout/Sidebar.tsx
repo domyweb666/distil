@@ -57,11 +57,8 @@ export function Sidebar() {
         className="flex items-center gap-2.5 px-2 h-10 mb-4"
         style={{ textDecoration: "none" }}
       >
-        <span
-          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-          style={{ background: "var(--paper)", border: "1px solid var(--line)" }}
-        >
-          <Image src="/distil-mark.svg" alt="" width={24} height={17} className="object-contain" />
+        <span className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+          <Image src="/distil-mark.svg" alt="" width={36} height={36} className="object-contain" />
         </span>
         <span className="font-serif" style={{ fontSize: 18, color: "var(--ink)", letterSpacing: "-0.01em" }}>Distil</span>
       </Link>

@@ -30,6 +30,7 @@ async def analyze_note(text: str, token_stats: dict | None = None) -> dict:
         raw = await run_once(
             prompt,
             model=settings.analyzer_model,
+            tier="low",
             max_tokens=2048,
             token_stats=token_stats,
         )

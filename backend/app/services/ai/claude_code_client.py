@@ -67,10 +67,13 @@ async def run_once(
     model: str | None = None,
     max_tokens: int | None = None,  # noqa: ARG001 — accepted for API compat, not enforced
     token_stats: dict | None = None,
+    tier: str | None = None,
 ) -> str:
     """
     One-shot Claude query via Agent SDK. Returns complete response text.
     Used by: analyzer.py, connector.py, draft_generator.py
+
+    `tier`（low/mid/high）僅在 api 模式進階時決定用哪一檔自訂模型；Claude Code 模式忽略。
 
     Raises exceptions on SDK failure — callers should catch and fall back.
     """
@@ -79,7 +82,8 @@ async def run_once(
     if _settings.ai_mode == "api":
         from app.services.ai import custom_api_client
         return await custom_api_client.run_once(
-            prompt, system=system, model=model, max_tokens=max_tokens, token_stats=token_stats,
+            prompt, system=system, model=model, max_tokens=max_tokens,
+            token_stats=token_stats, tier=tier,
         )
 
     opts = ClaudeAgentOptions(
@@ -133,10 +137,13 @@ async def run_stream(
     system: str | None = None,
     model: str | None = None,
     history: list[dict] | None = None,
+    tier: str | None = None,
 ) -> AsyncIterator[str]:
     """
     Streaming Claude query via Agent SDK. Yields text chunks as they arrive.
     Used by: chat.py SSE endpoint.
+
+    `tier`（low/mid/high）僅在 api 模式進階時決定用哪一檔自訂模型；Claude Code 模式忽略。
 
     History serialisation: the Agent SDK query() is one-shot (stateless), so prior
     turns from the client are serialised into the prompt as a transcript.
@@ -146,7 +153,7 @@ async def run_stream(
     if _settings.ai_mode == "api":
         from app.services.ai import custom_api_client
         async for chunk in custom_api_client.run_stream(
-            prompt, system=system, model=model, history=history,
+            prompt, system=system, model=model, history=history, tier=tier,
         ):
             yield chunk
         return
