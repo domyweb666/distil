@@ -49,3 +49,6 @@ uploads/
 autoresearch/results/
 !autoresearch/results/.gitkeep
 autoresearch/experiment_log.jsonl
+
+# Draft backup exports (2026-07-07 舊路徑退役備份，勿入庫)
+backup_*/
