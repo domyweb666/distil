@@ -116,6 +116,28 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 
 ---
 
+## 2.6 生成「開了卻不出文章」排查（2026-07-07 現場定案）
+
+症狀：自動生成開著、狀態顯示 running，但 done 長時間不動、無文章冒出。真因是**多重疊加**，排查 SOP 與旋鈕：
+
+**排查順序**（照 [`lessons_learned`](lessons_learned.md) / 記憶的 SOP）：
+1. **先數 python 後端進程**——`run_dev.py` 可能有兩個（舊的沒殺乾淨，用舊 code 在背景 worker 狂 spawn claude.exe 互搶）。只留佔 8000 的那個，其餘整棵 `taskkill /T`（用 `Stop-Process` 亦可，別誤殺 explorer 底下那棵互動 Claude Code）。
+2. **看單一 `run_once` 會不會過**——`.venv/Scripts/python -X utf8 -c "...run_once('只回:ok', model=settings.draft_model)"`。秒回＝認證/CLI/model 都好，問題在並發或草稿大小。
+3. **量真草稿耗時**——直接 `generate_draft_for_leiden_subtopic(d,s,dry_run=False,chain=False)`。
+
+**關鍵旋鈕**：
+
+| 旋鈕 | 建議 | 說明 |
+| --- | --- | --- |
+| `draft_generation_concurrency` | `1` | >1 會多個 claude.exe 同時 spawn 互搶初始化而卡死。序列最穩。 |
+| `claude_call_timeout_seconds` | `600` | 單次 Claude 呼叫逾時（`run_once` 用 `anyio.move_on_after`，非 `asyncio.wait_for`——後者包 anyio SDK 會 deadlock，見 [[lesson_waitfor_anyio_deadlock]]）。**設太短會在長草稿快完成時砍掉它**，這就是「開了卻不出文章」的最終真兇。0=不設限（不建議，會凍住整批）。 |
+| `MAX_NOTES_IN_PROMPT`（`llm_prompts.py` 常數，非 config）| `30`（原 72）| 單篇草稿納入的筆記上限。72 讓 prompt 巨大、單篇 5-10 分鐘、常撞逾時。降 30：~2-3 分鐘、也降概念稀釋。與 `analysis_min_notes`(12) 相容。 |
+| `draft_word_target_min/max` | `2000` / `3000`（原 3000/5000）| 字數目標越大越慢。2-3 千字約 2-3 分鐘、穩過 600s 逾時。 |
+
+**注**：背景批量生成與使用者互動用的 Claude Code 共用同一個 Max/Pro 訂閱，同時跑多個 claude.exe 會互相拖慢。機器閒時（沒在互動用 Claude）生成最快。
+
+---
+
 ## 2.5 混合召回（向量 + pg_trgm 關鍵字）
 
 借鑑 CodeGraph：向量召回擅長語意相近，但會把專有名詞／書名／人名平滑掉；pg_trgm（字元三連）字面召回補這塊。連結器候選改為「兩通道 RRF 融合」，搜尋框（`GET /api/v1/search`）改為 trigram 排序 + 精確子字串加權。**純資料庫查詢，零額外 API 成本。**
