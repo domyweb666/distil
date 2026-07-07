@@ -453,6 +453,15 @@ class Settings:
         return max(2, int(get_setting("analysis_min_notes", "12")))
 
     @property
+    def claude_call_timeout_seconds(self) -> float:
+        """單次 Claude Code 呼叫（run_once）的逾時秒數。用 anyio.move_on_after 實作，
+        逾時就放棄該次、讓上層跳過並在下輪重試，避免一個卡住的 claude.exe 凍結整個生成。
+        0 = 不設限（回到舊行為，不建議）。可由 config.json 覆寫。
+        預設 600：真草稿（72 筆記 + 3-5 千字 + max_turns 續寫）實測要 5-10 分鐘，
+        設太短會在快完成時把長草稿砍掉（= 開了生成卻不出文章的真兇）。"""
+        return max(0.0, float(get_setting("claude_call_timeout_seconds", "600")))
+
+    @property
     def api_configured(self) -> bool:
         """api 模式是否已備妥可呼叫（model + key 必填，base_url 可留空用官方端點）。
         進階模式下只要三檔任一有填，即視為已備妥（不強制單一 api_model）。"""

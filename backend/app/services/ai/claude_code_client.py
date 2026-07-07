@@ -16,6 +16,7 @@ import logging
 import shutil
 from typing import AsyncIterator, Any
 
+import anyio
 from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock
 
 logger = logging.getLogger(__name__)
@@ -92,20 +93,28 @@ async def run_once(
         allowed_tools=[],   # disable all agentic tool use
         max_turns=_MAX_TURNS,
     )
+    # 逾時：用 anyio.move_on_after（在當前 task 內裝 cancel scope，靠 anyio 原生取消），
+    # 不用 asyncio.wait_for——後者把 query() 丟到另一個 task 再取消，會破壞 claude-agent-sdk
+    # (anyio) 的 cancel scope / task group，當場 deadlock（2026-07-06 卡死真因，見 lessons）。
+    # 逾時就放棄本次 → 上層 try/except 跳過該篇、下輪重試，卡住的 claude.exe 不再凍結整批。
+    timeout = _settings.claude_call_timeout_seconds
     for attempt in range(_INIT_TIMEOUT_RETRIES + 1):
         parts: list[str] = []
         try:
-            async for msg in query(prompt=prompt, options=opts):
-                if isinstance(msg, AssistantMessage):
-                    for block in msg.content:
-                        if isinstance(block, TextBlock):
-                            parts.append(block.text)
-                elif isinstance(msg, ResultMessage):
-                    _record_llm_tokens(token_stats, msg)
-                    if msg.is_error:
-                        raise RuntimeError(
-                            f"Claude Code SDK returned error: {msg.errors or msg.result}"
-                        )
+            with anyio.move_on_after(timeout if timeout > 0 else float("inf")) as scope:
+                async for msg in query(prompt=prompt, options=opts):
+                    if isinstance(msg, AssistantMessage):
+                        for block in msg.content:
+                            if isinstance(block, TextBlock):
+                                parts.append(block.text)
+                    elif isinstance(msg, ResultMessage):
+                        _record_llm_tokens(token_stats, msg)
+                        if msg.is_error:
+                            raise RuntimeError(
+                                f"Claude Code SDK returned error: {msg.errors or msg.result}"
+                            )
+            if scope.cancelled_caught:
+                raise TimeoutError(f"[run_once] Claude 呼叫超過 {timeout:.0f}s 未完成，放棄本次")
         except Exception as exc:
             # SDK init timeout 發生在 CLI subprocess spawn 階段（尚未燒 token），
             # 多為並發 claude.exe 搶資源的暫時性失敗 → 退避後重試
