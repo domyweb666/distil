@@ -112,10 +112,10 @@ BATCH_VERIFY_PROMPT = """\
 
 # ── Draft ──────────────────────────────────────────────
 
-# 單篇草稿最多納入幾則筆記。72 會讓 prompt 巨大、輸出 3-5 千字 + max_turns 續寫，
-# 單篇實測要 5-10 分鐘、常撞逾時而生不出來（2026-07-07 現場排查）。降到 30：prompt 小很多、
-# 生成快（~2-3 分鐘）、也降低概念稀釋。analysis_min_notes(12) < 30，缺漏/矛盾門檻不受影響。
-MAX_NOTES_IN_PROMPT = 30
+# 單篇草稿最多納入幾則筆記。使用者要「長、豐富」，還原為 72（素材多、文章長）。
+# 代價：prompt 巨大、單篇 5-10 分鐘，故 claude_call_timeout_seconds 需設夠大（現 1800s）。
+# 想改快/聚焦可降回 30（~2-3 分鐘、也降概念稀釋）。analysis_min_notes(12) 不受影響。
+MAX_NOTES_IN_PROMPT = 72
 
 # 去 AI 味寫作鐵律。注入到所有「產出給人讀的文章」的 prompt（draft / gap /
 # insight / contradiction / cross-domain）。源頭規則維護在

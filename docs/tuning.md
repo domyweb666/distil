@@ -130,9 +130,16 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 | 旋鈕 | 建議 | 說明 |
 | --- | --- | --- |
 | `draft_generation_concurrency` | `3` | 併發不是卡死的原因（一度誤判）。真兇是殭屍後端 + 沒逾時。乾淨狀態下實測 3 併發順順生、零卡死。只有在你同時**大量互動使用 Claude Code**、機器已很忙時，才考慮降到 1-2 讓路。 |
-| `claude_call_timeout_seconds` | `600` | 單次 Claude 呼叫逾時（`run_once` 用 `anyio.move_on_after`，非 `asyncio.wait_for`——後者包 anyio SDK 會 deadlock，見 [[lesson_waitfor_anyio_deadlock]]）。**設太短會在長草稿快完成時砍掉它**，這就是「開了卻不出文章」的最終真兇。0=不設限（不建議，會凍住整批）。 |
-| `MAX_NOTES_IN_PROMPT`（`llm_prompts.py` 常數，非 config）| `30`（原 72）| 單篇草稿納入的筆記上限。72 讓 prompt 巨大、單篇 5-10 分鐘、常撞逾時。降 30：~2-3 分鐘、也降概念稀釋。與 `analysis_min_notes`(12) 相容。 |
-| `draft_word_target_min/max` | `2000` / `3000`（原 3000/5000）| 字數目標越大越慢。2-3 千字約 2-3 分鐘、穩過 600s 逾時。 |
+| `claude_call_timeout_seconds` | `1800`（=30 分） | 單次 Claude 呼叫逾時＝**防凍住的保險絲**（`run_once` 用 `anyio.move_on_after`，非 `asyncio.wait_for`——後者包 anyio SDK 會 deadlock，見 [[lesson_waitfor_anyio_deadlock]]）。分辨「慢」vs「卡死」：只砍真的當掉的進程、不碰慢慢寫的長文。**必須 ≥ 最長草稿的耗時**，否則會在長文快完成時砍掉它。0=不設限（不建議，一個卡死就凍住整批＝踩過 5 次的坑）。 |
+
+**長 vs 快是一個對調的旋鈕**（`MAX_NOTES_IN_PROMPT` 在 `llm_prompts.py`，字數在 config；逾時要跟著調）：
+
+| 取向 | 筆記上限 | 字數目標 | 逾時 | 單篇耗時 |
+| --- | --- | --- | --- | --- |
+| **長、豐富**（使用者現選） | `72` | `3000/5000` | `1800` | 5-10 分鐘 |
+| **短、快、聚焦** | `30` | `2000/3000` | `600` | 2-3 分鐘（也降概念稀釋） |
+
+改長文一定要同步把逾時放大，否則長草稿寫不完就被砍。`analysis_min_notes`(12) 兩種都相容。
 
 **注**：背景批量生成與使用者互動用的 Claude Code 共用同一個 Max/Pro 訂閱，同時跑多個 claude.exe 會互相拖慢。機器閒時（沒在互動用 Claude）生成最快。
 
