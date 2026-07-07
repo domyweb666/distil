@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="AI NOTE", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Distil", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
