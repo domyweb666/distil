@@ -55,6 +55,16 @@ if not defined PG_READY (
 )
 
 echo.
+echo [1.8/3] Cleaning up any OLD backend (prevents duplicate/stale-code zombie) ...
+REM Kill every python running run_dev.py (and its child claude.exe via /T).
+REM Matches by command line, so it also catches orphaned backends with no window.
+REM Only touches run_dev.py python trees - your interactive Claude Code is NOT a
+REM python process, so it is never affected.
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'python.exe' -and $_.CommandLine -like '*run_dev.py*' } | ForEach-Object { Write-Host ('  killing old backend PID ' + $_.ProcessId); taskkill /PID $_.ProcessId /T /F | Out-Null }" 2>nul
+REM let the OS release port 8000 before we bind it again
+timeout /t 2 /nobreak >nul
+
+echo.
 echo [2/3] FastAPI backend (new window, port 8000) ...
 if not exist "%ROOT%backend\.venv\Scripts\python.exe" (
   echo [ERROR] Missing backend\.venv\Scripts\python.exe
