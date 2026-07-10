@@ -47,14 +47,51 @@ async def test_run_once_raises_on_rejected_rate_limit(monkeypatch):
     def fake_query(*, prompt, options):
         async def gen():
             yield RateLimitEvent(
-                rate_limit_info=RateLimitInfo(status="rejected", rate_limit_type="five_hour"),
+                rate_limit_info=RateLimitInfo(
+                    status="rejected", rate_limit_type="five_hour",
+                    resets_at=1_800_000_000, overage_status="rejected",
+                ),
                 uuid="u", session_id="s",
             )
         return gen()
 
     monkeypatch.setattr(ccc, "query", fake_query)
-    with pytest.raises(ClaudeUsageLimitError):
+    with pytest.raises(ClaudeUsageLimitError) as ei:
         await ccc.run_once("hi")
+    # resets_at 要帶在例外上（worker 精準冷卻用），事件也要進快照（讓路判斷用）
+    assert ei.value.resets_at == 1_800_000_000
+    snap = ccc.get_rate_limit_snapshot()
+    assert snap["status"] == "rejected"
+    assert snap["resets_at"] == 1_800_000_000
+    assert snap["overage_status"] == "rejected"
+
+
+def test_usage_guard_active_logic():
+    """警戒讓路的判斷矩陣：警戒＋無加購額度才擋；快照失效不擋。"""
+    from app.workers.queue_manager import _usage_guard_active
+    now = 1_000_000.0
+    warn = {"status": "allowed_warning", "overage_status": "rejected",
+            "resets_at": now + 3600, "captured_at": now}
+
+    assert not _usage_guard_active({}, now)                                  # 沒快照
+    assert _usage_guard_active(warn, now)                                    # 警戒＋overage 不可用
+    assert _usage_guard_active({**warn, "status": "rejected"}, now)          # 已撞牆
+    assert not _usage_guard_active({**warn, "overage_status": "allowed"}, now)  # 有加購額度可燒
+    assert not _usage_guard_active({**warn, "status": "allowed"}, now)       # 一切正常
+    assert not _usage_guard_active({**warn, "resets_at": now - 1}, now)      # 窗口已重置
+    stale = {**warn, "resets_at": None, "captured_at": now - 6 * 3600}
+    assert not _usage_guard_active(stale, now)                               # 無重置時間且快照太舊
+    assert _usage_guard_active({**stale, "captured_at": now - 60}, now)      # 無重置時間但快照還新
+
+
+def test_usage_cooldown_seconds():
+    """精準冷卻：有 resets_at 睡到重置（夾 60s~1h），沒有就固定 30 分。"""
+    from app.workers.queue_manager import _usage_cooldown_seconds, _USAGE_LIMIT_COOLDOWN
+    now = 1_000_000.0
+    assert _usage_cooldown_seconds({"resets_at": now + 600}, now) == 600
+    assert _usage_cooldown_seconds({"resets_at": now + 10}, now) == 60       # 下限
+    assert _usage_cooldown_seconds({"resets_at": now + 86400}, now) == 3600  # 上限：最多 1h 再確認
+    assert _usage_cooldown_seconds({}, now) == _USAGE_LIMIT_COOLDOWN
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,7 @@ This separation means:
 """
 import asyncio
 import logging
+import time
 
 from app.workers import analysis_circuit
 
@@ -94,7 +95,37 @@ async def _leiden_maintenance_worker():
 _AUTO_DRAFT_POLL = 180          # 每 3 分鐘巡一次（原 30 分太久，感覺像沒在動）
 _AUTO_DRAFT_CALL_TIMEOUT = 240  # 單次生成的 wall-clock 逾時（秒）；卡住就跳過、下輪重試
 _USAGE_LIMIT_COOLDOWN = 1800    # 撞到 Claude 用量上限後的冷卻秒數：額度沒回來前每輪都會
-                                # 全滅，密集重試只是白 spawn claude.exe（2026-07-08 實例）
+                                # 全滅，密集重試只是白 spawn claude.exe（2026-07-08 實例）。
+                                # 快照有 resets_at 時改用精準冷卻（睡到重置，上限 1h 再確認）
+_USAGE_COOLDOWN_MAX = 3600      # 精準冷卻上限：週額度的重置可能在數天後，最多睡 1h 就再確認
+                                # 一次（加購額度可能中途補買、5h 窗口也可能先回來）
+_FIVE_HOURS = 5 * 3600
+
+
+def _usage_guard_active(snap: dict, now: float) -> bool:
+    """額度警戒中？True = 自動生成該讓路（撞牆前把剩餘額度留給互動工作）。
+
+    警戒 = CLI 最近回報 allowed_warning / rejected，且加購額度不是 allowed
+    （有加購額度可燒就不用讓）。快照的 resets_at 已過、或無 resets_at 且距擷取
+    超過一個 5h 窗口，視為失效不憑它擋人——避免「最後一筆事件永遠卡住生成」。"""
+    if not snap:
+        return False
+    resets_at = snap.get("resets_at")
+    if resets_at and now >= float(resets_at):
+        return False
+    if not resets_at and now - float(snap.get("captured_at") or 0) > _FIVE_HOURS:
+        return False
+    if snap.get("status") not in ("allowed_warning", "rejected"):
+        return False
+    return snap.get("overage_status") != "allowed"
+
+
+def _usage_cooldown_seconds(snap: dict, now: float) -> int:
+    """撞額度後該睡多久：有 resets_at 睡到重置（夾在 60s~1h），沒有就用固定冷卻。"""
+    resets_at = snap.get("resets_at")
+    if resets_at:
+        return int(min(max(float(resets_at) - now, 60), _USAGE_COOLDOWN_MAX))
+    return _USAGE_LIMIT_COOLDOWN
 # 每輪文章/分析批次改由 config.json 控（settings.draft_article_batch / draft_analysis_batch，
 # 每輪重讀免重啟）；並發上限走 settings.draft_generation_concurrency
 
@@ -181,6 +212,13 @@ async def _leiden_auto_draft_worker():
                 continue
             if _processing_paused() or not ai_backend_available():
                 continue
+            from app.services.ai.claude_code_client import get_rate_limit_snapshot
+            if settings.draft_pause_on_usage_warning and _usage_guard_active(
+                    get_rate_limit_snapshot(), time.time()):
+                _auto_draft_status["last_error"] = (
+                    "Claude 額度接近上限，自動生成先讓路（把剩餘額度留給你的對話與分析；"
+                    "額度重置後自動續跑）")
+                continue
             _auto_draft_status["running"] = True
             from app.workers.tasks.leiden_draft import run_auto_generation
             result = await run_auto_generation(
@@ -196,9 +234,10 @@ async def _leiden_auto_draft_worker():
             # 使用者只看到永遠 running、草稿數不動，完全無從得知原因。
             _auto_draft_status["last_error"] = result.get("last_error")
             if result.get("usage_limited"):
-                cooldown = _USAGE_LIMIT_COOLDOWN
+                # 撞牆的那次呼叫已把 RateLimitEvent 記進快照，可拿 resets_at 精準睡
+                cooldown = _usage_cooldown_seconds(get_rate_limit_snapshot(), time.time())
                 logger.warning("自動生成：Claude 用量達上限，冷卻 %d 分鐘後再試",
-                               _USAGE_LIMIT_COOLDOWN // 60)
+                               cooldown // 60)
             if made or result.get("analyses_made"):
                 logger.info("自動生成：文章 %s 篇、分析 %s 篇（Leiden）",
                             made, result.get("analyses_made", 0))

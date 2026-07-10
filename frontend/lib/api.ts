@@ -235,6 +235,17 @@ export const api = {
         now_generating: string[];
         /** 上一輪生成的最後一筆錯誤（null＝上輪全部成功）；額度耗盡、逾時等原因會出現在這 */
         last_error: string | null;
+        /** 訂閱額度快照（null＝後端啟動後還沒有 LLM 呼叫） */
+        usage: {
+          status: string | null;
+          rate_limit_type: string | null;
+          utilization: number | null;
+          resets_at: number | null;
+          overage_status: string | null;
+          captured_at: number;
+        } | null;
+        /** 額度警戒讓路中：接近上限時自動生成暫停，把額度留給互動工作 */
+        usage_paused: boolean;
         poll_seconds: number;
       }>("/api/v1/drafts/auto-generation/status"),
     generateAnalysis: () =>

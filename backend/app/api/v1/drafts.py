@@ -375,16 +375,22 @@ async def get_auto_generation_status():
 
     含開關、成熟主題待生成數，以及背景 worker 心跳（上次/下次掃描、是否生成中、
     本次啟動累計生成數）。掃描為純唯讀計數，不呼叫 LLM、不寫 DB。"""
+    import time as _time
     from app.workers.tasks.leiden_draft import scan_status, DEFAULT_MIN_NOTES
     from app.workers.queue_manager import (
-        get_auto_draft_status, get_now_generating, _AUTO_DRAFT_POLL,
+        get_auto_draft_status, get_now_generating, _usage_guard_active, _AUTO_DRAFT_POLL,
     )
+    from app.services.ai.claude_code_client import get_rate_limit_snapshot
     try:
         counts = await scan_status(min_notes=DEFAULT_MIN_NOTES)
     except Exception as exc:
         logger.warning("auto-generation status 掃描失敗：%s", exc)
         counts = {"eligible_pairs": 0, "already_done": 0, "pending": 0}
     hb = get_auto_draft_status()
+    snap = get_rate_limit_snapshot()
+    usage_paused = bool(
+        settings.draft_pause_on_usage_warning and _usage_guard_active(snap, _time.time())
+    )
     return {
         "enabled": settings.auto_article_generation,
         "eligible_pairs": counts["eligible_pairs"],
@@ -399,6 +405,10 @@ async def get_auto_generation_status():
         # 上一輪生成的最後一筆錯誤（None＝上輪全部成功）。額度耗盡、逾時等原因
         # 都會出現在這裡，讓前台能解釋「為什麼開著卻沒有新文章」。
         "last_error": hb["last_error"],
+        # 訂閱額度快照（CLI 每次呼叫回報；null＝本次啟動後還沒有 LLM 呼叫）
+        # 與「額度警戒讓路中」旗標——警戒時自動生成暫停，把額度留給互動工作
+        "usage": snap or None,
+        "usage_paused": usage_paused,
         "poll_seconds": _AUTO_DRAFT_POLL,
     }
 

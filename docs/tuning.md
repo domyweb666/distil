@@ -145,6 +145,15 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 
 **注**：背景批量生成與使用者互動用的 Claude Code 共用同一個 Max/Pro 訂閱，同時跑多個 claude.exe 會互相拖慢。機器閒時（沒在互動用 Claude）生成最快。
 
+**額度防護旋鈕（2026-07-11 新增，起因：額度耗盡三天零產出）**：
+
+| 旋鈕 | 預設 | 說明 |
+| --- | --- | --- |
+| `draft_pause_on_usage_warning` | `true` | CLI 回報額度警戒（`allowed_warning`/`rejected` 且加購額度不可用）時，自動生成整輪讓路，把剩餘額度留給互動工作。警戒判斷靠最近一次 RateLimitEvent 快照（`get_rate_limit_snapshot`），重置時間過了自動解除。設 `false` 恢復「燒到撞牆為止」。 |
+| `_USAGE_LIMIT_COOLDOWN` | `1800`（常數） | 撞額度上限後的冷卻秒數（快照沒有 resets_at 時用）。有 resets_at 改精準冷卻：睡到重置時間，上限 1h 再確認一次。 |
+
+額度撞牆的症狀與排查 SOP 見 `docs/lessons_learned.md`「訂閱額度耗盡」條目。
+
 ---
 
 ## 2.5 混合召回（向量 + pg_trgm 關鍵字）

@@ -28,7 +28,35 @@ class ClaudeUsageLimitError(RuntimeError):
     """Claude 訂閱用量達上限（rate limit status == rejected）。
 
     撞到時 CLI 不會回錯、只會無聲重試到天荒地老（長輸出呼叫因此像卡死，
-    2026-07-08~11 自動生成零產出的真因）。改成立刻拋錯，讓上層跳過並冷卻。"""
+    2026-07-08~11 自動生成零產出的真因）。改成立刻拋錯，讓上層跳過並冷卻。
+    `resets_at`（unix ts，可為 None）給 worker 算精準冷卻用。"""
+
+    def __init__(self, message: str, resets_at: int | None = None):
+        super().__init__(message)
+        self.resets_at = resets_at
+
+
+# 最新一次 RateLimitEvent 的快照（跨 run_once / run_stream 共用）。
+# CLI 每次呼叫都會回報額度狀態，這裡留最後一筆給 worker 做「撞牆前讓路」判斷、
+# 給狀態端點做前台額度顯示。純記憶體，重啟歸零。
+_latest_rate_limit: dict = {}
+
+
+def _record_rate_limit(ri: Any) -> None:
+    import time as _time
+    _latest_rate_limit.update({
+        "status": ri.status,
+        "rate_limit_type": ri.rate_limit_type,
+        "utilization": ri.utilization,
+        "resets_at": ri.resets_at,
+        "overage_status": ri.overage_status,
+        "captured_at": _time.time(),
+    })
+
+
+def get_rate_limit_snapshot() -> dict:
+    """最近一次 CLI 回報的額度狀態（空 dict＝本次啟動後還沒有任何 LLM 呼叫）。"""
+    return dict(_latest_rate_limit)
 
 # SDK「Control request timeout: initialize」= CLI subprocess 起不來（併發搶資源），
 # 發生在任何 token 產生之前，重試安全。實例：2026-07-02 風格潤飾在背景 worker
@@ -118,6 +146,7 @@ async def run_once(
                                 parts.append(block.text)
                     elif isinstance(msg, RateLimitEvent):
                         ri = msg.rate_limit_info
+                        _record_rate_limit(ri)
                         if ri.status == "rejected":
                             reset = ""
                             if ri.resets_at:
@@ -125,7 +154,8 @@ async def run_once(
                                 reset = _dt.datetime.fromtimestamp(ri.resets_at).strftime(
                                     "，%m/%d %H:%M 重置")
                             raise ClaudeUsageLimitError(
-                                f"Claude 用量已達上限（{ri.rate_limit_type or 'rate limit'}）{reset}"
+                                f"Claude 用量已達上限（{ri.rate_limit_type or 'rate limit'}）{reset}",
+                                resets_at=ri.resets_at,
                             )
                         if ri.overage_status == "rejected":
                             logger.warning(
@@ -218,6 +248,9 @@ async def run_stream(
             for block in msg.content:
                 if isinstance(block, TextBlock):
                     yield block.text
+        elif isinstance(msg, RateLimitEvent):
+            # 聊天呼叫也更新額度快照（只記錄不攔截：串流失敗使用者當場看得到）
+            _record_rate_limit(msg.rate_limit_info)
         elif isinstance(msg, ResultMessage) and msg.is_error:
             raise RuntimeError(
                 f"Claude Code SDK returned error: {msg.errors or msg.result}"

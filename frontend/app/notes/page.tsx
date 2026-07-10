@@ -139,6 +139,14 @@ function NotesPageContent() {
   // 2026-07-08 教訓：額度用完時後端每篇都失敗，前台卻顯示一切正常，
   // 使用者只看到「開著卻永遠沒有新文章」，完全無從得知原因。
   const autoErrorLine = useMemo<string | null>(() => {
+    // 額度警戒讓路：優先於一般錯誤顯示（這是刻意的暫停，不是故障）
+    if (autoOn && autoStatus?.usage_paused) {
+      const resetAt = autoStatus.usage?.resets_at;
+      const when = resetAt
+        ? `（約 ${new Date(resetAt * 1000).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 重置）`
+        : "";
+      return `Claude 額度接近上限，自動生成先讓路，把額度留給你的對話與分析${when}`;
+    }
     const err = autoStatus?.last_error;
     if (!autoOn || !err) return null;
     const s = err.toLowerCase();

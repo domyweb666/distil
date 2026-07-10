@@ -461,6 +461,14 @@ class Settings:
         return str(get_setting("draft_auto_length", "")).strip().lower() in ("1", "true", "yes", "on")
 
     @property
+    def draft_pause_on_usage_warning(self) -> bool:
+        """訂閱額度進入警戒（CLI 回報 allowed_warning 且加購額度不可用）時，
+        自動生成是否讓路暫停。預設 True：把最後一段額度留給使用者的互動工作
+        （Claude Code 對話與後端共用同一額度池；2026-07-11 教訓——自動生成
+        把額度燒光，互動工作跟著全斷三天）。設 False 恢復「燒到撞牆為止」。"""
+        return str(get_setting("draft_pause_on_usage_warning", "true")).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
     def claude_call_timeout_seconds(self) -> float:
         """單次 Claude Code 呼叫（run_once）的逾時秒數。用 anyio.move_on_after 實作，
         逾時就放棄該次、讓上層跳過並在下輪重試，避免一個卡住的 claude.exe 凍結整個生成。
