@@ -231,6 +231,8 @@ export const api = {
         last_run_at: string | null;
         next_run_at: string | null;
         generated_session: number;
+        /** 現在正在生成的主題名（可能多篇並發；空陣列代表此刻無文章在跑） */
+        now_generating: string[];
         poll_seconds: number;
       }>("/api/v1/drafts/auto-generation/status"),
     generateAnalysis: () =>

@@ -107,6 +107,26 @@ _auto_draft_status: dict = {
 }
 
 
+# 正在生成中的文章主題名（marker -> 顯示名）。concurrency>1 時可同時有多篇，故用 dict。
+# 純記憶體，只為讓筆記頁狀態列即時攤出「現在正在跑哪一篇」，重啟歸零。
+_now_generating: dict[str, str] = {}
+
+
+def mark_topic_generating(marker: str, label: str) -> None:
+    """認領一篇文章開始生成：把主題名登記進「正在生成」清單（狀態列即時顯示）。"""
+    _now_generating[marker] = label
+
+
+def clear_topic_generating(marker: str) -> None:
+    """一篇文章生成結束（成功/失敗/逾時皆呼叫）：從「正在生成」清單移除。"""
+    _now_generating.pop(marker, None)
+
+
+def get_now_generating() -> list[str]:
+    """目前正在生成的文章主題名（依登記順序）。"""
+    return list(_now_generating.values())
+
+
 def get_auto_draft_status() -> dict:
     """回傳自動生成 worker 的即時心跳（供 /drafts/auto-generation/status 端點）。"""
     return dict(_auto_draft_status)

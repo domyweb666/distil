@@ -121,12 +121,29 @@ function NotesPageContent() {
   const autoStatusLine = useMemo<string>(() => {
     if (!autoOn) return "關閉中：不會自動生成。";
     if (!autoStatus) return "開啟中：讀取狀態…";
-    if (autoStatus.running) return `生成中…（本次啟動已生成 ${autoStatus.generated_session} 篇）`;
+    if (autoStatus.running) {
+      const now = autoStatus.now_generating ?? [];
+      const done = `本次啟動已生成 ${autoStatus.generated_session} 篇`;
+      // 把後台正在跑的主題名攤到前台：一篇顯示題名，多篇顯示第一篇＋還有幾篇
+      if (now.length === 1) return `正在生成：${now[0]}（${done}）`;
+      if (now.length > 1) return `正在生成：${now[0]} 等 ${now.length} 篇（${done}）`;
+      return `生成中…（${done}）`;
+    }
     const when = autoStatus.next_run_at ? formatClock(autoStatus.next_run_at) : "";
     const mins = autoStatus.poll_seconds ? Math.round(autoStatus.poll_seconds / 60) : 0;
     if (autoStatus.pending > 0)
       return `排隊中：${autoStatus.pending} 個成熟主題待生成${when ? ` · 下次自動掃描約 ${when}` : ""}`;
     return `已追平：成熟主題都生成過了${mins ? `，每 ${mins} 分自動巡查新主題` : ""}${when ? `（下次約 ${when}）` : ""}`;
+  }, [autoOn, autoStatus]);
+  // 進度條資料：已生成 vs（已生成＋待生成）= 成熟主題被寫成文章的整體完成度。
+  // 每完成一篇，下次輪詢 already_done +1、pending −1，條就往前走一格。
+  const autoProgress = useMemo(() => {
+    if (!autoOn || !autoStatus) return null;
+    const done = autoStatus.already_done ?? 0;
+    const pending = autoStatus.pending ?? 0;
+    const total = done + pending;
+    if (total <= 0) return null;
+    return { done, pending, total, pct: Math.round((done / total) * 100), running: autoStatus.running };
   }, [autoOn, autoStatus]);
 
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
@@ -304,16 +321,41 @@ function NotesPageContent() {
         style={{ border: "1px solid var(--line-2)" }}
       >
         <span
-          className="material-symbols-outlined shrink-0"
+          className={`material-symbols-outlined shrink-0${autoStatus?.running ? " animate-spin" : ""}`}
           style={{ fontSize: 20, color: autoOn ? "var(--accent)" : "var(--ink-4)" }}
         >
-          {autoOn ? "auto_awesome" : "auto_awesome_off"}
+          {!autoOn ? "auto_awesome_off" : autoStatus?.running ? "progress_activity" : "auto_awesome"}
         </span>
         <div className="flex-1 min-w-0">
           <div className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>自動把筆記變成文章</div>
           <div className="text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
             {autoStatusLine}
           </div>
+          {/* 進度條：讓「有沒有在跑」看得見——生成中圖示轉圈，每完成一篇這條就往前走 */}
+          {autoProgress && (
+            <div className="mt-1.5 flex items-center gap-2">
+              <div
+                className="flex-1 h-1.5 rounded-full overflow-hidden"
+                style={{ background: "var(--line)" }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-700"
+                  style={{
+                    width: `${autoProgress.pct}%`,
+                    background: "var(--accent)",
+                    opacity: autoProgress.running ? 1 : 0.65,
+                  }}
+                />
+              </div>
+              <span
+                className="text-[11px] tabular-nums shrink-0"
+                style={{ color: "var(--ink-4)" }}
+                title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}
+              >
+                {autoProgress.done}/{autoProgress.total}（{autoProgress.pct}%）
+              </span>
+            </div>
+          )}
         </div>
         {autoOn && (
           <button

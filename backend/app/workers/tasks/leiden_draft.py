@@ -172,6 +172,12 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
                        if threshold > 0 and len(notes_for_ai) < threshold
                        else _settings.draft_model)
 
+        # 登記「正在生成」主題名，讓筆記頁狀態列即時攤出現在跑的是哪一篇（標題要 LLM 回來才有，
+        # 這裡先用子題名／領域名當顯示名）。marker 在 finally 一併釋放。
+        from app.workers.queue_manager import mark_topic_generating
+        gen_label = sub_name or dom_name or f"主題 {domain_idx}-{subtopic_idx}"
+        mark_topic_generating(marker, gen_label)
+
         stats: dict = {}
         generated = await ai_generate(notes_for_ai, token_stats=stats, model=draft_model)
         if stats:
@@ -196,6 +202,8 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
         return {**base, "generated": True, "title": generated["title"]}
     finally:
         _INFLIGHT_ARTICLE_MARKERS.discard(marker)
+        from app.workers.queue_manager import clear_topic_generating
+        clear_topic_generating(marker)
 
 
 async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,

@@ -372,7 +372,9 @@ async def get_auto_generation_status():
     含開關、成熟主題待生成數，以及背景 worker 心跳（上次/下次掃描、是否生成中、
     本次啟動累計生成數）。掃描為純唯讀計數，不呼叫 LLM、不寫 DB。"""
     from app.workers.tasks.leiden_draft import scan_status, DEFAULT_MIN_NOTES
-    from app.workers.queue_manager import get_auto_draft_status, _AUTO_DRAFT_POLL
+    from app.workers.queue_manager import (
+        get_auto_draft_status, get_now_generating, _AUTO_DRAFT_POLL,
+    )
     try:
         counts = await scan_status(min_notes=DEFAULT_MIN_NOTES)
     except Exception as exc:
@@ -388,6 +390,8 @@ async def get_auto_generation_status():
         "last_run_at": hb["last_run_at"],
         "next_run_at": hb["next_run_at"],
         "generated_session": hb["generated_session"],
+        # 現在正在生成的主題名（可能多篇並發）；空清單代表這一刻沒有文章在跑
+        "now_generating": get_now_generating(),
         "poll_seconds": _AUTO_DRAFT_POLL,
     }
 
