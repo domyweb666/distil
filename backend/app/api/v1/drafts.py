@@ -322,7 +322,8 @@ async def generate_leiden(body: LeidenGenIn):
     if to_gen > 0:
         async def _bg():
             from app.workers.queue_manager import (
-                mark_manual_generation_start, mark_manual_generation_end, bump_generated_session,
+                mark_manual_generation_start, mark_manual_generation_end,
+                bump_generated_session, set_last_generation_error,
             )
             # 更新共用心跳，讓筆記頁狀態列即時顯示「生成中…（已生成 N 篇）」，計數不再卡 0
             mark_manual_generation_start()
@@ -335,9 +336,12 @@ async def generate_leiden(body: LeidenGenIn):
                 )
                 made = sum(1 for r in res.get("results", []) if r.get("generated"))
                 bump_generated_session(made)
+                errs = [r.get("error") for r in res.get("results", []) if r.get("error")]
+                set_last_generation_error(errs[-1] if errs else None)
                 logger.info("Leiden 手動生成完成 %s 篇（min_notes=%s, limit=%s, 並發=%s）",
                             made, min_notes, body.limit, concurrency)
             except Exception as exc:  # 背景任務例外要自己吞＋記錄，否則靜默丟失
+                set_last_generation_error(str(exc))
                 logger.error("Leiden 草稿背景生成失敗：%s", exc)
             finally:
                 mark_manual_generation_end()
@@ -392,6 +396,9 @@ async def get_auto_generation_status():
         "generated_session": hb["generated_session"],
         # 現在正在生成的主題名（可能多篇並發）；空清單代表這一刻沒有文章在跑
         "now_generating": get_now_generating(),
+        # 上一輪生成的最後一筆錯誤（None＝上輪全部成功）。額度耗盡、逾時等原因
+        # 都會出現在這裡，讓前台能解釋「為什麼開著卻沒有新文章」。
+        "last_error": hb["last_error"],
         "poll_seconds": _AUTO_DRAFT_POLL,
     }
 
@@ -416,7 +423,7 @@ async def set_auto_generation(body: AutoGenIn):
         import asyncio
         from app.workers.queue_manager import (
             mark_manual_generation_start, mark_manual_generation_end,
-            bump_generated_session, _AUTO_DRAFT_CALL_TIMEOUT,
+            bump_generated_session, set_last_generation_error, _AUTO_DRAFT_CALL_TIMEOUT,
         )
         from app.workers.tasks.leiden_draft import run_auto_generation
 
@@ -429,8 +436,10 @@ async def set_auto_generation(body: AutoGenIn):
                     call_timeout=_AUTO_DRAFT_CALL_TIMEOUT,
                 )
                 bump_generated_session(res.get("articles_made", 0) or 0)
+                set_last_generation_error(res.get("last_error"))
                 logger.info("開啟自動生成→即時觸發：文章 %s 篇", res.get("articles_made", 0))
             except Exception as exc:
+                set_last_generation_error(str(exc))
                 logger.error("開啟自動生成後的即時觸發失敗：%s", exc)
             finally:
                 mark_manual_generation_end()

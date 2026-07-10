@@ -34,6 +34,23 @@ def _marker(domain_idx: int, subtopic_idx: int) -> str:
     return f"leiden-{domain_idx}-sub-{subtopic_idx}"
 
 
+# Claude 訂閱用量耗盡時 CLI 回的錯誤字樣（實例：2026-07-08 "You're out of extra usage ·
+# resets Jul 11, 2pm"，當時每 3 秒失敗一輪、前台卻顯示一切正常）。撞到代表本輪剩下
+# 每一篇都會同樣失敗：立刻收手並回報 usage_limited，讓 worker 冷卻、前台看得到原因。
+_USAGE_LIMIT_MARKERS = (
+    "out of extra usage", "usage limit reached", "hit your usage limit", "rate limit",
+    "用量已達上限",
+)
+
+
+def _is_usage_limit_error(exc: BaseException) -> bool:
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+    if isinstance(exc, ClaudeUsageLimitError):
+        return True
+    msg = str(exc).lower()
+    return any(m in msg for m in _USAGE_LIMIT_MARKERS)
+
+
 async def _markers_with_type(db, draft_type: str) -> set[str]:
     """已生過指定 draft_type 的 Leiden marker 集合（marker 出現在 cluster_ids 任一位置）。"""
     from app.models.draft import Draft
@@ -409,9 +426,9 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
             async with sem:
                 try:
                     return await generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=chain)
-                except Exception as exc:  # 單篇失敗不拖垮整批
+                except Exception as exc:  # 單篇失敗不拖垮整批；error 帶回去讓心跳/前台看得到原因
                     logger.error("Leiden 配對 (%s,%s) 生成失敗：%s", d, s, exc)
-                    return {"domain": d, "subtopic": s, "generated": False}
+                    return {"domain": d, "subtopic": s, "generated": False, "error": str(exc)}
 
         results = await asyncio.gather(*[_one(d, s) for d, s in candidates])
 
@@ -531,6 +548,10 @@ async def run_auto_generation(
 
     pairs = [(int(d), int(s)) for d, s, *_ in rows]
 
+    # 本輪失敗收集：worker 心跳靠這個把「每篇都在失敗」攤到前台（不再吞掉只寫 log）。
+    errors: list[str] = []
+    usage_limited = {"hit": False}
+
     async def _guarded(coro, tag: str, d: int, s: int, timeout):
         # 不再用 asyncio.wait_for 包：claude-agent-sdk 底層是 anyio，用 asyncio.wait_for
         # 把它的 query() 丟到另一個 task 跑會破壞 anyio 的 cancel scope / task group，
@@ -539,7 +560,13 @@ async def run_auto_generation(
         try:
             return await coro
         except Exception as exc:
-            logger.error("Leiden %s (%s,%s) failed: %s", tag, d, s, exc)
+            errors.append(f"{tag} ({d},{s}): {exc}")
+            if _is_usage_limit_error(exc):
+                usage_limited["hit"] = True
+                logger.warning("Leiden %s (%s,%s) 撞到 Claude 用量上限，本輪剩餘配對不再嘗試：%s",
+                               tag, d, s, exc)
+            else:
+                logger.error("Leiden %s (%s,%s) failed: %s", tag, d, s, exc)
         return None
 
     # ── Phase A：文章優先（有界並發，快速把文章冒出來）──
@@ -550,6 +577,8 @@ async def run_auto_generation(
 
     async def _one_article(d: int, s: int):
         async with sem:
+            if usage_limited["hit"]:
+                return None  # 用量已耗盡，這輪不再白燒 claude.exe
             return await _guarded(
                 generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=False),
                 "article", d, s, call_timeout,
@@ -579,6 +608,8 @@ async def run_auto_generation(
         cands.sort(key=lambda c: 0 if (c[2] & {"gap", "contradiction"}) else 1)
         async def _one_backfill(d: int, s: int, missing: set[str]):
             async with sem:  # 與文章共用同一個並發上限：draft_generation_concurrency
+                if usage_limited["hit"]:
+                    return None
                 return await _guarded(
                     backfill_analyses_for_pair(d, s, missing),
                     "analyses", d, s, (call_timeout * 3 if call_timeout else None),
@@ -595,4 +626,7 @@ async def run_auto_generation(
         "articles_made": articles_made,
         "analyses_made": analyses_made,
         "articles_pending": max(0, len(need_article) - articles_made),
+        "errors": len(errors),
+        "last_error": errors[-1] if errors else None,
+        "usage_limited": usage_limited["hit"],
     }

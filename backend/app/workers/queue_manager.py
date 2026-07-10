@@ -93,6 +93,8 @@ async def _leiden_maintenance_worker():
 
 _AUTO_DRAFT_POLL = 180          # 每 3 分鐘巡一次（原 30 分太久，感覺像沒在動）
 _AUTO_DRAFT_CALL_TIMEOUT = 240  # 單次生成的 wall-clock 逾時（秒）；卡住就跳過、下輪重試
+_USAGE_LIMIT_COOLDOWN = 1800    # 撞到 Claude 用量上限後的冷卻秒數：額度沒回來前每輪都會
+                                # 全滅，密集重試只是白 spawn claude.exe（2026-07-08 實例）
 # 每輪文章/分析批次改由 config.json 控（settings.draft_article_batch / draft_analysis_batch，
 # 每輪重讀免重啟）；並發上限走 settings.draft_generation_concurrency
 
@@ -145,6 +147,11 @@ def bump_generated_session(n: int) -> None:
     _auto_draft_status["generated_session"] += max(0, int(n))
 
 
+def set_last_generation_error(err: str | None) -> None:
+    """手動觸發路徑也把最後一筆錯誤寫進心跳（None＝清除），與自動 worker 一致。"""
+    _auto_draft_status["last_error"] = err
+
+
 def mark_manual_generation_end() -> None:
     """手動生成結束：清掉「生成中」並更新上次生成時間。"""
     _auto_draft_status["running"] = False
@@ -165,8 +172,10 @@ async def _leiden_auto_draft_worker():
     """
     from app.config import settings, ai_backend_available
     _auto_draft_status["next_run_at"] = _iso_from_now(_AUTO_DRAFT_POLL)
+    cooldown = 0
     while True:
-        await asyncio.sleep(_AUTO_DRAFT_POLL)
+        await asyncio.sleep(_AUTO_DRAFT_POLL + cooldown)
+        cooldown = 0
         try:
             if not settings.auto_article_generation:
                 continue
@@ -182,7 +191,14 @@ async def _leiden_auto_draft_worker():
             made = result.get("articles_made", 0) or 0
             _auto_draft_status["generated_session"] += made
             _auto_draft_status["last_run_at"] = _iso_from_now()
-            _auto_draft_status["last_error"] = None
+            # 單篇失敗不再被吞掉：最後一筆錯誤攤到心跳（前台狀態列看得到）。
+            # 2026-07-08 教訓：額度耗盡時每篇都失敗，這裡卻回報「無錯誤」，
+            # 使用者只看到永遠 running、草稿數不動，完全無從得知原因。
+            _auto_draft_status["last_error"] = result.get("last_error")
+            if result.get("usage_limited"):
+                cooldown = _USAGE_LIMIT_COOLDOWN
+                logger.warning("自動生成：Claude 用量達上限，冷卻 %d 分鐘後再試",
+                               _USAGE_LIMIT_COOLDOWN // 60)
             if made or result.get("analyses_made"):
                 logger.info("自動生成：文章 %s 篇、分析 %s 篇（Leiden）",
                             made, result.get("analyses_made", 0))
@@ -191,7 +207,7 @@ async def _leiden_auto_draft_worker():
             logger.error("Leiden auto-draft worker error: %s", exc)
         finally:
             _auto_draft_status["running"] = False
-            _auto_draft_status["next_run_at"] = _iso_from_now(_AUTO_DRAFT_POLL)
+            _auto_draft_status["next_run_at"] = _iso_from_now(_AUTO_DRAFT_POLL + cooldown)
 
 
 async def enqueue(note_id: str):

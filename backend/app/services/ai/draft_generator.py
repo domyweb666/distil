@@ -5,7 +5,7 @@ import logging
 import re
 
 from app.config import settings
-from app.services.ai.claude_code_client import run_once, _record_llm_tokens
+from app.services.ai.claude_code_client import run_once, _record_llm_tokens, ClaudeUsageLimitError
 from app.services.ai.llm_prompts import (
     DRAFT_GENERATION_PROMPT,
     GAP_ANALYSIS_PROMPT,
@@ -123,6 +123,12 @@ async def _generate_with_prompt(
             label, title, len(notes_slice), effective_model,
         )
         return {"title": title, "content": content}
+    except (ClaudeUsageLimitError, TimeoutError) as exc:
+        # 額度耗盡 / 逾時要往上拋，讓 worker 記進心跳（last_error）並對額度冷卻。
+        # 吞成 None 的話，前台只看得到「永遠 running、草稿數不動」卻無從得知原因
+        # （2026-07-08~11 額度耗盡三天查不到根因的主因）。呼叫端皆有 try/except 隔離。
+        logger.error(f"{label} generation failed: {exc}")
+        raise
     except Exception as exc:
         logger.error(f"{label} generation failed: {exc}")
         return None

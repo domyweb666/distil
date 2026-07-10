@@ -233,6 +233,8 @@ export const api = {
         generated_session: number;
         /** 現在正在生成的主題名（可能多篇並發；空陣列代表此刻無文章在跑） */
         now_generating: string[];
+        /** 上一輪生成的最後一筆錯誤（null＝上輪全部成功）；額度耗盡、逾時等原因會出現在這 */
+        last_error: string | null;
         poll_seconds: number;
       }>("/api/v1/drafts/auto-generation/status"),
     generateAnalysis: () =>

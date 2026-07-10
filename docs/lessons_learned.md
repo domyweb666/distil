@@ -7,6 +7,19 @@
 
 ## 🔴 Model / API
 
+### 訂閱額度耗盡 → 生成「無聲空轉」三天查不到根因（2026-07-08~11）
+
+- **現象**：自動生成開關開著、`now_generating` 有主題、claude.exe 有 spawn，但草稿數永遠不動、前台顯示「無錯誤」
+- **根因**：Claude 訂閱額度耗盡（`You're out of extra usage · resets ...`）。兩種表現：
+  1. CLI 直接回錯（log 有 `Draft generation failed`，但被 `_guarded` 吞掉、心跳 last_error 沒寫）
+  2. CLI 無聲重試、長輸出停擺（SystemMessage + RateLimitEvent 後零輸出直到 timeout）；**小 prompt 能過、長生成跑不完**，所以像「卡死」
+- **排查 SOP**（生成零產出時，順序執行）：
+  1. 先直接打最小 CLI 呼叫分辨額度/環境 vs 程式：`backend\.venv\...\_bundled\claude.exe -p "回覆OK"`
+  2. 再用 SDK 探 RateLimitEvent payload（`overage_status=rejected` + `out_of_credits` = 額度耗盡）
+  3. 看 log 時**確認檔案 LastWriteTime**，別 tail 到已被 rotate/reload 換掉的死檔（就是這步誤導了整整一個 session）
+- **防護**（2026-07-11 落地）：`run_once` 遇 RateLimitEvent status=rejected 拋 `ClaudeUsageLimitError`；`run_auto_generation` 回傳 `last_error/usage_limited`、撞額度整輪收手；worker 冷卻 30 分；`/auto-generation/status` 與筆記頁狀態列顯示 last_error
+- **禁忌**：`draft_generator._generate_with_prompt` 對額度/逾時錯誤要 `raise` 不要吞成 `return None`，吞掉＝前台永遠查不到原因
+
 ### Anthropic 已下架 model ID → 404 `not_found_error`
 
 - **現象**：以前預設的 `claude-3-5-haiku-20241022`、`claude-3-5-sonnet-20241022` 現在呼叫會回 404

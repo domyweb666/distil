@@ -17,9 +17,18 @@ import shutil
 from typing import AsyncIterator, Any
 
 import anyio
-from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock
+from claude_agent_sdk import (
+    query, ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock, RateLimitEvent,
+)
 
 logger = logging.getLogger(__name__)
+
+
+class ClaudeUsageLimitError(RuntimeError):
+    """Claude 訂閱用量達上限（rate limit status == rejected）。
+
+    撞到時 CLI 不會回錯、只會無聲重試到天荒地老（長輸出呼叫因此像卡死，
+    2026-07-08~11 自動生成零產出的真因）。改成立刻拋錯，讓上層跳過並冷卻。"""
 
 # SDK「Control request timeout: initialize」= CLI subprocess 起不來（併發搶資源），
 # 發生在任何 token 產生之前，重試安全。實例：2026-07-02 風格潤飾在背景 worker
@@ -107,6 +116,22 @@ async def run_once(
                         for block in msg.content:
                             if isinstance(block, TextBlock):
                                 parts.append(block.text)
+                    elif isinstance(msg, RateLimitEvent):
+                        ri = msg.rate_limit_info
+                        if ri.status == "rejected":
+                            reset = ""
+                            if ri.resets_at:
+                                import datetime as _dt
+                                reset = _dt.datetime.fromtimestamp(ri.resets_at).strftime(
+                                    "，%m/%d %H:%M 重置")
+                            raise ClaudeUsageLimitError(
+                                f"Claude 用量已達上限（{ri.rate_limit_type or 'rate limit'}）{reset}"
+                            )
+                        if ri.overage_status == "rejected":
+                            logger.warning(
+                                "[run_once] 訂閱加購額度耗盡（overage rejected: %s）— "
+                                "長輸出可能極慢或逾時", ri.overage_disabled_reason,
+                            )
                     elif isinstance(msg, ResultMessage):
                         _record_llm_tokens(token_stats, msg)
                         if msg.is_error:

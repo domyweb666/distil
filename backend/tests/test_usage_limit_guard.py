@@ -1,0 +1,135 @@
+"""
+Smoke test：Claude 用量上限的偵測與回報防線。
+
+回歸情境（2026-07-08~11）：訂閱額度耗盡時有兩種表現——
+  (a) CLI 直接回錯 "You're out of extra usage · resets Jul 11, 2pm"
+  (b) CLI 無聲重試、長輸出呼叫像卡死，直到 timeout
+過去 run_auto_generation 的 _guarded 把每篇失敗吞掉只寫 log，worker 心跳
+last_error 永遠是 None → 前台顯示「running、無錯誤」但草稿數永遠不動。
+
+修正後：
+  - _is_usage_limit_error 能認出額度類錯誤（含 ClaudeUsageLimitError 與錯誤字樣）
+  - run_once 收到 RateLimitEvent(status=rejected) 立刻拋 ClaudeUsageLimitError
+  - run_auto_generation 回傳 last_error / errors / usage_limited，撞額度整輪收手
+
+執行：backend 目錄下 `./.venv/Scripts/python.exe -X utf8 -m pytest tests/test_usage_limit_guard.py -q`
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.services.ai.claude_code_client import ClaudeUsageLimitError
+from app.workers.tasks import leiden_draft as ld
+
+
+def test_is_usage_limit_error_matches_known_shapes():
+    # (a) CLI 直接回錯的字樣（2026-07-08 .uvicorn.log 實錄）
+    assert ld._is_usage_limit_error(RuntimeError(
+        "Claude Code SDK returned error: You're out of extra usage · resets Jul 11, 2pm"))
+    # run_once 主動拋的型別
+    assert ld._is_usage_limit_error(ClaudeUsageLimitError("Claude 用量已達上限（five_hour）"))
+    # 其他常見字樣
+    assert ld._is_usage_limit_error(RuntimeError("API rate limit exceeded"))
+    # 非額度錯誤不可誤判
+    assert not ld._is_usage_limit_error(RuntimeError("connection refused"))
+    assert not ld._is_usage_limit_error(TimeoutError("[run_once] Claude 呼叫超過 300s 未完成"))
+
+
+@pytest.mark.asyncio
+async def test_run_once_raises_on_rejected_rate_limit(monkeypatch):
+    from app.services.ai import claude_code_client as ccc
+    from claude_agent_sdk import RateLimitEvent
+    from claude_agent_sdk.types import RateLimitInfo
+
+    def fake_query(*, prompt, options):
+        async def gen():
+            yield RateLimitEvent(
+                rate_limit_info=RateLimitInfo(status="rejected", rate_limit_type="five_hour"),
+                uuid="u", session_id="s",
+            )
+        return gen()
+
+    monkeypatch.setattr(ccc, "query", fake_query)
+    with pytest.raises(ClaudeUsageLimitError):
+        await ccc.run_once("hi")
+
+
+@pytest.mark.asyncio
+async def test_run_auto_generation_surfaces_usage_limit(monkeypatch):
+    """撞額度：第一篇失敗後整輪收手，回傳 usage_limited + last_error。"""
+    calls = {"n": 0}
+
+    async def fake_generate(d, s, dry_run=True, chain=True):
+        calls["n"] += 1
+        raise ClaudeUsageLimitError("Claude 用量已達上限（five_hour），07/11 14:00 重置")
+
+    # DB 層 monkeypatch：三個成熟配對、全部未生成過
+    async def fake_markers(db, draft_type):
+        return set()
+
+    class _FakeResult:
+        def all(self):
+            return [(0, 1, 20), (2, 3, 15), (4, 5, 10)]
+
+    class _FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def execute(self, *a, **kw):
+            return _FakeResult()
+
+    monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
+    monkeypatch.setattr(ld, "_markers_with_type", fake_markers)
+    monkeypatch.setattr(ld, "AsyncSessionLocal", lambda: _FakeSession())
+
+    result = await ld.run_auto_generation(article_limit=3, analysis_limit=0)
+
+    assert result["usage_limited"] is True
+    assert result["errors"] >= 1
+    assert "用量已達上限" in (result["last_error"] or "")
+    assert result["articles_made"] == 0
+    # 並發下（semaphore 內先檢查旗標）最多前幾篇會真的打出去，
+    # 但旗標亮起後剩餘配對必須收手，不可 3 篇全打
+    assert calls["n"] <= 3
+
+
+@pytest.mark.asyncio
+async def test_run_auto_generation_clean_round_reports_no_error(monkeypatch):
+    """正常輪：last_error=None、usage_limited=False（心跳不殘留舊錯誤）。"""
+
+    async def fake_generate(d, s, dry_run=True, chain=True):
+        return {"domain": d, "subtopic": s, "generated": True, "title": "t"}
+
+    async def fake_markers(db, draft_type):
+        return set()
+
+    class _FakeResult:
+        def all(self):
+            return [(0, 1, 20)]
+
+    class _FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def execute(self, *a, **kw):
+            return _FakeResult()
+
+    monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
+    monkeypatch.setattr(ld, "_markers_with_type", fake_markers)
+    monkeypatch.setattr(ld, "AsyncSessionLocal", lambda: _FakeSession())
+
+    result = await ld.run_auto_generation(article_limit=1, analysis_limit=0)
+
+    assert result["articles_made"] == 1
+    assert result["usage_limited"] is False
+    assert result["last_error"] is None
+    assert result["errors"] == 0

@@ -135,6 +135,20 @@ function NotesPageContent() {
       return `排隊中：${autoStatus.pending} 個成熟主題待生成${when ? ` · 下次自動掃描約 ${when}` : ""}`;
     return `已追平：成熟主題都生成過了${mins ? `，每 ${mins} 分自動巡查新主題` : ""}${when ? `（下次約 ${when}）` : ""}`;
   }, [autoOn, autoStatus]);
+  // 上一輪生成的失敗原因（額度耗盡、逾時等）翻成人話攤在狀態列。
+  // 2026-07-08 教訓：額度用完時後端每篇都失敗，前台卻顯示一切正常，
+  // 使用者只看到「開著卻永遠沒有新文章」，完全無從得知原因。
+  const autoErrorLine = useMemo<string | null>(() => {
+    const err = autoStatus?.last_error;
+    if (!autoOn || !err) return null;
+    const s = err.toLowerCase();
+    if (s.includes("用量已達上限") || s.includes("out of extra usage")
+        || s.includes("usage limit") || s.includes("rate limit"))
+      return `Claude 用量已達上限，生成暫停中，額度重置後會自動續跑（${err.slice(0, 90)}）`;
+    if (err.includes("未完成，放棄本次"))
+      return "上一輪生成逾時（可能是額度受限或文章太長），稍後會自動重試";
+    return `上一輪生成失敗：${err.slice(0, 120)}`;
+  }, [autoOn, autoStatus]);
   // 進度條資料：已生成 vs（已生成＋待生成）= 成熟主題被寫成文章的整體完成度。
   // 每完成一篇，下次輪詢 already_done +1、pending −1，條就往前走一格。
   const autoProgress = useMemo(() => {
@@ -331,6 +345,15 @@ function NotesPageContent() {
           <div className="text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
             {autoStatusLine}
           </div>
+          {/* 失敗原因：不再無聲空轉——額度耗盡、逾時等原因直接攤在這裡 */}
+          {autoErrorLine && (
+            <div className="text-[12px] mt-0.5 flex items-start gap-1" style={{ color: "var(--warn)" }}>
+              <span className="material-symbols-rounded shrink-0" style={{ fontSize: 14, lineHeight: "16px" }}>
+                warning
+              </span>
+              <span className="min-w-0">{autoErrorLine}</span>
+            </div>
+          )}
           {/* 進度條：讓「有沒有在跑」看得見——生成中圖示轉圈，每完成一篇這條就往前走 */}
           {autoProgress && (
             <div className="mt-1.5 flex items-center gap-2">
