@@ -289,6 +289,13 @@ main[data-layout="with-pill"] {
   border-color: transparent;
 }
 
+/* 領域綜述（compilation）＝藍：由多篇子題文章往上合成的領域級長文 */
+.chip-comp {
+  color: #3f6fd4;
+  background: rgba(63, 111, 212, 0.12);
+  border-color: transparent;
+}
+
 /* 進度轉圈（progress_activity 圖示用）；原本只定義在 AnalysisDiagnostic 內，提為全域 */
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 

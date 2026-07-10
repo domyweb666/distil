@@ -94,6 +94,35 @@ def test_usage_cooldown_seconds():
     assert _usage_cooldown_seconds({}, now) == _USAGE_LIMIT_COOLDOWN
 
 
+class _FakeSession:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+def _patch_pair_state(monkeypatch, cov_rows):
+    """DB 層 monkeypatch：配對覆蓋率列 + 空的 meta/marker 狀態（全部未生成過）。"""
+    async def fake_cov_rows(db, min_notes):
+        return cov_rows
+
+    async def fake_note_map(db, min_notes):
+        return {}
+
+    async def fake_metaless(db, draft_type):
+        return set()
+
+    async def fake_covered(db, draft_type):
+        return set()
+
+    monkeypatch.setattr(ld, "_pair_coverage_rows", fake_cov_rows)
+    monkeypatch.setattr(ld, "_pair_note_map", fake_note_map)
+    monkeypatch.setattr(ld, "_metaless_markers", fake_metaless)
+    monkeypatch.setattr(ld, "_covered_note_ids", fake_covered)
+    monkeypatch.setattr(ld, "AsyncSessionLocal", lambda: _FakeSession())
+
+
 @pytest.mark.asyncio
 async def test_run_auto_generation_surfaces_usage_limit(monkeypatch):
     """撞額度：第一篇失敗後整輪收手，回傳 usage_limited + last_error。"""
@@ -103,27 +132,9 @@ async def test_run_auto_generation_surfaces_usage_limit(monkeypatch):
         calls["n"] += 1
         raise ClaudeUsageLimitError("Claude 用量已達上限（five_hour），07/11 14:00 重置")
 
-    # DB 層 monkeypatch：三個成熟配對、全部未生成過
-    async def fake_markers(db, draft_type):
-        return set()
-
-    class _FakeResult:
-        def all(self):
-            return [(0, 1, 20), (2, 3, 15), (4, 5, 10)]
-
-    class _FakeSession:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def execute(self, *a, **kw):
-            return _FakeResult()
-
     monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
-    monkeypatch.setattr(ld, "_markers_with_type", fake_markers)
-    monkeypatch.setattr(ld, "AsyncSessionLocal", lambda: _FakeSession())
+    # 三個成熟配對、覆蓋率 0（全部未生成過）
+    _patch_pair_state(monkeypatch, [(0, 1, 20, 0), (2, 3, 15, 0), (4, 5, 10, 0)])
 
     result = await ld.run_auto_generation(article_limit=3, analysis_limit=0)
 
@@ -141,28 +152,10 @@ async def test_run_auto_generation_clean_round_reports_no_error(monkeypatch):
     """正常輪：last_error=None、usage_limited=False（心跳不殘留舊錯誤）。"""
 
     async def fake_generate(d, s, dry_run=True, chain=True):
-        return {"domain": d, "subtopic": s, "generated": True, "title": "t"}
-
-    async def fake_markers(db, draft_type):
-        return set()
-
-    class _FakeResult:
-        def all(self):
-            return [(0, 1, 20)]
-
-    class _FakeSession:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def execute(self, *a, **kw):
-            return _FakeResult()
+        return {"domain": d, "subtopic": s, "generated": True, "articles": 1, "title": "t"}
 
     monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
-    monkeypatch.setattr(ld, "_markers_with_type", fake_markers)
-    monkeypatch.setattr(ld, "AsyncSessionLocal", lambda: _FakeSession())
+    _patch_pair_state(monkeypatch, [(0, 1, 20, 0)])
 
     result = await ld.run_auto_generation(article_limit=1, analysis_limit=0)
 

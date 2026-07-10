@@ -110,6 +110,8 @@ def _draft_dict_from_row(
         "note_count": note_count,
         "concept_score": round(concept_score, 1),
         "threshold_progress": round(threshold_progress, 3),
+        "meta": getattr(draft, "meta", None),
+        "is_stale": None,  # compilation 清單/單篇端點會另行填入
         "created_at": draft.created_at,
         "updated_at": draft.updated_at,
     }
@@ -334,7 +336,9 @@ async def generate_leiden(body: LeidenGenIn):
                     min_notes=min_notes, dry_run=False, limit=body.limit,
                     chain=False, concurrency=concurrency,
                 )
-                made = sum(1 for r in res.get("results", []) if r.get("generated"))
+                # 巨無霸配對會切塊生多篇，計「篇數」而非「配對數」
+                made = sum(r.get("articles", 1 if r.get("generated") else 0)
+                           for r in res.get("results", []))
                 bump_generated_session(made)
                 errs = [r.get("error") for r in res.get("results", []) if r.get("error")]
                 set_last_generation_error(errs[-1] if errs else None)
@@ -458,6 +462,67 @@ async def set_auto_generation(body: AutoGenIn):
     return {"enabled": bool(body.enabled)}
 
 
+# ── 領域綜述（compilation）────────────────────────────────
+
+@router.get("/compilations/status")
+async def get_compilations_status():
+    """每個「有子題文章」領域的綜述現況：文章數、是否達門檻、既有綜述與是否過期。
+
+    唯讀、不呼叫 LLM。給草稿頁「生成領域綜述」入口顯示可合成的領域。"""
+    from app.workers.tasks.domain_synthesis import compilation_status
+    items = await compilation_status()
+    return {"items": items, "min_articles": settings.compilation_min_articles}
+
+
+class CompilationGenIn(BaseModel):
+    domain_idx: int | None = None  # None = 自動挑最值得合成的領域（文章最多且缺綜述/已過期）
+
+
+@router.post("/generate-compilation")
+async def generate_compilation_endpoint(body: CompilationGenIn):
+    """生成（或重生）一篇領域綜述：把該領域的子題文章骨架合成領域級長文（背景執行）。
+
+    來源未變（fingerprint 相同）會直接跳過不燒 token；重生時舊綜述自動歸檔讓位。"""
+    import asyncio as _asyncio
+    from app.workers.tasks.domain_synthesis import (
+        generate_compilation_for_domain, pick_next_domain,
+    )
+
+    domain_idx = body.domain_idx
+    if domain_idx is None:
+        domain_idx = await pick_next_domain()
+        if domain_idx is None:
+            return {"queued": 0, "reason": "no_eligible_domain",
+                    "min_articles": settings.compilation_min_articles}
+
+    preview = await generate_compilation_for_domain(domain_idx, dry_run=True)
+    if preview.get("skipped"):
+        return {"queued": 0, "domain_idx": domain_idx, **preview}
+
+    async def _bg():
+        from app.workers.queue_manager import (
+            mark_manual_generation_start, mark_manual_generation_end,
+            bump_generated_session, set_last_generation_error,
+        )
+        mark_manual_generation_start()
+        try:
+            res = await generate_compilation_for_domain(domain_idx, dry_run=False)
+            if res.get("generated"):
+                bump_generated_session(1)
+            set_last_generation_error(res.get("error"))
+            logger.info("領域綜述背景生成完成：%s", res)
+        except Exception as exc:  # 背景任務例外要自己吞＋記錄，否則靜默丟失
+            set_last_generation_error(str(exc))
+            logger.error("領域綜述背景生成失敗：%s", exc)
+        finally:
+            mark_manual_generation_end()
+
+    _asyncio.create_task(_bg())
+    return {"queued": 1, "domain_idx": domain_idx,
+            "domain_name": preview.get("domain_name"),
+            "articles": preview.get("articles")}
+
+
 # ── CRUD ─────────────────────────────────────────────────
 
 @router.get("", response_model=DraftList)
@@ -492,11 +557,21 @@ async def list_drafts(
         if isinstance(raw, list):
             all_linked.extend(str(cid) for cid in raw)
     cluster_names = await _cluster_names_map(db, all_linked) if all_linked else {}
+    # compilation 清單順便標過期（一次算完整批，不逐篇查）
+    stale_map: dict[str, bool] = {}
+    if type == "compilation" and drafts:
+        from app.workers.tasks.domain_synthesis import stale_map_for_drafts
+        try:
+            stale_map = await stale_map_for_drafts()
+        except Exception as exc:
+            logger.warning("compilation stale map 計算失敗：%s", exc)
     items = []
     for d in drafts:
         row = _draft_dict_from_row(d, stats, cluster_names)
         row.pop("content", None)
         row["preview"] = _content_preview(d.content)
+        if d.id in stale_map:
+            row["is_stale"] = stale_map[d.id]
         items.append(row)
     return {"items": items, "total": int(total), "page": page, "size": size}
 
@@ -507,7 +582,14 @@ async def get_draft(draft_id: str, db: AsyncSession = Depends(get_db)):
     draft = result.scalar_one_or_none()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
-    return await _draft_to_out(draft, db)
+    out = await _draft_to_out(draft, db)
+    if (getattr(draft, "draft_type", "") or "") == "compilation":
+        from app.workers.tasks.domain_synthesis import stale_map_for_drafts
+        try:
+            out["is_stale"] = (await stale_map_for_drafts()).get(str(draft.id))
+        except Exception as exc:
+            logger.warning("compilation stale 計算失敗：%s", exc)
+    return out
 
 
 @router.get("/{draft_id}/related")

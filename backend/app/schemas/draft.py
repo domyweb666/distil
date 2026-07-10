@@ -20,6 +20,10 @@ class DraftOut(BaseModel):
     note_count: int = 0
     concept_score: float = 0.0
     threshold_progress: float = 0.0  # concept_score / article_threshold, clamped [0, 1]
+    # 生成溯源（Leiden 去重指紋 / compilation 來源），見 models/draft.py 的 meta 註解
+    meta: dict | None = None
+    # 只有 draft_type='compilation' 會填：來源子題文章集合已變（新增/重生/刪除）→ 可重新生成
+    is_stale: bool | None = None
     created_at: str
     updated_at: str
 
@@ -40,6 +44,7 @@ class DraftListItem(BaseModel):
     note_count: int = 0
     concept_score: float = 0.0
     threshold_progress: float = 0.0
+    is_stale: bool | None = None  # 只有 compilation 會填：來源子題文章已變 → 可重生
     created_at: str
     updated_at: str
 

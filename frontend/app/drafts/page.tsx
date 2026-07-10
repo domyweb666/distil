@@ -73,6 +73,7 @@ function typeLabel(t: DraftType | "all"): string {
     case "gap":           return "缺漏";
     case "contradiction": return "矛盾";
     case "insight":       return "抽象連結";
+    case "compilation":   return "領域綜述";
     default:              return "全部";
   }
 }
@@ -84,6 +85,7 @@ function typeChipClass(t: DraftType): string {
     case "gap":           return "chip-gap";      // 紫
     case "contradiction": return "chip-warn";     // 橘
     case "insight":       return "chip-ink";      // 深色
+    case "compilation":   return "chip-comp";     // 藍＝領域綜述（子題文章往上合成）
     default:              return "chip-accent";   // 文章＝綠
   }
 }
@@ -112,6 +114,12 @@ const DraftListRow = memo(function DraftListRow({
         <span className={`chip ${typeChipClass(d.draft_type)}`} style={{ fontSize: 10, padding: "1px 8px" }}>
           {typeLabel(d.draft_type)}
         </span>
+        {d.is_stale && (
+          <span className="chip chip-warn" style={{ fontSize: 10, padding: "1px 8px" }}
+            title="來源子題文章已新增或重生，可重新生成這篇綜述">
+            來源已更新
+          </span>
+        )}
         <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
           {formatAgo(d.updated_at)}
         </span>
@@ -564,6 +572,7 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
 const TYPE_FILTERS: { k: "all" | DraftType; l: string }[] = [
   { k: "all",           l: "全部"   },
   { k: "article",       l: "文章"   },
+  { k: "compilation",   l: "領域綜述" },
   { k: "gap",           l: "缺漏"   },
   { k: "contradiction", l: "矛盾"   },
   { k: "insight",       l: "抽象連結" },
@@ -752,22 +761,28 @@ export default function DraftsPage() {
     queryFn: () => api.drafts.listAll("insight"),
     staleTime: 30_000,
   });
+  const { data: compilations, isFetching: fp } = useQuery({
+    queryKey: ["drafts", "compilation"],
+    queryFn: () => api.drafts.listAll("compilation"),
+    staleTime: 30_000,
+  });
 
-  const isFetching = fa || fg || fc || fi;
+  const isFetching = fa || fg || fc || fi || fp;
 
   const allDrafts = useMemo(() => {
-    return [...(articles ?? []), ...(gaps ?? []), ...(contras ?? []), ...(insights ?? [])].sort(
+    return [...(articles ?? []), ...(compilations ?? []), ...(gaps ?? []), ...(contras ?? []), ...(insights ?? [])].sort(
       (x, y) => new Date(y.updated_at).getTime() - new Date(x.updated_at).getTime()
     );
-  }, [articles, gaps, contras, insights]);
+  }, [articles, compilations, gaps, contras, insights]);
 
   const visibleDrafts = useMemo(() => {
     if (filter === "all") return allDrafts;
     if (filter === "article") return articles ?? [];
+    if (filter === "compilation") return compilations ?? [];
     if (filter === "gap") return gaps ?? [];
     if (filter === "contradiction") return contras ?? [];
     return insights ?? [];
-  }, [filter, allDrafts, articles, gaps, contras, insights]);
+  }, [filter, allDrafts, articles, compilations, gaps, contras, insights]);
 
   // 穩定的 callback，讓 DraftListRow 的 memo 生效
   const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
@@ -956,11 +971,33 @@ export default function DraftsPage() {
     },
   });
 
-  // 生成期間定期刷新文章清單，生成好會自動冒出來
+  // 生成領域綜述：把該領域的子題文章骨架往上合成一篇領域級長文（背景執行）
+  const { mutate: generateCompilation, isPending: compiling } = useMutation({
+    mutationFn: () => api.drafts.generateCompilation(),
+    onSuccess: (res) => {
+      if (res.queued > 0) {
+        genStartedRef.current = Date.now();
+        setGenActive(true);
+        showToast(`開始合成「${res.domain_name || "領域"}」的綜述（${res.articles} 篇子題文章，背景進行）`, undefined, 8000);
+      } else if (res.reason === "no_eligible_domain") {
+        showToast("還沒有領域累積出足夠的子題文章（門檻可在 config 調 compilation_min_articles）", undefined, 6000);
+      } else if (res.skipped === "up_to_date") {
+        showToast("各領域的綜述都是最新的，來源文章沒變不重複生成");
+      } else {
+        showToast(`目前不需生成：${res.skipped ?? "沒有可合成的領域"}`);
+      }
+    },
+    onError: () => {
+      showToast("領域綜述生成失敗，請確認後端服務正常", undefined, 5000);
+    },
+  });
+
+  // 生成期間定期刷新文章與綜述清單，生成好會自動冒出來
   useEffect(() => {
     if (!genActive) return;
     const iv = window.setInterval(() => {
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
+      qc.invalidateQueries({ queryKey: ["drafts", "compilation"] });
     }, 5000);
     return () => window.clearInterval(iv);
   }, [genActive, qc]);
@@ -1137,6 +1174,7 @@ export default function DraftsPage() {
           {TYPE_FILTERS.map(({ k, l }) => {
             const count = k === "all" ? allDrafts.length
               : k === "article" ? (articles?.length ?? 0)
+              : k === "compilation" ? (compilations?.length ?? 0)
               : k === "gap" ? (gaps?.length ?? 0)
               : k === "contradiction" ? (contras?.length ?? 0)
               : (insights?.length ?? 0);
@@ -1195,6 +1233,15 @@ export default function DraftsPage() {
             {genActive
               ? `生成中…${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
               : generating ? "啟動生成…" : "生成新草稿"}
+          </button>
+          <button onClick={() => generateCompilation()} disabled={compiling || genActive}
+            className="w-full btn mt-2 flex items-center justify-center gap-1.5"
+            style={{ fontSize: 12 }}
+            title="把同一領域的多篇子題文章往上合成一篇領域級長文">
+            <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>
+              {compiling ? "progress_activity" : "library_books"}
+            </span>
+            {compiling ? "啟動合成…" : "生成領域綜述"}
           </button>
           {genToast && (
             <div

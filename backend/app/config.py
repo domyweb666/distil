@@ -266,6 +266,15 @@ class Settings:
             return max(lo, 5000)
 
     @property
+    def compilation_min_articles(self) -> int:
+        """領域綜述（compilation）門檻：同一 Leiden 領域底下至少幾篇子題文章才值得
+        往上合成一篇領域級長文。太少不如直接看子題文章。預設 3，改 config.json 可調 2–10。"""
+        try:
+            return max(2, min(10, int(get_setting("compilation_min_articles", "3"))))
+        except (TypeError, ValueError):
+            return 3
+
+    @property
     def draft_generation_concurrency(self) -> int:
         """生成文章的並發上限：同時最多幾篇一起打 Claude。舊路徑是無上限 fire-and-forget
         (又快又多，但會搶 claude.exe)，這裡用有界並發折衷。太高會讓多個 claude.exe 互搶

@@ -213,6 +213,18 @@ export const api = {
         "/api/v1/drafts/generate-leiden",
         { method: "POST", body: JSON.stringify({ limit }), timeoutMs: 30_000 }
       ),
+    /** 每個領域的綜述現況（文章數 / 是否達門檻 / 既有綜述是否過期），唯讀 */
+    compilationsStatus: () =>
+      fetchAPI<{ items: CompilationStatusItem[]; min_articles: number }>(
+        "/api/v1/drafts/compilations/status"
+      ),
+    /** 生成（或重生）一篇領域綜述；不帶 domain_idx 時自動挑最值得合成的領域 */
+    generateCompilation: (domainIdx?: number) =>
+      fetchAPI<{ queued: number; domain_idx?: number; domain_name?: string; articles?: number;
+                 skipped?: string; reason?: string }>(
+        "/api/v1/drafts/generate-compilation",
+        { method: "POST", body: JSON.stringify({ domain_idx: domainIdx ?? null }), timeoutMs: 30_000 }
+      ),
     /** 「自動生成文章」開關狀態（筆記頁開關用） */
     getAutoGeneration: () =>
       fetchAPI<{ enabled: boolean }>("/api/v1/drafts/auto-generation"),
@@ -408,7 +420,17 @@ export type NoteConnection = {
   explanation: string;
 };
 
-export type DraftType = "article" | "gap" | "contradiction" | "insight";
+export type DraftType = "article" | "gap" | "contradiction" | "insight" | "compilation";
+
+/** 領域綜述現況（GET /drafts/compilations/status） */
+export type CompilationStatusItem = {
+  domain_idx: number;
+  domain_name: string;
+  article_count: number;
+  eligible: boolean;
+  compilation_draft_id: string | null;
+  is_stale: boolean;
+};
 
 export type LinkedCluster = {
   id: string;
@@ -430,6 +452,10 @@ export type Draft = {
   concept_score: number;
   /** concept_score / article_threshold, clamped to [0, 1] */
   threshold_progress: number;
+  /** 生成溯源（Leiden 去重指紋 / compilation 來源文章），一般 UI 用不到 */
+  meta?: Record<string, unknown> | null;
+  /** 只有 compilation 會填：來源子題文章已變（新增/重生/刪除）→ 可重新生成 */
+  is_stale?: boolean | null;
   created_at: string;
   updated_at: string;
 };

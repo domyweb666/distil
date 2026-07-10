@@ -16,6 +16,11 @@ class Draft(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending")
     # 跨叢集 insight（draft_type="insight" 新版）用：[seed_id, peer1_id, ...]；article/gap/contradiction 留 NULL
     cluster_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # 生成溯源（JSON）。Leiden article/gap/contradiction 記 {"pair":[d,s],"note_ids":[...]}，
+    # 切塊文章多記 {"part":i,"parts_total":k}；insight 記 {"pairs":[[d,s],...],"note_ids":聯集}；
+    # compilation 記 {"domain_idx","domain_name","source_draft_ids","fingerprint"}。
+    # 用途：跨 Leiden 重建的去重（note 集合覆蓋率，不吃編號漂移）與領域綜述過期偵測。
+    meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
     updated_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
 

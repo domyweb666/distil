@@ -12,7 +12,9 @@ from app.services.ai.llm_prompts import (
     CONTRADICTION_ANALYSIS_PROMPT,
     INSIGHT_ANALYSIS_PROMPT,
     CROSS_DOMAIN_INSIGHT_PROMPT,
+    COMPILATION_PROMPT,
     MAX_NOTES_IN_PROMPT,
+    _compilation_length_hints,
     _length_hints,
     _truncate_for_draft,
 )
@@ -159,6 +161,67 @@ async def generate_insight_analysis(
     model: str | None = None,
 ) -> dict | None:
     return await _generate_with_prompt(INSIGHT_ANALYSIS_PROMPT, "Insight analysis", notes, token_stats, model=model)
+
+
+async def generate_compilation(
+    skeletons: list[dict],
+    domain_name: str,
+    token_stats: dict | None = None,
+    *,
+    model: str | None = None,
+) -> dict | None:
+    """領域綜述：把同一 Leiden 領域底下的多篇子題文章骨架合成一篇領域級長文。
+
+    `skeletons` 是 list of {"title", "lead", "headings": [...]}（由 domain_synthesis
+    抽好，只餵骨架不餵全文——素材已是蒸餾過的文章，綜述寫「跨篇主線」不重貼血肉）。
+    """
+    if len(skeletons) < 2:
+        logger.warning("compilation: need ≥ 2 skeletons, got %d", len(skeletons))
+        return None
+
+    sections: list[str] = []
+    for i, sk in enumerate(skeletons, 1):
+        headings = " / ".join(h for h in sk.get("headings", []) if h) or "（無小標）"
+        lead = (sk.get("lead") or "").strip()
+        sections.append(f"【文章 {i}】《{sk.get('title') or '未命名'}》\n大綱：{headings}\n{lead}")
+    articles_text = "\n\n---\n\n".join(sections)
+
+    hints = _compilation_length_hints(
+        len(skeletons),
+        word_floor=settings.draft_word_target_min,
+        word_cap=settings.draft_word_target_max,
+    )
+
+    try:
+        prompt = COMPILATION_PROMPT.replace("{articles_text}", articles_text)
+        prompt = prompt.replace("{domain_name}", domain_name or "（未命名領域）")
+        prompt = prompt.replace("{article_count}", str(len(skeletons)))
+        for k, v in hints.items():
+            prompt = prompt.replace("{" + k + "}", str(v))
+
+        effective_model = model or settings.draft_model
+        max_out = min(32000, int(hints["word_max"] * 1.8) + 1200)
+        content = await run_once(
+            prompt,
+            model=effective_model,
+            tier="high",
+            max_tokens=max_out,
+            token_stats=token_stats,
+        )
+        if not (content or "").strip():
+            logger.warning("Compilation got empty output (articles=%d, model=%s) — 不落庫空殼",
+                           len(skeletons), effective_model)
+            return None
+        title, content = _extract_title_and_body(content)
+        logger.info("Compilation generated: %s (articles=%d, model=%s)",
+                    title, len(skeletons), effective_model)
+        return {"title": title, "content": content}
+    except (ClaudeUsageLimitError, TimeoutError) as exc:
+        logger.error(f"Compilation generation failed: {exc}")
+        raise
+    except Exception as exc:
+        logger.error(f"Compilation generation failed: {exc}")
+        return None
 
 
 async def generate_cross_domain_insight(

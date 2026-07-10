@@ -286,10 +286,36 @@ CONTRADICTION_ANALYSIS_PROMPT = """\
 請直接輸出完整分析（從 # 標題 開始）："""
 
 
-# 把去 AI 味鐵律注入到 5 個產文章 prompt 的「請直接輸出」指令之前（單一注入點）。
+COMPILATION_PROMPT = """\
+你是一位專業的繁體中文主編。以下是「{domain_name}」這個知識領域底下 {article_count} 篇**已寫好的文章**的骨架（標題＋開頭＋大綱，每篇有編號）。請把它們綜合成一篇領域級長文（Markdown 格式）。
+
+文章骨架：
+{articles_text}
+
+要求：
+- 用繁體中文撰寫
+- 寫一個精準概括這個領域的標題（# 標題），不要直接用「{domain_name}」原詞交差
+- 你的任務是寫出**跨文章的主線、演進脈絡、彼此張力**——這幾篇合起來講了一個什麼更大的故事、哪裡互相補強、哪裡互相打架——而不是把各篇摘要貼在一起
+- 按主線分成 {para_min}-{para_max} 個主要章節，每章用小標題（## 小標題）區隔；章節跟著主線走，不要一篇文章一章
+- 全文長度寫到 {word_min}–{word_max} 字（繁體中文）
+- 只依據骨架裡出現的觀點與內容組織論述，不要捏造骨架沒有的事實、數據、案例
+- 如果這些文章之間其實沒有明顯的共通脈絡、硬串會失真，請誠實說明「這個領域的文章各自獨立，未見貫穿主線」並簡述各篇分別在講什麼——**不要硬湊**
+
+**引用文章規則（重要）：**
+- 提及某篇文章內容時，內文中用《文章標題》（書名號）稱呼它
+- 每段引用結尾加上對應 [1]、[2]、[3] 等注腳標記（對應文章骨架編號）；多篇用 [1][3]
+- 不要在文末附加任何來源列表（我會自動生成）
+
+請直接輸出完整綜述（從 # 標題 開始）："""
+
+
+# 把去 AI 味鐵律注入到 6 個產文章 prompt 的「請直接輸出」指令之前（單一注入點）。
 _ANTI_BLOCK = "\n\n" + ANTI_AI_VOICE_RULES + "\n"
 DRAFT_GENERATION_PROMPT = DRAFT_GENERATION_PROMPT.replace(
     "\n\n請直接輸出完整草稿", _ANTI_BLOCK + "\n請直接輸出完整草稿"
+)
+COMPILATION_PROMPT = COMPILATION_PROMPT.replace(
+    "\n\n請直接輸出完整綜述", _ANTI_BLOCK + "\n請直接輸出完整綜述"
 )
 for _name in (
     "GAP_ANALYSIS_PROMPT",
@@ -307,6 +333,20 @@ def _truncate_for_draft(text: str, max_chars: int) -> str:
     if len(t) <= max_chars:
         return t
     return t[:max_chars].rstrip() + "…（以下略，已截斷以節省 API）"
+
+
+def _compilation_length_hints(n_articles: int, word_floor: int, word_cap: int) -> dict[str, int]:
+    """領域綜述的字數/章節建議：依「來源文章數」在使用者字數帶內線性插值
+    （3 篇→靠下限、12 篇→靠上限）。素材是已蒸餾的文章骨架，篇幅跟著骨架量走。"""
+    n = max(1, n_articles)
+    lo, hi = min(word_floor, word_cap), max(word_floor, word_cap)
+    frac = max(0.0, min(1.0, (n - 3) / 9))  # 3~12 篇 → 0~1
+    target = int(lo + frac * (hi - lo))
+    word_min = max(lo, int(target * 0.9))
+    word_max = min(hi, max(word_min, int(target * 1.1) + 300))
+    para_min = max(3, min(6, 2 + n // 3))
+    para_max = max(para_min + 1, min(10, 4 + n // 2))
+    return {"para_min": para_min, "para_max": para_max, "word_min": word_min, "word_max": word_max}
 
 
 def _length_hints(n_notes: int, word_cap: int = 10000, word_floor: int | None = None,

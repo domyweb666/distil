@@ -95,6 +95,7 @@ async def init_db():
         ("notes", "content_hash", "VARCHAR(64)"),
         ("drafts", "draft_type", "VARCHAR(20) DEFAULT 'article'"),
         ("drafts", "cluster_ids", "JSON"),
+        ("drafts", "meta", "JSON"),
         ("topic_clusters", "supercluster_id", "VARCHAR(36)"),
         ("superclusters", "coverage_report", "JSON"),
         ("superclusters", "coverage_generated_at", "VARCHAR(32)"),
