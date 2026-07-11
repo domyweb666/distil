@@ -7,7 +7,7 @@ import logging
 
 from app.config import settings
 from app.services.ai.llm_prompts import ANALYSIS_PROMPT
-from app.services.ai.claude_code_client import run_once
+from app.services.ai.claude_code_client import run_once, ClaudeUsageLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,10 @@ async def analyze_note(text: str, token_stats: dict | None = None) -> dict:
             "summary": result.get("summary", text[:200]),
             "tags": tags,
         }
+    except (ClaudeUsageLimitError, TimeoutError):
+        # 額度耗盡 / 呼叫逾時是暫時性系統狀態，不是這篇筆記的內容問題：
+        # 往上拋，讓 process_note 擱置為 pending、熔斷器暫停佇列（不要吞成 fallback 靜默入庫）。
+        raise
     except Exception as exc:
         logger.error(f"[analyze_note] Exception: {type(exc).__name__}: {exc}")
         if token_stats is not None:

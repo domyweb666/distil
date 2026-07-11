@@ -25,6 +25,11 @@ def _msg(exc: BaseException) -> str:
 def is_fatal_api_error(exc: BaseException) -> bool:
     """應暫停整條分析線的錯誤（非單筆內容問題）。"""
     m = _msg(exc)
+    # 訂閱用量耗盡（ClaudeUsageLimitError 訊息「用量已達上限」）與帶空格的 rate limit：
+    # 過去只認 429/rate_limit 底線寫法，這串全 miss → 熔斷不開、streak 被歸零，
+    # 5 個 worker 把整條 pending 佇列逐筆標成 error（2026-07-11 修）。
+    if any(k in m for k in ("用量已達上限", "out of extra usage", "usage limit", "usage_limit")):
+        return True
     if "404" in m and ("model" in m or "not_found" in m):
         return True
     if "401" in m or "authentication" in m or "invalid x-api-key" in m:
@@ -33,7 +38,7 @@ def is_fatal_api_error(exc: BaseException) -> bool:
         return True
     if "402" in m or "credit balance" in m or "too low" in m:
         return True
-    if "429" in m or "rate_limit" in m:
+    if "429" in m or "rate_limit" in m or "rate limit" in m:
         return True
     return False
 

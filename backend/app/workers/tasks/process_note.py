@@ -445,10 +445,19 @@ async def _run_cluster_and_threshold(db, note):
 
 
 def _is_quota_or_billing_error(message: str) -> bool:
-    """Anthropic / OpenAI 帳務、餘額、額度類錯誤（非內容問題）— 應擱置為 pending 而非 error。"""
+    """Anthropic / OpenAI 帳務、餘額、額度、速率類錯誤（非內容問題）— 應擱置為 pending 而非 error。
+
+    這些都是暫時性系統狀態（訂閱用量耗盡會在 resets_at 後恢復、429 過幾分鐘自己好、
+    402 需使用者加值），擱置為 pending 讓熔斷器暫停佇列、冷卻後自動重撿，
+    比逐筆標成永久 error（沒有任何 worker 會重撿）正確。"""
     m = message.lower()
-    if "429" in m or "rate_limit" in m:
-        return False
+    # 訂閱用量耗盡（five_hour cap 等）：ClaudeUsageLimitError 的訊息是「用量已達上限」，
+    # 不含 429/rate_limit 底線寫法，過去在這裡漏接導致整條佇列被標 error（2026-07-11 修）。
+    if any(k in m for k in ("用量已達上限", "out of extra usage", "usage limit", "usage_limit")):
+        return True
+    # 速率限制：暫時性，擱置後重試（前台文案本來就承諾「稍後自動重試」，這裡讓它成真）。
+    if "429" in m or "rate_limit" in m or "rate limit" in m:
+        return True
     if "402" in m or "payment required" in m:
         return True
     if "credit balance" in m or "too low" in m:
@@ -464,6 +473,10 @@ def _is_quota_or_billing_error(message: str) -> bool:
 
 def _quota_shelved_user_message(exc_str: str) -> str:
     low = exc_str.lower()
+    if any(k in low for k in ("用量已達上限", "out of extra usage", "usage limit", "usage_limit")):
+        return "Claude 訂閱用量已達上限，已將此筆擱置為「未處理」。用量重置後系統會自動重新分析，不需手動處理。"
+    if "429" in low or "rate_limit" in low or "rate limit" in low:
+        return "API 請求過於頻繁（rate limit），已將此筆擱置為「未處理」。系統會在冷卻後自動重試。"
     if "insufficient_quota" in low or (
         "openai" in low and ("quota" in low or "billing" in low or "insufficient" in low)
     ):

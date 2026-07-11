@@ -314,6 +314,10 @@ async def generate_cross_domain_insight(
             title, domain_count, len(flat_notes), effective_model,
         )
         return {"title": title, "content": content, "flat_notes": flat_notes}
+    except (ClaudeUsageLimitError, TimeoutError):
+        # 額度耗盡 / 逾時要往上拋，讓 backfill → _guarded 設 usage_limited、觸發冷卻，
+        # 不要吞成 None（否則回到 2026-07-08「每輪白燒、前台顯示正常」的舊病）。
+        raise
     except Exception as exc:
         logger.error(f"Cross-domain insight generation failed: {exc}")
         return None

@@ -28,6 +28,7 @@ import logging
 
 from sqlalchemy import text, select, bindparam
 from app.db.session import AsyncSessionLocal
+from app.services.ai.claude_code_client import ClaudeUsageLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -246,8 +247,14 @@ def _note_dict(n) -> dict:
 
 
 async def _save_draft(*, title: str, content: str, draft_type: str,
-                      cluster_ids: list[str], meta: dict | None = None) -> str:
-    """建 Draft + ai_generated 版本，回傳 draft id。"""
+                      cluster_ids: list[str], meta: dict | None = None,
+                      notify: bool = True) -> str:
+    """建 Draft + ai_generated 版本，回傳 draft id。
+
+    notify=True 時 commit 後廣播 {draft_type}_ready，讓前端 toast / 清單即時更新
+    （現役 Leiden 路徑過去只有 insight 有通知，article/gap/contradiction/compilation
+    全靜默入庫、只能靠輪詢，2026-07-11 補齊）。insight 由呼叫端自行廣播更豐富的事件，
+    故傳 notify=False 避免重複。"""
     from app.models.draft import Draft
     from app.models.draft_version import DraftVersion
     async with AsyncSessionLocal() as db:
@@ -265,7 +272,23 @@ async def _save_draft(*, title: str, content: str, draft_type: str,
         db.add(DraftVersion(draft_id=draft.id, title=draft.title,
                             content=draft.content, version_type="ai_generated"))
         await db.commit()
-        return str(draft.id)
+        draft_id = str(draft.id)
+
+    if notify:
+        from app.services.notifications import notification_manager
+        notification_type = {
+            "article": "article_ready",
+            "gap": "gap_analysis_ready",
+            "contradiction": "contradiction_analysis_ready",
+            "compilation": "compilation_ready",
+        }.get(draft_type, "article_ready")
+        await notification_manager.broadcast({
+            "type": notification_type,
+            "draft_id": draft_id,
+            "draft_type": draft_type,
+            "title": title,
+        })
+    return draft_id
 
 
 async def _archive_superseded(new_note_ids: set[str], new_draft_id: str,
@@ -494,11 +517,15 @@ async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,
             await _archive_superseded(set(analysis_meta["covers_note_ids"]), new_id,
                                       draft_type=draft_type)
             logger.info("Leiden %s (%s,%s): %s", draft_type, domain_idx, subtopic_idx, generated["title"])
+        except ClaudeUsageLimitError:
+            raise  # 額度耗盡浮上去，不吞
         except Exception as exc:
             logger.error("Leiden %s (%s,%s) failed: %s", draft_type, domain_idx, subtopic_idx, exc)
 
     try:
         await _generate_cross_domain_insight_for_pair(domain_idx, subtopic_idx, marker, seed_name)
+    except ClaudeUsageLimitError:
+        raise  # 額度耗盡浮上去，不吞
     except Exception as exc:
         logger.error("Leiden cross_domain_insight (%s,%s) failed: %s", domain_idx, subtopic_idx, exc)
 
@@ -530,11 +557,14 @@ async def _find_peer_pairs(db, domain_idx: int, subtopic_idx: int,
 
 
 async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx: int,
-                                                  marker: str, seed_name: str | None) -> None:
+                                                  marker: str, seed_name: str | None) -> bool:
     """Leiden 版跨領域抽象連結：seed 配對 + K 個「不同領域」的 peer 配對。
 
     對齊舊路徑 generate_cross_domain_insight（那邊以 SuperCluster 界定跨領域，
-    這邊以 Leiden domain_idx 界定）。找不到 peer 時放寬距離上限一次，再沒有就 skip。"""
+    這邊以 Leiden domain_idx 界定）。找不到 peer 時放寬距離上限一次，再沒有就 skip。
+
+    回傳是否真的落庫一篇 insight：無 peer / AI 空回應等靜默 skip 時回 False，
+    讓呼叫端不要虛報進度、也讓 Phase C 的穩態判斷正確（2026-07-11）。"""
     from app.services.ai.draft_generator import generate_cross_domain_insight as ai_generate_cdi
     from app.services.token_tracker import token_tracker
     from app.workers.tasks.generate_draft import _build_cross_domain_source_section
@@ -558,11 +588,11 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
             )
         if not peers:
             logger.info("Leiden cdi (%s,%s): no_cross_domain_peer, skip", domain_idx, subtopic_idx)
-            return
+            return False
 
         seed_notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
         if len(seed_notes) < 2:
-            return
+            return False
         seed_cap = _settings.cross_domain_seed_notes_cap
         peer_cap = _settings.cross_domain_peer_notes_cap
 
@@ -596,7 +626,7 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
 
     if len(domains) < 2:
         logger.info("Leiden cdi (%s,%s): peers 無筆記, skip", domain_idx, subtopic_idx)
-        return
+        return False
 
     logger.info(
         "Leiden cdi: seed=(%s,%s) peers=%s distances=%s",
@@ -612,7 +642,7 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
         token_tracker.record("draft", token_stats)
     if not generated:
         logger.warning("Leiden cdi (%s,%s): AI returned None", domain_idx, subtopic_idx)
-        return
+        return False
 
     source_section = _build_cross_domain_source_section(generated["flat_notes"])
     draft_id = await _save_draft(
@@ -623,6 +653,7 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
         meta={"pairs": pairs_meta,
               "note_ids": [n["id"] for n in generated["flat_notes"]],
               "covers_note_ids": sorted(covers_ids)},
+        notify=False,  # 下方自行廣播含 cross_domain/note_count 的更豐富事件
     )
     # 同組配對的舊 insight（覆蓋率衰減後重生的前一版）讓位歸檔，避免近重複累積
     await _archive_superseded(covers_ids, draft_id, draft_type="insight")
@@ -637,6 +668,7 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
         "cross_domain": True,
         "cluster_ids": markers,
     })
+    return True
 
 
 def _build_source(notes_for_ai: list[dict]) -> str:
@@ -664,13 +696,22 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
                    for d, s in candidates]
     else:
         sem = asyncio.Semaphore(max(1, concurrency))
+        # 撞到額度上限就收手：剩下的配對必然同樣失敗，繼續只是每個都空 spawn claude.exe
+        # 一遍（全量 --apply 尤其痛）。對齊 run_auto_generation 的 usage_limited 短路（2026-07-11）。
+        usage_limited = {"hit": False}
 
         async def _one(d: int, s: int):
             async with sem:
+                if usage_limited["hit"]:
+                    return {"domain": d, "subtopic": s, "generated": False, "skipped": "usage_limited"}
                 try:
                     return await generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=chain)
                 except Exception as exc:  # 單篇失敗不拖垮整批；error 帶回去讓心跳/前台看得到原因
-                    logger.error("Leiden 配對 (%s,%s) 生成失敗：%s", d, s, exc)
+                    if _is_usage_limit_error(exc):
+                        usage_limited["hit"] = True
+                        logger.warning("Leiden 配對 (%s,%s) 撞到用量上限，剩餘配對本次不再嘗試", d, s)
+                    else:
+                        logger.error("Leiden 配對 (%s,%s) 生成失敗：%s", d, s, exc)
                     return {"domain": d, "subtopic": s, "generated": False, "error": str(exc)}
 
         results = await asyncio.gather(*[_one(d, s) for d, s in candidates])
@@ -773,16 +814,22 @@ async def _backfill_analyses_inner(domain_idx: int, subtopic_idx: int,
                 await _archive_superseded(set(analysis_meta["covers_note_ids"]), new_id,
                                           draft_type=dtype)
                 generated.append(dtype)
+        except ClaudeUsageLimitError:
+            raise  # 額度耗盡要浮上去給 _guarded 設 usage_limited、觸發冷卻，不能吞成本輪 log
         except Exception as exc:
             logger.error("Leiden backfill %s (%s,%s) failed: %s", dtype, domain_idx, subtopic_idx, exc)
 
     if "insight" in missing:
-        # 無 peer 的配對這裡會走 skip（只做一次便宜的向量查詢、不呼叫 LLM），可安全地每輪重試
+        # 無 peer 的配對這裡會走 skip（只做一次便宜的向量查詢、不呼叫 LLM），可安全地每輪重試。
+        # 只在真的落庫時才記進 generated（回傳 bool）——否則 analyses_made 會虛報進度、
+        # 且無 peer 配對會讓 Phase C 穩態判斷永遠不成立（2026-07-11）。
         try:
-            await _generate_cross_domain_insight_for_pair(
+            if await _generate_cross_domain_insight_for_pair(
                 domain_idx, subtopic_idx, marker, sub_name or dom_name,
-            )
-            generated.append("insight")
+            ):
+                generated.append("insight")
+        except ClaudeUsageLimitError:
+            raise  # 額度耗盡要浮上去給 _guarded 設 usage_limited，不能吞
         except Exception as exc:
             logger.error("Leiden backfill insight (%s,%s) failed: %s", domain_idx, subtopic_idx, exc)
 
@@ -866,8 +913,15 @@ async def run_auto_generation(
                 continue  # 還缺文章的配對不補分析（剛生的這輪 marker/meta 尚未反映，留到下輪）
             mk = _marker(d, s)
             ids = pair_notes.get((d, s), [])
+            # 生成端對 gap/contradiction 有 analysis_min_notes 門檻（_backfill_analyses_inner），
+            # 筆記數不足的配對永遠生不出這兩型、覆蓋率永遠 <1 → 過去會永久留在 cands、
+            # 把 Phase C 的 `not cands` 閘門永久卡死（2026-07-11 修）。這裡對齊門檻：
+            # 不足的配對只把 insight 視為可補（有 peer 就能生），gap/contradiction 直接視為 done。
+            enough_for_analysis = len(ids) >= _settings.analysis_min_notes
             missing = set()
             for t in ("gap", "contradiction", "insight"):
+                if t in ("gap", "contradiction") and not enough_for_analysis:
+                    continue
                 if mk in type_metaless[t]:
                     continue
                 if _coverage(ids, type_cov[t]) >= COVERAGE_DONE_RATIO:
@@ -897,7 +951,12 @@ async def run_auto_generation(
     # ── Phase C：文章與分析都追平後，補領域綜述（設計文件 P2）──
     # 每輪最多 compilation_limit 篇；來源沒變的領域 up_to_date 便宜跳過、不燒 token，
     # 所以穩定狀態下這段每輪只做一次唯讀掃描。文章還在追平時不合（合了馬上過期）。
-    if (compilation_limit > 0 and not cands and not usage_limited["hit"]
+    # 閘門用「本輪 Phase B 沒有實際產出分析」判穩態，而非「cands 為空」：
+    # 無跨領域 peer 的配對 insight 永遠生不出來、會讓 cands 永遠非空，
+    # 過去 `not cands` 因此永久為 False、領域綜述一次都不會自動跑（2026-07-11 修）。
+    # analyses_made 只在真的落庫時累加（見 _generate_cross_domain_insight_for_pair 回傳 bool），
+    # 所以「有真實分析待補」時 >0 會讓路、待補清空後才補綜述。
+    if (compilation_limit > 0 and analyses_made == 0 and not usage_limited["hit"]
             and len(need_article) - pairs_done <= 0):
         from app.workers.tasks.domain_synthesis import (
             generate_compilation_for_domain, pick_next_domain,
