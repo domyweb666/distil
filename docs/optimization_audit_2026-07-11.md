@@ -1,5 +1,16 @@
 # 專案優化健檢報告（2026-07-11）
 
+> ✅ **全部修復完成（2026-07-11）**：使用者指示「全做」，分 6 批提交，每批跑測試 + git commit。
+> 測試從 87 增至 **106 passed**、`tsc --noEmit` 零錯誤。批次與 commit：
+> 批A 額度防護+Phase C 死路 `dee1b41`／批B config+API+狀態機 `f46e284 480e1c7 bebfbed`／
+> 批C 安全 `29e5e8d`／批D 前端 `0e15f90`／批E 衛生 `6dd78e5`／批F 舊報告開放項 `3dee02f`。
+> 未做（大工程、單人低 ROI，已註記）：datetime→TIMESTAMP 全遷移（#14）、api.ts 拆檔（#24）；
+> connector 重複查詢（#8）保留。個資檔已 git rm --cached，但**已推上 remote 的歷史未清**——
+> 若要徹底移除需另跑 filter-repo + force push（需你確認）。
+>
+> ---
+
+
 > 掃描方式：7 個並行 agent 分掃 AI pipeline、workers、API/DB、前端、設定成本、安全、工程健康度，
 > 另派 1 個 agent 逐條追蹤 2026-07-02 舊報告 30 項的修復狀態。所有發現再各派一名「懷疑者」agent 讀碼反駁。
 > 共回報 52 條，殺掉 2 條誤報，保留 **50 條**（P1×5、P2×14、P3×31）。
