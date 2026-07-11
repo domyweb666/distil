@@ -393,20 +393,20 @@ async def _run_analysis(note_id: str, claim: bool = False):
 async def _pick_one_pending() -> str | None:
     """Atomically claim one pending note → mark it 'processing'.
 
-    單發 UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING：
-    真正原子，5 個 worker 在佇列由空轉非空的瞬間不會撿到同一筆（舊版 SELECT
-    再讀後改在 read-committed 下會重複認領）。"""
+    單發 UPDATE ... RETURNING：SQLite 寫入序列化（單寫者），外層再帶
+    status='pending' 守門，5 個 worker 在佇列由空轉非空的瞬間不會撿到
+    同一筆（舊版 SELECT 再讀後改會重複認領；PG 時代靠 FOR UPDATE SKIP LOCKED，
+    SQLite 靠寫鎖 + 子查詢在同一語句內重新求值）。"""
     from app.db.session import AsyncSessionLocal
     from sqlalchemy import text
 
     async with AsyncSessionLocal() as db:
         row = (await db.execute(text(
             "UPDATE notes SET status = 'processing' "
-            "WHERE id = ("
+            "WHERE status = 'pending' AND id = ("
             "  SELECT id FROM notes"
             "  WHERE status = 'pending' AND text_cleaned = true"
             "  ORDER BY created_at LIMIT 1"
-            "  FOR UPDATE SKIP LOCKED"
             ") RETURNING id"
         ))).first()
         await db.commit()

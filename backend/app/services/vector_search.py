@@ -1,5 +1,8 @@
 """
-In-database vector similarity search using pgvector.
+In-database vector similarity search（SQLite + sqlite-vec）。
+
+.cosine_distance() 由 app/db/vector_sqlite.py 的自訂型別 comparator 提供，
+編譯成 vec_distance_cosine(col, :blob)，查詢寫法與 pgvector 時代相同。
 """
 import logging
 from sqlalchemy import select
@@ -17,8 +20,7 @@ async def find_similar_notes(
 ) -> list[dict]:
     """
     Returns top-K notes with cosine similarity above threshold.
-    Using pgvector <=> operator (cosine distance).
-    Similarity = 1.0 - Distance.
+    Similarity = 1.0 - cosine distance.
     """
     from app.models.note import Note
 

@@ -79,14 +79,14 @@ async def main():
         scanned = 0
         for nid in notes:
             rows = (await db.execute(text("""
-                SELECT n2.id AS tid, 1.0 - (n2.embedding <=> n1.embedding) AS sim
+                SELECT n2.id AS tid, 1.0 - vec_distance_cosine(n2.embedding, n1.embedding) AS sim
                 FROM notes n1, notes n2
                 WHERE n1.id = :nid
                   AND n2.id != :nid
                   AND n2.embedding IS NOT NULL
                   AND n2.status IN ('ready','linking_pending')
-                  AND (n2.embedding <=> n1.embedding) <= :maxd
-                ORDER BY n1.embedding <=> n2.embedding
+                  AND vec_distance_cosine(n2.embedding, n1.embedding) <= :maxd
+                ORDER BY vec_distance_cosine(n1.embedding, n2.embedding)
                 LIMIT :k
             """), {"nid": nid, "maxd": max_distance, "k": args.max})).all()
             for tid, sim in rows:

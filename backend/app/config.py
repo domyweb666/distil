@@ -142,11 +142,12 @@ class Settings:
 
     @property
     def database_url(self) -> str:
-        # 優先讀取環境變數 (支援 .env)
+        # 優先讀取環境變數 (支援 .env)；未設定時用 data_dir 下的 SQLite 單檔
         env_val = get_setting("DATABASE_URL")
-        # 預設連向 docker-compose 的 postgres
-        fallback = "postgresql+asyncpg://ainote:ainote_pass@localhost:5432/ainote"
-        return env_val if env_val else fallback
+        if env_val:
+            return env_val
+        db_path = get_paths()["data_dir"] / "ainote.db"
+        return f"sqlite+aiosqlite:///{db_path.as_posix()}"
 
     @property
     def article_threshold(self) -> float:

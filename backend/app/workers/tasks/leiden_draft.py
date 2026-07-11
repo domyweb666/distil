@@ -137,14 +137,14 @@ def _coverage(note_ids, covered: set[str]) -> float:
 # covered = 帶 meta 的 article 草稿 note_ids 聯集，在 DB 端直接 join 掉）
 _PAIR_COVERAGE_SQL = """
 WITH covered AS (
-    SELECT DISTINCT jsonb_array_elements_text((meta::jsonb)->'note_ids') AS nid
-    FROM drafts
+    SELECT DISTINCT je.value AS nid
+    FROM drafts, json_each(drafts.meta, '$.note_ids') AS je
     WHERE cluster_id IS NULL AND draft_type = 'article' AND meta IS NOT NULL
-      AND jsonb_typeof((meta::jsonb)->'note_ids') = 'array'
+      AND json_type(drafts.meta, '$.note_ids') = 'array'
 )
 SELECT la.domain_idx, la.subtopic_idx, COUNT(*) AS total, COUNT(c.nid) AS cov
 FROM leiden_assignments la
-LEFT JOIN covered c ON c.nid = la.note_id::text
+LEFT JOIN covered c ON c.nid = la.note_id
 GROUP BY la.domain_idx, la.subtopic_idx
 HAVING COUNT(*) >= :m
 ORDER BY COUNT(*) DESC
@@ -171,11 +171,12 @@ def _pair_pending(total: int, cov: int, marker: str, metaless: set[str],
 async def _pair_note_map(db, min_notes: int) -> dict[tuple[int, int], list[str]]:
     """(domain, subtopic) -> 全部 note id。給 Phase B 的分析覆蓋率判定用。"""
     rows = (await db.execute(text(
-        "SELECT domain_idx, subtopic_idx, array_agg(note_id ORDER BY note_id) "
+        "SELECT domain_idx, subtopic_idx, group_concat(note_id) "
         "FROM leiden_assignments GROUP BY domain_idx, subtopic_idx "
         "HAVING COUNT(*) >= :m"
     ), {"m": min_notes})).all()
-    return {(int(d), int(s)): [str(x) for x in ids] for d, s, ids in rows}
+    # group_concat 不保證順序（SQLite 3.44 才支援聚合內 ORDER BY），Python 端排序
+    return {(int(d), int(s)): sorted(str(ids).split(",")) for d, s, ids in rows}
 
 
 # ── 筆記抓取（質心距離排序＋分層抽樣）──────────────────────────
@@ -186,27 +187,26 @@ async def _fetch_pair_notes(db, domain_idx: int, subtopic_idx: int):
 
     排前面的最能代表配對主題；下游截斷取 [:cap] 拿到的是核心素材，
     _stratified_sample 均勻取樣則同時覆蓋核心與邊緣。無 embedding 的排最後。
-    舊版 SQL 沒有 ORDER BY，超過上限時裁掉哪些由 Postgres heap 順序決定（等於亂裁）。"""
+    質心與距離在 Python 端算（SQLite 無向量 AVG 聚合），排序決定性不變。"""
     from app.models.note import Note
-    rows = (await db.execute(text(
-        "WITH pool AS ("
-        "    SELECT note_id FROM leiden_assignments"
-        "    WHERE domain_idx = :d AND subtopic_idx = :s"
-        "), cent AS ("
-        "    SELECT AVG(n.embedding) AS c FROM notes n JOIN pool p ON p.note_id = n.id"
-        "    WHERE n.embedding IS NOT NULL"
-        ") "
-        "SELECT n.id FROM notes n JOIN pool p ON p.note_id = n.id CROSS JOIN cent "
-        "ORDER BY (n.embedding IS NULL OR cent.c IS NULL), "
-        "         n.embedding <=> cent.c NULLS LAST, n.id"
+    from app.db.vector_sqlite import cosine_distance_py, mean_vector
+    pool = (await db.execute(text(
+        "SELECT note_id FROM leiden_assignments"
+        " WHERE domain_idx = :d AND subtopic_idx = :s"
     ), {"d": domain_idx, "s": subtopic_idx})).scalars().all()
-    if not rows:
+    if not pool:
         return []
     notes = (await db.execute(
-        select(Note).where(Note.id.in_(list(rows)))
+        select(Note).where(Note.id.in_([str(x) for x in pool]))
     )).scalars().all()
-    by_id = {str(n.id): n for n in notes}
-    return [by_id[str(r)] for r in rows if str(r) in by_id]
+    cent = mean_vector([n.embedding for n in notes])
+
+    def _key(n):
+        has_dist = n.embedding is not None and cent is not None
+        dist = cosine_distance_py(n.embedding, cent) if has_dist else 0.0
+        return (0 if has_dist else 1, dist, str(n.id))
+
+    return sorted(notes, key=_key)
 
 
 def _stratified_sample(items: list, cap: int) -> list:
@@ -547,28 +547,46 @@ async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,
 
 async def _find_peer_pairs(db, domain_idx: int, subtopic_idx: int,
                            dist_min: float, dist_max: float, k: int) -> list[dict]:
-    """用「配對筆記 embedding 平均」當質心，找不同領域、距離落在帶內的 peer 配對。"""
-    rows = (await db.execute(text("""
-        WITH cent AS (
-            SELECT la.domain_idx AS d, la.subtopic_idx AS s,
-                   AVG(n.embedding) AS c, COUNT(*) AS cnt
-            FROM leiden_assignments la
-            JOIN notes n ON n.id = la.note_id
-            WHERE n.embedding IS NOT NULL
-            GROUP BY la.domain_idx, la.subtopic_idx
-        )
-        SELECT p.d, p.s, p.cnt, (p.c <=> seed.c) AS dist
-        FROM cent p, cent seed
-        WHERE seed.d = :d AND seed.s = :s
-          AND p.d != :d
-          AND p.cnt >= :min_notes
-          AND (p.c <=> seed.c) BETWEEN :dmin AND :dmax
-        ORDER BY dist
-        LIMIT :k
-    """), {"d": domain_idx, "s": subtopic_idx, "min_notes": MIN_PEER_NOTES,
-           "dmin": dist_min, "dmax": dist_max, "k": k})).all()
-    return [{"domain": int(d), "subtopic": int(s), "notes": int(cnt), "distance": float(dist)}
-            for d, s, cnt, dist in rows]
+    """用「配對筆記 embedding 平均」當質心，找不同領域、距離落在帶內的 peer 配對。
+
+    質心與距離在 Python 端算（SQLite 無向量 AVG 聚合）；一次撈出全部有
+    embedding 的 assignment 做分組平均，數千筆規模毫秒級。"""
+    import numpy as np
+    from app.db.vector_sqlite import cosine_distance_py
+    rows = (await db.execute(text(
+        "SELECT la.domain_idx, la.subtopic_idx, n.embedding "
+        "FROM leiden_assignments la JOIN notes n ON n.id = la.note_id "
+        "WHERE n.embedding IS NOT NULL"
+    ))).all()
+
+    sums: dict[tuple[int, int], np.ndarray] = {}
+    counts: dict[tuple[int, int], int] = {}
+    for d, s, blob in rows:
+        key = (int(d), int(s))
+        vec = np.frombuffer(blob, dtype=np.float32).astype(np.float64)
+        if key in sums:
+            sums[key] += vec
+        else:
+            sums[key] = vec
+        counts[key] = counts.get(key, 0) + 1
+
+    seed_key = (int(domain_idx), int(subtopic_idx))
+    if seed_key not in sums:
+        return []
+    seed_c = sums[seed_key] / counts[seed_key]
+
+    peers = []
+    for key, total in sums.items():
+        if key[0] == int(domain_idx):
+            continue
+        if counts[key] < MIN_PEER_NOTES:
+            continue
+        dist = cosine_distance_py(total / counts[key], seed_c)
+        if dist_min <= dist <= dist_max:
+            peers.append({"domain": key[0], "subtopic": key[1],
+                          "notes": counts[key], "distance": float(dist)})
+    peers.sort(key=lambda p: p["distance"])
+    return peers[:k]
 
 
 async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx: int,

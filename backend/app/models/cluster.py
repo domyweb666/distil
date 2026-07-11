@@ -3,7 +3,7 @@ import json
 from datetime import datetime
 from sqlalchemy import String, Float, Text, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from pgvector.sqlalchemy import Vector
+from app.db.vector_sqlite import Vector
 from app.db.session import Base
 
 

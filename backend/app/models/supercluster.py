@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 from sqlalchemy import String, Float, Integer, JSON
 from sqlalchemy.orm import Mapped, mapped_column
-from pgvector.sqlalchemy import Vector
+from app.db.vector_sqlite import Vector
 from app.db.session import Base
 
 

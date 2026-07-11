@@ -17,16 +17,16 @@ router = APIRouter()
 
 _MAP_SQL = """
 WITH covered AS (
-    SELECT DISTINCT jsonb_array_elements_text((meta::jsonb)->'note_ids') AS nid
-    FROM drafts
+    SELECT DISTINCT je.value AS nid
+    FROM drafts, json_each(drafts.meta, '$.note_ids') AS je
     WHERE cluster_id IS NULL AND draft_type = 'article' AND meta IS NOT NULL
-      AND jsonb_typeof((meta::jsonb)->'note_ids') = 'array'
+      AND json_type(drafts.meta, '$.note_ids') = 'array'
 )
 SELECT la.domain_idx, la.subtopic_idx,
        COALESCE(sc.name, ''), COALESCE(dc.name, ''),
        COUNT(*) AS total, COUNT(c.nid) AS cov
 FROM leiden_assignments la
-LEFT JOIN covered c ON c.nid = la.note_id::text
+LEFT JOIN covered c ON c.nid = la.note_id
 LEFT JOIN leiden_communities sc
        ON sc.level = 'subtopic' AND sc.domain_idx = la.domain_idx AND sc.idx = la.subtopic_idx
 LEFT JOIN leiden_communities dc

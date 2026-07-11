@@ -75,13 +75,13 @@ async def main():
         best_sims = []
         for nid in sample:
             row = (await db.execute(text("""
-                SELECT 1.0 - (n2.embedding <=> n1.embedding) AS sim
+                SELECT 1.0 - vec_distance_cosine(n2.embedding, n1.embedding) AS sim
                 FROM notes n1, notes n2
                 WHERE n1.id = :nid
                   AND n2.id != :nid
                   AND n2.embedding IS NOT NULL
                   AND n2.status IN ('ready','linking_pending')
-                ORDER BY n1.embedding <=> n2.embedding
+                ORDER BY vec_distance_cosine(n1.embedding, n2.embedding)
                 LIMIT 1
             """), {"nid": nid})).first()
             if row and row.sim is not None:

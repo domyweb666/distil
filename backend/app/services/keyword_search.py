@@ -5,7 +5,7 @@
 trigram 召回補的就是這塊「字面共現」。兩條通道用 Reciprocal Rank Fusion 合併。
 """
 import logging
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -30,8 +30,8 @@ async def find_notes_by_keyword(
         return []
 
     status_list = list(statuses)
-    # 用 similarity() 函式式門檻過濾，避開 `%` 運算子在 asyncpg/SQLAlchemy 下的
-    # 跳脫歧義；也不依賴 pg_trgm.similarity_threshold GUC。GIN 索引仍服務搜尋框的 ILIKE。
+    # similarity() / greatest() 由 vector_sqlite 在每條 SQLite 連線註冊（pg_trgm 相容實作）；
+    # IN :statuses 用 expanding bindparam 取代 PG 的 = ANY(...)
     sql = text(
         """
         SELECT id, summary, processed_text,
@@ -40,7 +40,7 @@ async def find_notes_by_keyword(
                    similarity(coalesce(summary, ''), :q)
                ) AS score
         FROM notes
-        WHERE status = ANY(:statuses)
+        WHERE status IN :statuses
           AND (:exclude_id IS NULL OR id <> :exclude_id)
           AND GREATEST(
                    similarity(coalesce(title, ''),   :q),
@@ -49,7 +49,7 @@ async def find_notes_by_keyword(
         ORDER BY score DESC
         LIMIT :top_k
         """
-    )
+    ).bindparams(bindparam("statuses", expanding=True))
     rows = (
         await db.execute(
             sql,

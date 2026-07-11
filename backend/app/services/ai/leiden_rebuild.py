@@ -97,7 +97,7 @@ async def _assign_by_nearest(
               AND n2.id != :nid
               AND n2.embedding IS NOT NULL
               AND n2.status IN ('ready','linking_pending')
-            ORDER BY n1.embedding <=> n2.embedding
+            ORDER BY vec_distance_cosine(n1.embedding, n2.embedding)
             LIMIT :k
         """), {"nid": nid, "k": FALLBACK_NEIGHBOR_K})).scalars().all()
         anchor = next((t for t in rows if t in anchor_domain), None)

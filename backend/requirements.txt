@@ -11,10 +11,11 @@ fastapi>=0.115.6
 uvicorn[standard]>=0.30.6
 starlette>=0.49.1
 
-# Database - PostgreSQL + pgvector
+# Database - SQLite（單檔、隨 app 可攜）+ sqlite-vec 向量距離
 sqlalchemy[asyncio]==2.0.35
-asyncpg==0.29.0
-pgvector==0.3.5
+aiosqlite>=0.20
+sqlite-vec>=0.1.6
+numpy>=1.26          # 質心計算與 sqlite-vec 載入失敗時的距離 fallback
 
 # File ingestion
 pymupdf==1.24.10
@@ -44,10 +45,9 @@ httpx==0.27.2
 python-docx==1.1.2
 markdown>=3.5          # 草稿匯出 HTML 用（Markdown → HTML）
 
-# DB migration（CLAUDE.md 的 alembic upgrade head 需要；env.py 走同步 psycopg2 引擎）
-# 過去這兩個是手動裝進 venv、沒進 requirements，照文件重建環境會 ModuleNotFoundError
-alembic>=1.13
-psycopg2-binary>=2.9
+# DB migration：schema 真相是 init_db（create_all + 手動 ALTER 兜底）。
+# alembic/psycopg2 是 Postgres 時代的軌，SQLite 版不再需要；
+# app/db/migrations/ 保留作歷史紀錄，不會在啟動流程執行。
 
 # Dev
 pytest==8.3.3
