@@ -12,6 +12,9 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+permissions:
+  contents: write   # 掛 Release 附件需要
+
 jobs:
   build:
     strategy:
