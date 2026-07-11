@@ -187,6 +187,10 @@ export const api = {
       return fetch(`${API_BASE}/api/v1/import`, { method: "POST", body: form }).then((r) => r.json());
     },
   },
+  leiden: {
+    /** 知識地圖：領域 → 子題 → 筆記量與文章覆蓋（唯讀，/map 頁用） */
+    map: () => fetchAPI<KnowledgeMap>("/api/v1/leiden/map"),
+  },
   drafts: {
     list: (type?: DraftType, page = 1, size = 100) =>
       fetchAPI<DraftList>(`/api/v1/drafts?type=${type ?? "article"}&page=${page}&size=${size}`),
@@ -468,6 +472,34 @@ export type DraftList = {
   total: number;
   page: number;
   size: number;
+};
+
+// ─── 知識地圖（GET /leiden/map）────────────────────────────
+export type MapSubtopic = {
+  idx: number;
+  name: string;
+  total: number;
+  covered: number;
+  /** 是否達生成門檻（≥ min_notes 則） */
+  eligible: boolean;
+};
+
+export type MapDomain = {
+  idx: number;
+  name: string;
+  total: number;
+  covered: number;
+  subs: MapSubtopic[];
+};
+
+export type KnowledgeMap = {
+  generated_at: string;
+  min_notes: number;
+  notes_total: number;
+  covered_total: number;
+  /** ready 但還沒進地圖的筆記數（啟動/每週維護會自動收編） */
+  unassigned_ready: number;
+  domains: MapDomain[];
 };
 
 /** 版本快照類型：AI 生成 / 手動編輯 / 風格潤飾前 / 還原前 */
