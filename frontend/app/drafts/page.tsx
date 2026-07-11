@@ -247,11 +247,16 @@ function WritingPartner({
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let aiText = "";
+      // 跨 chunk 行緩衝：避免 data: 行被切在兩個 chunk 間造成該段回應靜默缺字（2026-07-11）
+      let buffer = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        for (const line of decoder.decode(value, { stream: true }).split("\n")) {
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
           try {
             const evt = JSON.parse(line.slice(6));
@@ -1587,7 +1592,23 @@ export default function DraftsPage() {
             {dirty && (
               <div className="shrink-0 px-6 py-3 hairline-t flex items-center justify-end gap-3"
                 style={{ background: "var(--paper)" }}>
-                <button onClick={() => setDirty(false)} className="btn btn-ghost" style={{ fontSize: 12 }}>
+                <button
+                  onMouseDown={(e) => {
+                    // 用 onMouseDown + preventDefault 阻止編輯器失焦：否則 onBlur flush 會
+                    // 在 onClick 之前先把要捨棄的內容存進後端。取消待存 + 還原成伺服器版本，
+                    // 讓「捨棄」真的捨棄，而不是只隱藏頁尾（2026-07-11）。
+                    e.preventDefault();
+                    autosaveRef.current.cancel();
+                    if (editor && !editor.isDestroyed) {
+                      isSettingContentRef.current = true;
+                      editor.commands.setContent(bodyRaw);
+                      isSettingContentRef.current = false;
+                    }
+                    if (titleRef.current) titleRef.current.textContent = activeTitle || "(無標題草稿)";
+                    dirtyRef.current = false;
+                    setDirty(false);
+                  }}
+                  className="btn btn-ghost" style={{ fontSize: 12 }}>
                   捨棄
                 </button>
                 <button onClick={() => {
@@ -1628,6 +1649,7 @@ export default function DraftsPage() {
       >
         {activeDetail && (
           <WritingPartner
+            key={activeDetail.id}
             draft={activeDetail}
             bodyHtml={bodyHtml}
             gapCount={clusterInsights.gapCount}

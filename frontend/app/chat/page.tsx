@@ -194,12 +194,17 @@ function ChatPageInner() {
       const decoder = new TextDecoder();
       let aiText = "";
       let refNotes: { id: string; title: string | null }[] = [];
+      // 跨 chunk 行緩衝：data: 行可能被網路切在兩個 chunk 之間，直接 split 會讓
+      // 前半 JSON.parse 失敗被吞、後半不以 data: 開頭被跳過 → 該段回應靜默缺字（2026-07-11）。
+      let buffer = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const raw = decoder.decode(value, { stream: true });
-        for (const line of raw.split("\n")) {
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";  // 最後一段可能是半行，留到下個 chunk
+        for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
           const payload = line.slice(6).trim();
           if (!payload) continue;
@@ -332,9 +337,15 @@ function ChatPageInner() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setConvs((prev) => prev.filter((x) => x.id !== c.id));
+                        // 刪最後一個對話時要把新對話真的加進 state，否則 activeId 指向從未
+                        // 加入的對話，之後送出的訊息全部靜默消失（2026-07-11）。
+                        const fresh = newConv();
+                        setConvs((prev) => {
+                          const rest = prev.filter((x) => x.id !== c.id);
+                          return rest.length ? rest : [fresh];
+                        });
                         const remaining = convs.filter((x) => x.id !== c.id);
-                        setActiveId(remaining[0]?.id ?? newConv().id);
+                        setActiveId(remaining[0]?.id ?? fresh.id);
                       }}
                       className="opacity-0 group-hover:opacity-100 w-4 h-4 flex items-center justify-center rounded"
                       style={{ color: "var(--ink-4)" }}

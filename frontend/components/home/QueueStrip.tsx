@@ -2,47 +2,20 @@
 
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, API_PUBLIC_BASE } from "@/lib/api";
+import { api } from "@/lib/api";
 
 export function QueueStrip() {
   const qc = useQueryClient();
 
-  // SSE: invalidate stats immediately when any note changes status
+  // 改聽 AppShell 的全域 SSE window 事件，不再自開 EventSource（過去健康連線沒 close、
+  // 每進出首頁洩漏一條，2026-07-11）。狀態一變就即時失效 stats 與清單。
   useEffect(() => {
-    let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-
-    function connect() {
-      if (cancelled) return;
-      const es = new EventSource(`${API_PUBLIC_BASE}/api/v1/notifications/stream`);
-
-      es.onopen = () => { attempt = 0; };
-
-      es.onmessage = (e) => {
-        try {
-          const msg = JSON.parse(e.data) as { type: string };
-          if (msg.type === "note_status_changed") {
-            qc.invalidateQueries({ queryKey: ["notes-stats"] });
-            qc.invalidateQueries({ queryKey: ["notes"] });
-          }
-        } catch { /* ignore */ }
-      };
-
-      es.onerror = () => {
-        es.close();
-        if (cancelled) return;
-        const delay = Math.min(1_000 * Math.pow(2, attempt), 30_000);
-        attempt++;
-        retryTimer = setTimeout(connect, delay);
-      };
-    }
-
-    connect();
-    return () => {
-      cancelled = true;
-      if (retryTimer) clearTimeout(retryTimer);
+    const onChange = () => {
+      qc.invalidateQueries({ queryKey: ["notes-stats"] });
+      qc.invalidateQueries({ queryKey: ["notes"] });
     };
+    window.addEventListener("ainote:status_changed", onChange);
+    return () => window.removeEventListener("ainote:status_changed", onChange);
   }, [qc]);
 
   const { data: stats } = useQuery({

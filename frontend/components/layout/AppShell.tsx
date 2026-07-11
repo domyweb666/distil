@@ -1,12 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { SearchPill } from "./SearchPill";
 import { GlobalSearch } from "@/components/ui/GlobalSearch";
+import { useSSE } from "@/lib/hooks/useSSE";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
+
+  // 全 app 唯一的 SSE 連線：掛在 shell（所有頁面都在其下），事件經由 window 廣播扇出。
+  // 過去只掛在首頁 → 停在 /notes 等頁時完全收不到狀態更新、清單在批量分析期間凍結
+  // （2026-07-11）。noop handler：實際分發靠 useSSE 內部 dispatch 的 window 事件。
+  useSSE(useCallback(() => {}, []));
 
   return (
     <>

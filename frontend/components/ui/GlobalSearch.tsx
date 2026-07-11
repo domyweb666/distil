@@ -219,7 +219,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               {drafts.map((d) => (
                 <button
                   key={d.id}
-                  onClick={() => go(`/drafts?id=${d.id}`)}
+                  onClick={() => go(`/drafts#${d.id}`)}
                   className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-black/5 block"
                 >
                   <div className="flex items-center gap-2 mb-0.5">

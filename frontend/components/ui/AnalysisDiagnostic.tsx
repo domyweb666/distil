@@ -23,8 +23,8 @@ function InsightStatsPanel() {
   const { data, isFetching } = useQuery({
     queryKey: ["insight-stats"],
     queryFn: () => api.drafts.insightStats(),
-    refetchInterval: 10_000,
-    staleTime: 5_000,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
   });
 
   const { mutate: trigger, isPending: triggering } = useMutation({
@@ -230,8 +230,10 @@ export function AnalysisDiagnostic({ scope }: Props) {
   const { data: stats, isFetching } = useQuery({
     queryKey: ["clusters-stats"],
     queryFn: () => api.clusters.stats(),
-    refetchInterval: 10_000,
-    staleTime: 5_000,
+    // 診斷面板不需 10 秒即時性；clusters/stats 是全表端點(約 4000 舊叢集、~1.4MB)，
+    // 10 秒輪詢等於頁面開著時後端持續重建+傳整包。放寬到 60 秒(2026-07-11)。
+    refetchInterval: 60_000,
+    staleTime: 30_000,
     enabled: scope !== "insight",
   });
 

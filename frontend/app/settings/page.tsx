@@ -294,6 +294,12 @@ export default function SettingsPage() {
   };
 
   const save = async () => {
+    // 設定尚未成功載入就不准存：否則會把前端寫死的初始值 POST 回去、靜默蓋掉後端調校值
+    // （含把省錢旗標翻成 false）。GET 逾時後按儲存就會踩到（2026-07-11）。
+    if (!settings) {
+      setSaveError("設定尚未載入完成，請重新整理後再儲存。");
+      return;
+    }
     setSaving(true);
     setSaveError("");
     const safety = window.setTimeout(() => {
@@ -301,25 +307,16 @@ export default function SettingsPage() {
       setSaveError(`連線異常：超過 ${Math.round((FETCH_TIMEOUT_MS + 5000) / 1000)} 秒仍無回應。`);
     }, FETCH_TIMEOUT_MS + 5000);
     try {
+      // 只送 UI 真正有控制項的欄位。退役欄位（threshold 群、data_dir、skip_connector、
+      // draft_small_*、chat_model 等）不再回送——後端 None-guard 會保留現值，避免靜默覆蓋。
       const res = await fetchWithTimeout(`${API_BASE}/api/v1/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           anthropic_api_key: anthropicKey,
           openai_api_key: openaiKey,
-          data_dir: "",
-          article_threshold: articleThreshold,
-          min_cluster_notes_for_draft: minClusterNotes,
-          connection_similarity_threshold: connectionSimilarity,
-          cluster_assignment_threshold: settings?.cluster_assignment_threshold ?? 0.65,
-          max_connections_per_note: maxConnectionsPerNote,
-          skip_connector_llm_verification: skipConnectorLlm,
-          draft_max_chars_per_note: draftMaxChars,
           draft_word_target_min: wordMin,
           draft_word_target_max: wordMax,
-          draft_small_cluster_model: draftSmallModel,
-          draft_small_cluster_threshold: draftSmallThreshold,
-          chat_model: chatModel,
           ai_mode: aiMode,
           api_protocol: apiProtocol,
           api_base_url: apiBaseUrl,
@@ -543,13 +540,13 @@ export default function SettingsPage() {
           <ul className="space-y-2" style={{ color: "var(--ink-2)" }}>
             <li><strong style={{ color: "var(--ink)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫 Claude 產生標題/摘要/標籤；批量分析 = 筆數 × 單次費用。</li>
             <li><strong style={{ color: "var(--ink)" }}>Stage 2 連結（每筆完成）</strong>：向量化後對候選筆記各呼叫一次 Claude 驗證；提高相似度門檻或降低 N 可省錢。</li>
-            <li><strong style={{ color: "var(--ink)" }}>長文草稿</strong>：合併多篇筆記送進 Claude；可在下方限制每篇字數以壓低 token。</li>
+            <li><strong style={{ color: "var(--ink)" }}>長文草稿</strong>：合併多篇筆記送進 Claude 生成。</li>
           </ul>
           <div
             className="mt-3 rounded-xl px-3 py-2.5 text-[12px]"
             style={{ background: "var(--accent-soft)", border: "1px solid var(--accent)", color: "var(--accent)" }}
           >
-            <strong>省錢提示：</strong>「略過連結 Claude 驗證」現為預設開啟，連結改以純向量相似度判斷。若你想要更精準的連結品質，可到下方取消勾選。
+            <strong>省錢提示：</strong>已預設開啟省錢模式（連結以向量相似度判斷、跳過逐對 Claude 驗證）。進階調整請直接編輯 <code>~/.ainote/config.json</code>。
           </div>
         </div>
 

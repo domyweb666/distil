@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { useSSE } from "./useSSE";
+import { useState, useCallback, useEffect } from "react";
 
 export type ToastNotification = {
   id: string;
@@ -44,7 +43,12 @@ export function useNotifications() {
     }, 5000);
   }, []);
 
-  useSSE(handleEvent);
+  // 不再自開 SSE（會與 AppShell 的全域連線重複）；改聽全域 window 事件。
+  useEffect(() => {
+    const onSse = (e: Event) => handleEvent((e as CustomEvent).detail);
+    window.addEventListener("ainote:sse", onSse);
+    return () => window.removeEventListener("ainote:sse", onSse);
+  }, [handleEvent]);
 
   const dismissArticleReady = useCallback(() => setArticleReadyDraft(null), []);
   const dismissToast = useCallback((id: string) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
