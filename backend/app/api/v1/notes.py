@@ -220,6 +220,7 @@ async def list_notes(
                 n,
                 conn_counts.get(n.id, 0),
                 tag_names=tag_map.get(str(n.id)) if include_tags else None,
+                preview=True,
             )
             for n in notes
         ],
@@ -322,6 +323,7 @@ async def normalize_text_bulk(body: NormalizeTextBulkBody, db: AsyncSession = De
     q = q.limit(lim)
     result = await db.execute(q)
     notes = result.scalars().all()
+    from app.services.ingestion.text_cleaner import content_hash as _content_hash
     updated = 0
     for note in notes:
         new_text = clean_text(note.raw_content)
@@ -329,6 +331,8 @@ async def normalize_text_bulk(body: NormalizeTextBulkBody, db: AsyncSession = De
             note.raw_content = new_text
             note.word_count = len(new_text)
             note.updated_at = datetime.utcnow().isoformat()
+            # 正文被清洗改寫 → 同步重算去重指紋，否則之後重匯入原內容會被誤殺（2026-07-11）
+            note.content_hash = _content_hash(new_text) or None
             updated += 1
         note.text_cleaned = True
     await db.commit()
@@ -408,6 +412,10 @@ async def update_note(note_id: str, payload: NoteUpdate, db: AsyncSession = Depe
         from datetime import datetime
         note.word_count = len(payload.raw_content)
         note.updated_at = datetime.utcnow().isoformat()
+        # 重算去重指紋：否則 content_hash 停在入庫當下，日後重匯入這份新內容會被
+        # 誤判 duplicate 而靜默丟棄（資料無聲流失，2026-07-11 修）。
+        from app.services.ingestion.text_cleaner import content_hash as _content_hash
+        note.content_hash = _content_hash(payload.raw_content) or None
 
         # 內容有變更 → 清除舊 embedding，背景 worker 會自動重新連結
         if content_changed and note.embedding is not None:
@@ -555,30 +563,45 @@ async def get_note_connections(note_id: str, db: AsyncSession = Depends(get_db))
 @router.delete("", status_code=204)
 async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_db)):
     """批量刪除多筆筆記"""
-    from sqlalchemy import delete as sql_delete, text
+    from sqlalchemy import delete as sql_delete
     from app.models.connection import Connection
     from app.models.cluster import TopicClusterNote
+    from app.models.tag import NoteTag
+
+    if not note_ids:
+        return  # 空陣列直接返回：手刻 SQL 會組出 `IN ()` 語法錯誤 500（2026-07-11 修）
 
     await db.execute(sql_delete(Connection).where(
         Connection.source_note_id.in_(note_ids) | Connection.target_note_id.in_(note_ids)
     ))
     await db.execute(sql_delete(TopicClusterNote).where(TopicClusterNote.note_id.in_(note_ids)))
-    await db.execute(text(
-        f"DELETE FROM note_tags WHERE note_id IN ({','.join(':id' + str(i) for i in range(len(note_ids)))})"
-    ), {f"id{i}": nid for i, nid in enumerate(note_ids)})
+    # 用 ORM 的 .in_() 取代手刻 f-string SQL（空陣列安全、也免手綁參數）
+    await db.execute(sql_delete(NoteTag).where(NoteTag.note_id.in_(note_ids)))
     await db.execute(sql_delete(Note).where(Note.id.in_(note_ids)))
     await db.commit()
+
+
+# 清單卡片只顯示前若干字，全文在點開 modal 時另走 GET /notes/{id}。
+# 清單直接回全文會讓含 YouTube 轉錄等長筆記的一頁 payload 到 MB 級、且每次輪詢重傳（2026-07-11）。
+_LIST_PREVIEW_CHARS = 300
 
 
 def _to_note_out(
     note: Note,
     connection_count: int = 0,
     tag_names: list[str] | None = None,
+    preview: bool = False,
 ) -> NoteOut:
+    raw = note.raw_content or ""
+    processed = note.processed_text
+    if preview:
+        raw = raw[:_LIST_PREVIEW_CHARS]
+        if processed:
+            processed = processed[:_LIST_PREVIEW_CHARS]
     return NoteOut(
         id=note.id,
-        raw_content=note.raw_content,
-        processed_text=note.processed_text,
+        raw_content=raw,
+        processed_text=processed,
         title=note.title,
         summary=note.summary,
         source_type=note.source_type,

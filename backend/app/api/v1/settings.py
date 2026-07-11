@@ -13,11 +13,14 @@ router = APIRouter()
 class SettingsPayload(BaseModel):
     anthropic_api_key: str = ""
     openai_api_key: str = ""
-    data_dir: str = ""
-    article_threshold: float = 150.0
+    data_dir: str | None = None
+    # 這三個門檻改 Optional：None＝前端沒送就不動（保留後端現值）。
+    # 過去帶非 None 預設（150/0.60）+ 無條件寫入，任何一次儲存都會把使用者調過的值
+    # 洗回前端預設（article_threshold 30→150 會靜默掏空領域重建，2026-07-11 修）。
+    article_threshold: float | None = None
     min_cluster_notes_for_draft: int | None = None
-    connection_similarity_threshold: float = 0.60
-    cluster_assignment_threshold: float = 0.65
+    connection_similarity_threshold: float | None = None
+    cluster_assignment_threshold: float | None = None
     max_connections_per_note: int | None = None
     skip_connector_llm_verification: bool | None = None
     draft_max_chars_per_note: int | None = None
@@ -84,10 +87,11 @@ async def get_settings():
         anthropic_api_key_set=bool(ak),
         openai_api_key_set=bool(ok),
         data_dir=settings.data_dir,
-        article_threshold=float(cfg.get("article_threshold", 150)),
-        min_cluster_notes_for_draft=int(cfg.get("min_cluster_notes_for_draft", 2)),
-        connection_similarity_threshold=float(cfg.get("connection_similarity_threshold", 0.60)),
-        cluster_assignment_threshold=float(cfg.get("cluster_assignment_threshold", 0.65)),
+        # 讀單一事實來源（settings property），不再帶第二套會漂移的 fallback
+        article_threshold=settings.article_threshold,
+        min_cluster_notes_for_draft=settings.min_cluster_notes_for_draft,
+        connection_similarity_threshold=settings.connection_similarity_threshold,
+        cluster_assignment_threshold=settings.cluster_assignment_threshold,
         max_connections_per_note=settings.max_connections_per_note,
         skip_connector_llm_verification=settings.skip_connector_llm_verification,
         draft_max_chars_per_note=settings.draft_max_chars_per_note,
@@ -125,7 +129,9 @@ async def update_settings(payload: SettingsPayload):
     if payload.openai_api_key:
         cfg["openai_api_key"] = payload.openai_api_key
 
-    # Validate custom data dir if provided
+    # Validate custom data dir if provided.
+    # 只在明確送非空路徑時才設；不再對空字串 pop（前端傻瓜化後寫死 data_dir 會靜默
+    # 刪掉自訂資料目錄，讓 uploads 無聲搬家，2026-07-11 修）。要重置請直接編輯 config.json。
     if payload.data_dir:
         p = Path(payload.data_dir)
         try:
@@ -133,15 +139,15 @@ async def update_settings(payload: SettingsPayload):
             cfg["data_dir"] = str(p)
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"無效的資料夾路徑：{e}")
-    elif payload.data_dir == "":
-        # Empty string = reset to default (remove key)
-        cfg.pop("data_dir", None)
 
-    cfg["article_threshold"] = payload.article_threshold
+    if payload.article_threshold is not None:
+        cfg["article_threshold"] = max(0.0, min(100_000.0, float(payload.article_threshold)))
     if payload.min_cluster_notes_for_draft is not None:
         cfg["min_cluster_notes_for_draft"] = max(1, min(500, int(payload.min_cluster_notes_for_draft)))
-    cfg["connection_similarity_threshold"] = max(0.35, min(0.98, float(payload.connection_similarity_threshold)))
-    cfg["cluster_assignment_threshold"] = max(0.35, min(0.98, float(payload.cluster_assignment_threshold)))
+    if payload.connection_similarity_threshold is not None:
+        cfg["connection_similarity_threshold"] = max(0.35, min(0.98, float(payload.connection_similarity_threshold)))
+    if payload.cluster_assignment_threshold is not None:
+        cfg["cluster_assignment_threshold"] = max(0.35, min(0.98, float(payload.cluster_assignment_threshold)))
     if payload.max_connections_per_note is not None:
         cfg["max_connections_per_note"] = max(1, min(20, int(payload.max_connections_per_note)))
     if payload.skip_connector_llm_verification is not None:
@@ -217,10 +223,10 @@ async def update_settings(payload: SettingsPayload):
         anthropic_api_key_set=bool(ak),
         openai_api_key_set=bool(ok),
         data_dir=settings.data_dir,
-        article_threshold=cfg["article_threshold"],
-        min_cluster_notes_for_draft=int(cfg.get("min_cluster_notes_for_draft", 2)),
-        connection_similarity_threshold=float(cfg.get("connection_similarity_threshold", 0.60)),
-        cluster_assignment_threshold=float(cfg.get("cluster_assignment_threshold", 0.65)),
+        article_threshold=settings.article_threshold,
+        min_cluster_notes_for_draft=settings.min_cluster_notes_for_draft,
+        connection_similarity_threshold=settings.connection_similarity_threshold,
+        cluster_assignment_threshold=settings.cluster_assignment_threshold,
         max_connections_per_note=settings.max_connections_per_note,
         skip_connector_llm_verification=settings.skip_connector_llm_verification,
         draft_max_chars_per_note=settings.draft_max_chars_per_note,

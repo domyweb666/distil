@@ -19,6 +19,10 @@ ALLOWED_TYPES = {
     "image/gif": "image",
 }
 
+# 單檔上限（與匯入端點的 200MB 對齊概念，但 PDF/圖片給 100MB）：
+# 沒有上限時 file.read() 會把整包吃進記憶體，誤拖 2GB 掃描 PDF 可能把單機後端 OOM。
+_MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
 
 @router.post("", response_model=NoteOut, status_code=201)
 async def upload_file(file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
@@ -27,6 +31,11 @@ async def upload_file(file: UploadFile = File(...), db: AsyncSession = Depends(g
 
     source_type = ALLOWED_TYPES[file.content_type]
     content = await file.read()
+    if len(content) > _MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"檔案過大（{len(content) // (1024*1024)}MB），上限 {_MAX_UPLOAD_BYTES // (1024*1024)}MB。",
+        )
 
     # Save file locally
     ext = Path(file.filename or "upload").suffix or ".bin"

@@ -4,8 +4,11 @@ API keys and data directory are stored in ~/.ainote/config.json.
 All other settings can be updated via the settings UI.
 """
 import json
+import logging
 import os
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 # Bootstrap config file lives here, always
@@ -18,13 +21,24 @@ def load_config() -> dict:
     if CONFIG_FILE.exists():
         try:
             return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        except Exception as exc:
+            # 壞檔不要靜默回 {}：config.json 是 API key 與全部旋鈕的唯一事實來源，
+            # 若靜默回空，下一次任何寫入會以 {} 為基底把損壞「洗白」成永久遺失。
+            # 改名保留現場（讓使用者/log 看得到），本次回 {} 讓程式仍能用預設起來。
+            logger.error("config.json 解析失敗，已改名為 .corrupt 保留現場：%s", exc)
+            try:
+                CONFIG_FILE.replace(CONFIG_FILE.with_suffix(".json.corrupt"))
+            except Exception:
+                pass
     return {}
 
 
 def save_config(data: dict):
-    CONFIG_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    # 原子寫入：先寫 temp 再 os.replace（同磁碟 rename，Windows/POSIX 皆原子）。
+    # 直接覆寫原檔時若寫到一半當機/斷電，config.json 會截斷成壞檔（見 load_config）。
+    tmp = CONFIG_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, CONFIG_FILE)
 
 
 def get_setting(key: str, default: str = "") -> str:
@@ -32,6 +46,34 @@ def get_setting(key: str, default: str = "") -> str:
     if env_val:
         return env_val
     return load_config().get(key, default)
+
+
+def _float_setting(key: str, default: float, lo: float | None = None,
+                   hi: float | None = None) -> float:
+    """讀數值設定並容錯：手改 config.json 打錯字（如 "600s"、空字串）時回退預設 + clamp，
+    不讓一個 typo 讓讀設定的呼叫端（run_once / 各 API）當場 ValueError。"""
+    try:
+        v = float(get_setting(key, str(default)))
+    except (TypeError, ValueError):
+        v = float(default)
+    if lo is not None:
+        v = max(lo, v)
+    if hi is not None:
+        v = min(hi, v)
+    return v
+
+
+def _int_setting(key: str, default: int, lo: int | None = None,
+                 hi: int | None = None) -> int:
+    try:
+        v = int(float(get_setting(key, str(default))))
+    except (TypeError, ValueError):
+        v = int(default)
+    if lo is not None:
+        v = max(lo, v)
+    if hi is not None:
+        v = min(hi, v)
+    return v
 
 
 # Anthropic Messages API：3.5 Haiku/Sonnet 20241022 等已自 API 下架（404 not_found_error），
@@ -108,35 +150,35 @@ class Settings:
 
     @property
     def article_threshold(self) -> float:
-        return float(get_setting("article_threshold", "10"))
+        return _float_setting("article_threshold", 10, lo=0, hi=100_000)
 
     @property
     def min_cluster_notes_for_draft(self) -> int:
         """叢集內至少幾篇筆記才允許觸發草稿（與 concept_score 門檻并用）。"""
-        return int(get_setting("min_cluster_notes_for_draft", "2"))
+        return _int_setting("min_cluster_notes_for_draft", 2, lo=1, hi=500)
 
     @property
     def connection_similarity_threshold(self) -> float:
         # 預設略提高：候選變少 → Claude 連結驗證次數變少，較省 API
-        return float(get_setting("connection_similarity_threshold", "0.65"))
+        return _float_setting("connection_similarity_threshold", 0.65, lo=0.0, hi=1.0)
 
     @property
     def cluster_assignment_threshold(self) -> float:
-        return float(get_setting("cluster_assignment_threshold", "0.65"))
+        return _float_setting("cluster_assignment_threshold", 0.65, lo=0.0, hi=1.0)
 
     @property
     def supercluster_similarity_threshold(self) -> float:
         """Supercluster rebuild：叢集 centroid 與既有 supercluster centroid 的
         cosine 相似度超過此值即指派；低於此值則新建 supercluster。
-        預設 0.65 與 cluster_assignment_threshold 對齊：避免單一種子吸進
-        「淡淡相關」的 cluster 形成大雜燴領域。不像任何既有領域的 cluster
-        會留 unassigned（supercluster_id=NULL），等累積到能成群再合成。"""
-        return max(0.30, min(0.95, float(get_setting("supercluster_similarity_threshold", "0.55"))))
+        預設 0.55（刻意比 cluster_assignment_threshold 的 0.65 鬆一點：領域聚合
+        允許比筆記入叢更寬）。太高會讓不像任何既有領域的 cluster 留 unassigned
+        （supercluster_id=NULL），等累積到能成群再合成。"""
+        return _float_setting("supercluster_similarity_threshold", 0.55, lo=0.30, hi=0.95)
 
     @property
     def max_connections_per_note(self) -> int:
-        # 預設由 10 降至 6，降低每筆筆記 Stage2 的 Anthropic 呼叫上限
-        return int(get_setting("max_connections_per_note", "3"))
+        # 預設 3：降低每筆筆記 Stage2 的 Anthropic 連結驗證呼叫上限（省額度）
+        return _int_setting("max_connections_per_note", 3, lo=1, hi=50)
 
     @property
     def skip_connector_llm_verification(self) -> bool:
@@ -164,7 +206,7 @@ class Settings:
     @property
     def connector_keyword_threshold(self) -> float:
         """連結器關鍵字通道的 pg_trgm 相似度下限。太低 → 噪音連結；太高 → 召不回。"""
-        return max(0.0, min(1.0, float(get_setting("connector_keyword_threshold", "0.12"))))
+        return _float_setting("connector_keyword_threshold", 0.12, lo=0.0, hi=1.0)
 
     @property
     def processing_paused(self) -> bool:
@@ -235,7 +277,7 @@ class Settings:
     @property
     def draft_max_chars_per_note(self) -> int:
         """長文草稿 prompt 內每篇筆記正文上限（字元），避免 72 篇長文單次爆 token。"""
-        return max(500, min(20_000, int(get_setting("draft_max_chars_per_note", "2500"))))
+        return _int_setting("draft_max_chars_per_note", 2500, lo=500, hi=20_000)
 
     @property
     def draft_total_chars_budget(self) -> int:
@@ -341,12 +383,12 @@ class Settings:
     @property
     def writing_style_target_chars(self) -> int:
         """視為「樣本量已足夠」的目標字數；進度的樣本量分以此為分母。"""
-        return max(500, int(get_setting("writing_style_target_chars", "3000")))
+        return _int_setting("writing_style_target_chars", 3000, lo=500)
 
     @property
     def writing_style_max_chars(self) -> int:
         """單次送進 LLM 的字數上限（樣本萃取截斷用、草稿潤飾超過則拒絕），防 token 暴衝。"""
-        return max(2000, min(60_000, int(get_setting("writing_style_max_chars", "20000"))))
+        return _int_setting("writing_style_max_chars", 20_000, lo=2000, hi=60_000)
 
     # ── Cross-domain insight 旋鈕 ───────────────────────────
     # 跨叢集抽象連結的配對與筆記抽樣參數。詳見 docs/tuning.md。
@@ -354,27 +396,27 @@ class Settings:
     @property
     def cross_domain_distance_min(self) -> float:
         """peer 叢集與 seed centroid 的 cosine 距離下限。太近（同主題重複）就跟 article 重疊。"""
-        return max(0.0, min(0.95, float(get_setting("cross_domain_distance_min", "0.30"))))
+        return _float_setting("cross_domain_distance_min", 0.30, lo=0.0, hi=0.95)
 
     @property
     def cross_domain_distance_max(self) -> float:
         """peer 叢集與 seed centroid 的 cosine 距離上限。太遠（完全無關）拼不出連結。"""
-        return max(0.05, min(1.0, float(get_setting("cross_domain_distance_max", "0.55"))))
+        return _float_setting("cross_domain_distance_max", 0.55, lo=0.05, hi=1.0)
 
     @property
     def cross_domain_peer_k(self) -> int:
         """每個 seed 挑幾個跨領域 peer 叢集（不含 seed 自己）。"""
-        return max(1, min(10, int(get_setting("cross_domain_peer_k", "3"))))
+        return _int_setting("cross_domain_peer_k", 3, lo=1, hi=10)
 
     @property
     def cross_domain_seed_notes_cap(self) -> int:
         """種子叢集抽多少篇代表筆記。"""
-        return max(1, min(40, int(get_setting("cross_domain_seed_notes_cap", "8"))))
+        return _int_setting("cross_domain_seed_notes_cap", 8, lo=1, hi=40)
 
     @property
     def cross_domain_peer_notes_cap(self) -> int:
         """每個 peer 叢集抽多少篇代表筆記。"""
-        return max(1, min(20, int(get_setting("cross_domain_peer_notes_cap", "4"))))
+        return _int_setting("cross_domain_peer_notes_cap", 4, lo=1, hi=20)
 
     @property
     def chat_model(self) -> str:
@@ -397,7 +439,7 @@ class Settings:
 
     @property
     def draft_debounce_minutes(self) -> int:
-        return int(get_setting("draft_debounce_minutes", "10"))
+        return _int_setting("draft_debounce_minutes", 10, lo=0, hi=1440)
 
     @property
     def capture_api_token(self) -> str:
@@ -459,15 +501,17 @@ class Settings:
     @property
     def analysis_min_notes(self) -> int:
         """缺漏/矛盾分析的筆記下限（比文章門檻高，避免筆記太少硬生分析）。可由 config.json 覆寫。"""
-        return max(2, int(get_setting("analysis_min_notes", "12")))
+        return _int_setting("analysis_min_notes", 12, lo=2)
 
     @property
     def draft_auto_length(self) -> bool:
         """草稿篇幅是否依筆記數自動決定（素材多→長、素材少→短，維持健康的蒸餾比例，
         自動避開「筆記不夠硬拉長→灌水」與「筆記多卻寫太短→浪費素材」）。
         True：draft_word_target_min/max 當成「最短/最長」帶，系統依筆記數在帶內插值。
-        False：直接照 min/max 固定範圍走。可由 config.json 覆寫。"""
-        return str(get_setting("draft_auto_length", "")).strip().lower() in ("1", "true", "yes", "on")
+        False：直接照 min/max 固定範圍走。可由 config.json 覆寫。
+        預設 True：設定頁「文章長度」文案就是承諾自動篇幅（依素材多寡、不灌水），
+        預設關會讓新安裝拿到「8 篇小配對也被要求寫到上限」的固定範圍行為（2026-07-11 對齊）。"""
+        return str(get_setting("draft_auto_length", "true")).strip().lower() in ("1", "true", "yes", "on")
 
     @property
     def draft_pause_on_usage_warning(self) -> bool:
@@ -482,9 +526,10 @@ class Settings:
         """單次 Claude Code 呼叫（run_once）的逾時秒數。用 anyio.move_on_after 實作，
         逾時就放棄該次、讓上層跳過並在下輪重試，避免一個卡住的 claude.exe 凍結整個生成。
         0 = 不設限（回到舊行為，不建議）。可由 config.json 覆寫。
-        預設 600：真草稿（72 筆記 + 3-5 千字 + max_turns 續寫）實測要 5-10 分鐘，
-        設太短會在快完成時把長草稿砍掉（= 開了生成卻不出文章的真兇）。"""
-        return max(0.0, float(get_setting("claude_call_timeout_seconds", "600")))
+        預設 1800：真草稿（72 筆記 + 3-5 千字 + max_turns 續寫）實測 5-10 分鐘，
+        傻瓜化後「長文 8000–12000」檔位更久；設太短（舊預設 600）會在快完成時把長草稿
+        砍掉、每 3 分鐘重試白燒 token（= 開了生成卻不出文章的真兇，2026-07-11 對齊）。"""
+        return _float_setting("claude_call_timeout_seconds", 1800, lo=0.0)
 
     @property
     def api_configured(self) -> bool:
