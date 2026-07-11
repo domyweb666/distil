@@ -1,0 +1,15 @@
+[package]
+name = "distil-desktop"
+version = "1.0.0"
+description = "Distil — 個人知識蒸餾器（桌面版外殼：啟動後端 sidecar 並開視窗）"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+strip = true
+lto = true

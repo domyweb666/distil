@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<title>Distil</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; background: #1e293b; color: #faf7f0;
+    font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+    user-select: none; cursor: default;
+  }
+  .mark {
+    width: 72px; height: 72px; border-radius: 18px; background: #faf7f0;
+    color: #1e293b; font-size: 44px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .spin {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 3px solid rgba(250,247,240,.25); border-top-color: #faf7f0;
+    animation: r 0.9s linear infinite;
+  }
+  @keyframes r { to { transform: rotate(360deg); } }
+  .hint { font-size: 13px; opacity: .75; }
+</style>
+</head>
+<body>
+  <div class="mark">D</div>
+  <div class="spin"></div>
+  <div class="hint">正在啟動你的知識庫⋯（第一次開啟約需 10–30 秒）</div>
+</body>
+</html>

@@ -109,39 +109,39 @@ AI 會搜尋你的筆記庫，引用具體的筆記來回答。好的回答可�
 
 ## 安裝與啟動 / Setup
 
-### 你需要準備 / Prerequisites
+### 一般使用者：下載桌面版
+
+到 [Releases](https://github.com/domyweb666/distil/releases) 下載安裝檔（Windows 是 `.exe`、Mac 是 `.dmg`），照 [安裝說明](docs/INSTALL.md) 走。桌面版不需要 Docker、不需要裝 Python 和 Node.js。
+
+### 開發者：從原始碼跑
+
+需要準備：
 
 | 項目 | 用途 | 取得方式 |
 |------|------|----------|
-| Docker Desktop | 執行資料庫 | [下載](https://www.docker.com/products/docker-desktop/) |
-| Python 3.11+ | 後端伺服器 | [下載](https://python.org) |
+| Python 3.10+ | 後端伺服器 | [下載](https://python.org) |
 | Node.js 18+ | 前端網頁 | [下載](https://nodejs.org) |
-| Anthropic API Key | AI 分析與對話 | [申請](https://console.anthropic.com) |
+| Claude Code（或 Anthropic API Key） | AI 分析與對話 | [安裝](https://claude.com/claude-code) |
 | OpenAI API Key | 筆記向量化（語意搜尋用） | [申請](https://platform.openai.com) |
 
-### 安裝步驟
+資料庫是 SQLite 單檔（`~/.ainote/data/ainote.db`），啟動時自動建立，不需要 Docker。
 
 ```bash
 # 1. 下載專案
-git clone https://github.com/domyweb666/ainote.git
-cd ainote
-git submodule update --init --recursive
+git clone https://github.com/domyweb666/distil.git
+cd distil
 
-# 2. 啟動資料庫
-cd docker
-docker compose up -d postgres
-
-# 3. 啟動後端
-cd ../backend
+# 2. 啟動後端
+cd backend
 python -m venv .venv
 # macOS/Linux:
 source .venv/bin/activate
 # Windows:
 # .venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+python run_dev.py
 
-# 4. 啟動前端（另開一個終端機）
+# 3. 啟動前端（另開一個終端機）
 cd ../frontend
 npm install
 npm run dev
@@ -191,12 +191,12 @@ npm run dev
 └──────────────────┬───────────────────────────────┘
          ┌─────────┴─────────┐
   ┌──────▼──────┐    ┌──────▼───────┐
-  │ PostgreSQL  │    │ Claude API   │
-  │ + pgvector  │    │ + OpenAI API │
+  │   SQLite    │    │ Claude Code  │
+  │ + sqlite-vec│    │ + OpenAI API │
   └─────────────┘    └──────────────┘
 ```
 
-**技術棧：** Next.js 14 + TypeScript, FastAPI + Python, PostgreSQL + pgvector, Claude (Haiku 4.5 / Sonnet 4.6), OpenAI Embeddings
+**技術棧：** Next.js 14 + TypeScript, FastAPI + Python, SQLite + sqlite-vec, Claude (Haiku 4.5 / Sonnet 4.6), OpenAI Embeddings
 
 ---
 

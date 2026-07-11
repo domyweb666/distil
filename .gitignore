@@ -63,3 +63,8 @@ frontend-legacy/
 
 # filter-repo 前的完整歷史備份（含個資，勿入庫；確認無誤後可自行刪除）
 *.bundle
+
+# Desktop (Tauri) build outputs
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+frontend/.next-export/
