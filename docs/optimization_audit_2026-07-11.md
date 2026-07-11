@@ -5,8 +5,10 @@
 > 批A 額度防護+Phase C 死路 `dee1b41`／批B config+API+狀態機 `f46e284 480e1c7 bebfbed`／
 > 批C 安全 `29e5e8d`／批D 前端 `0e15f90`／批E 衛生 `6dd78e5`／批F 舊報告開放項 `3dee02f`。
 > 未做（大工程、單人低 ROI，已註記）：datetime→TIMESTAMP 全遷移（#14）、api.ts 拆檔（#24）；
-> connector 重複查詢（#8）保留。個資檔已 git rm --cached，但**已推上 remote 的歷史未清**——
-> 若要徹底移除需另跑 filter-repo + force push（需你確認）。
+> connector 重複查詢（#8）保留。個資檔已 git rm --cached。
+> ✅ **歷史已清（2026-07-11 21:58）**：已跑 git filter-repo + force push，本機與 remote 全 refs
+> 掃描確認無 CSV / .tmp_err.json / 任何金鑰（7/12 覆核）。清理前備份在 `distil-pre-filter-backup.bundle`
+>（已 gitignore，內含個資，勿上傳）。
 >
 > ---
 
