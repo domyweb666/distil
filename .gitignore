@@ -60,3 +60,6 @@ backend/scripts/backups/
 
 # 舊版前端（內嵌 repo，非現役，勿誤加）
 frontend-legacy/
+
+# filter-repo 前的完整歷史備份（含個資，勿入庫；確認無誤後可自行刪除）
+*.bundle
