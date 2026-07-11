@@ -8,6 +8,7 @@ import logging
 from app.config import settings
 from app.services.ai.llm_prompts import ANALYSIS_PROMPT
 from app.services.ai.claude_code_client import run_once, ClaudeUsageLimitError
+from app.services.ai.json_extract import extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -37,23 +38,10 @@ async def analyze_note(text: str, token_stats: dict | None = None) -> dict:
         raw = raw.strip()
         logger.info(f"[analyze_note] Claude responded: {raw[:120]}")
 
-        # 從回應中抓出第一個完整的 JSON 物件
-        start = raw.find("{")
-        end = raw.rfind("}") + 1
-        if start == -1 or end <= start:
-            logger.warning(f"[analyze_note] No JSON in response: {raw[:200]}")
-            return _fallback_analysis(text)
-
-        raw = raw[start:end]
-
-        try:
-            result = json.loads(raw)
-        except json.JSONDecodeError as json_err:
-            logger.error(f"[analyze_note] JSON parse error: {json_err} | raw={raw[:200]}")
-            return _fallback_analysis(text)
-
+        # 從回應中抓出第一個完整的 JSON 物件（共用擷取工具）
+        result = extract_json(raw, "object")
         if not isinstance(result, dict):
-            logger.warning(f"[analyze_note] Non-dict result: {type(result)}")
+            logger.warning(f"[analyze_note] No JSON object in response: {raw[:200]}")
             return _fallback_analysis(text)
 
         raw_tags = result.get("tags")

@@ -9,7 +9,11 @@ class Draft(Base):
     __tablename__ = "drafts"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    cluster_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("topic_clusters.id"), nullable=True)
+    # ondelete SET NULL：刪 cluster 時把草稿的 cluster_id 清空而非留孤兒外鍵
+    # （新建 DB 才生效；既有 DB 的 FK 約束不會被 create_all 追改）
+    cluster_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("topic_clusters.id", ondelete="SET NULL"), nullable=True
+    )
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
     draft_type: Mapped[str] = mapped_column(String(20), default="article")

@@ -1,7 +1,10 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.models.note import SourceType, NoteStatus
+
+# 批量操作的 note_ids 上限：擋住惡意/誤傳的超大陣列（一次幾萬個 id 會撐爆單句 IN）。
+_BULK_MAX = 10_000
 
 
 class NoteCreate(BaseModel):
@@ -64,7 +67,7 @@ class NoteList(BaseModel):
 
 class ReanalyzeBulkBody(BaseModel):
     """scope: retry_eligible = 僅未處理／分析失敗／處理中（預設）；all = 全部狀態；non_pending = 舊版相容（非 pending 者）。"""
-    note_ids: list[str] | None = None
+    note_ids: list[str] | None = Field(default=None, max_length=_BULK_MAX)
     scope: str = "retry_eligible"
 
 
@@ -77,6 +80,6 @@ class ReanalyzeBulkResponse(BaseModel):
 
 class NormalizeTextBulkBody(BaseModel):
     """僅本地 clean_text（簡轉繁、去 HTML/CSS），不呼叫 LLM。"""
-    note_ids: list[str] | None = None
+    note_ids: list[str] | None = Field(default=None, max_length=_BULK_MAX)
     only_status: str | None = "pending"
     limit: int = 5000

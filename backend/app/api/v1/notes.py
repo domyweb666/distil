@@ -570,6 +570,8 @@ async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_
 
     if not note_ids:
         return  # 空陣列直接返回：手刻 SQL 會組出 `IN ()` 語法錯誤 500（2026-07-11 修）
+    if len(note_ids) > 10_000:
+        raise HTTPException(status_code=413, detail="一次刪除的筆記數過多（上限 10000）")
 
     await db.execute(sql_delete(Connection).where(
         Connection.source_note_id.in_(note_ids) | Connection.target_note_id.in_(note_ids)

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.models.note import Note
 from app.models.connection import Connection
+from app.services.ai.json_extract import extract_json
 from app.services.vector_search import find_similar_notes
 from app.services.keyword_search import find_notes_by_keyword, reciprocal_rank_fusion
 from app.services.ai.llm_prompts import BATCH_VERIFY_PROMPT
@@ -189,16 +190,10 @@ async def detect_connections(db: AsyncSession, note: Note, token_stats: dict | N
         )
         raw = raw.strip()
 
-        # Extract JSON array from response
-        start = raw.find("[")
-        end = raw.rfind("]") + 1
-        if start == -1 or end <= start:
-            logger.warning("Batch connection verification: no JSON array in response for note=%s", note.id)
-            return
-
-        results = json.loads(raw[start:end])
+        # Extract JSON array from response（共用擷取工具）
+        results = extract_json(raw, "array")
         if not isinstance(results, list):
-            logger.warning("Batch connection verification: expected list, got %s", type(results))
+            logger.warning("Batch connection verification: no JSON array in response for note=%s", note.id)
             return
 
         from app.services.notifications import notification_manager

@@ -61,6 +61,12 @@ async def process_linking(note_id: str):
             await _process_stage2(nid)
         except Exception as exc:
             logger.error(f"process_linking (stage2) failed for {nid}: {exc}")
+    # 用完清掉這把鎖，避免 dict 隨處理過的筆記數只增不減吃記憶體（2026-07-11）。
+    # 只在沒有其他協程正持有/等待時才移除（locked() 為 False），否則留給對方。
+    async with _stage2_locks_registry:
+        lk2 = _stage2_locks.get(nid)
+        if lk2 is not None and not lk2.locked():
+            _stage2_locks.pop(nid, None)
 
 
 # ═══════════════════════════════════════════════════
@@ -274,7 +280,7 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
 # Stage 2: Cross-note Linking (OpenAI + Connections)
 # ═══════════════════════════════════════════════════
 
-async def _process_stage2(note_id: str, _retry: int = 0):
+async def _process_stage2(note_id: str):
     """Embedding → Connection Detection → Clustering → Threshold → Draft
     每個步驟用獨立的 db session，減少 SQLite 鎖定時間。"""
     import asyncio
@@ -321,12 +327,8 @@ async def _process_stage2(note_id: str, _retry: int = 0):
         await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "ready", "step": "linked", "step_label": "語意連結完成"})
 
     except Exception as exc:
-        err_str = str(exc)
-        if "database is locked" in err_str and _retry < 3:
-            logger.warning(f"Stage 2 locked for {note_id}, retry {_retry + 1}/3...")
-            await asyncio.sleep(3 + _retry * 2)
-            return await _process_stage2(note_id, _retry + 1)
-
+        # 舊 SQLite 時代的 "database is locked" retry 已移除：DB 是 PostgreSQL，不會發這個錯
+        # （2026-07-11 死碼清理）。Stage 2 失敗改由 _pick_one_unlinked 冪等重撿。
         logger.error(f"Stage 2 failed for {note_id}: {exc}")
         try:
             async with AsyncSessionLocal() as db2:

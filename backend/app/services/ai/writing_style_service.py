@@ -9,6 +9,7 @@ import re
 
 from app.config import settings
 from app.services.ai.claude_code_client import run_once
+from app.services.ai.json_extract import extract_json
 from app.services.ai.writing_style_prompts import (
     STYLE_EXTRACTION_PROMPT,
     build_polish_prompt,
@@ -21,23 +22,11 @@ def _parse_json_object(text: str) -> dict | None:
     """從 LLM 回應中抽出第一個 JSON 物件，容忍 ```json 圍欄與前後雜訊。"""
     if not text:
         return None
-    t = text.strip()
-    # 去掉 markdown code fence
-    t = re.sub(r"^```(?:json)?\s*", "", t)
+    # 去掉 markdown code fence 後交給共用擷取工具（先直接 parse，失敗再抓 {}）
+    t = re.sub(r"^```(?:json)?\s*", "", text.strip())
     t = re.sub(r"\s*```$", "", t)
-    try:
-        return json.loads(t)
-    except Exception:
-        pass
-    # 退而求其次：抓第一個 { 到最後一個 }
-    start = t.find("{")
-    end = t.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        try:
-            return json.loads(t[start:end + 1])
-        except Exception:
-            return None
-    return None
+    result = extract_json(t, "object")
+    return result if isinstance(result, dict) else None
 
 
 def compute_readiness(sample_char_count: int, confidence: float) -> float:
