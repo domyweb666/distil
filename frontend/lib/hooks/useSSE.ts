@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useCallback } from "react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+// 桌面版建置時 NEXT_PUBLIC_API_URL=""＝同源相對路徑，故用 ?? 不用 ||
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
 type SSEEvent = Record<string, unknown> & { type: string };
 

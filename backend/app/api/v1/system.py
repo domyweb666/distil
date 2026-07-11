@@ -77,6 +77,20 @@ async def system_status():
     }
 
 
+@router.get("/env")
+async def system_env():
+    """環境自檢（桌面版首次啟動的引導頁用）：AI 引擎與金鑰是否就緒。"""
+    import shutil
+    from app.config import ai_backend_available, settings
+
+    return {
+        "ai_mode": settings.ai_mode,
+        "claude_cli": shutil.which("claude") is not None,
+        "openai_key": bool(settings.openai_api_key),
+        "ai_ready": ai_backend_available(),
+    }
+
+
 @router.post("/resume")
 async def system_resume():
     """一鍵恢復：解除 processing_paused、熔斷、embedding 暫停。"""

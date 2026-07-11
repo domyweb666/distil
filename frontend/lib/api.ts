@@ -1,5 +1,6 @@
-/** 預設用 127.0.0.1：與 start-ai-note.bat 的 uvicorn --host 127.0.0.1 一致；避免 Windows 上 localhost 走 IPv6(::1) 而連不到僅監聽 IPv4 的後端。 */
-export const API_PUBLIC_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+/** 預設用 127.0.0.1：與 start-ai-note.bat 的 uvicorn --host 127.0.0.1 一致；避免 Windows 上 localhost 走 IPv6(::1) 而連不到僅監聽 IPv4 的後端。
+ * 桌面版（靜態匯出、由後端同源掛載）建置時設 NEXT_PUBLIC_API_URL=""：空字串＝相對路徑同源請求，故用 ?? 不用 ||。 */
+export const API_PUBLIC_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
 const API_BASE = API_PUBLIC_BASE;
 

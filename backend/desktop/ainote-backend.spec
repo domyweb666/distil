@@ -1,0 +1,72 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""PyInstaller spec：把 FastAPI 後端（含前端靜態檔）凍結成 onedir 執行檔。
+
+建置（在 backend/ 下，且 frontend 已先做過靜態匯出）：
+    cd frontend && NEXT_OUTPUT=export NEXT_PUBLIC_API_URL="" npx next build
+    cd backend  && .venv/Scripts/pyinstaller desktop/ainote-backend.spec --noconfirm
+
+產物：backend/dist/ainote-backend/（onedir——啟動快、防毒誤殺率低；
+Tauri 以資源目錄整包帶走，不用 onefile 的每次解壓）。
+
+collect_all 的對象都是有原生 DLL 或資料檔、PyInstaller 靜態分析抓不全的套件：
+- sqlite_vec：vec0 extension DLL
+- igraph / leidenalg：C 核心
+- zhconv：簡繁字典
+- claude_agent_sdk：動態載入的內部模組
+"""
+import os
+
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+datas, binaries, hiddenimports = [], [], []
+for pkg in ("sqlite_vec", "igraph", "leidenalg", "zhconv", "claude_agent_sdk"):
+    d, b, h = collect_all(pkg)
+    datas += d
+    binaries += b
+    hiddenimports += h
+
+hiddenimports += collect_submodules("uvicorn")
+hiddenimports += ["aiosqlite"]
+
+_here = os.path.dirname(os.path.abspath(SPECPATH)) if os.path.isfile(SPECPATH) else SPECPATH
+_backend = os.path.abspath(os.path.join(_here))
+_frontend_out = os.path.abspath(os.path.join(_here, "..", "..", "frontend", ".next-export"))
+
+# 前端靜態匯出：打進 frontend_out/，run_desktop._resolve_static_dir 會找到它
+if os.path.isdir(_frontend_out):
+    datas += [(_frontend_out, "frontend_out")]
+else:
+    raise SystemExit(f"缺前端靜態匯出：{_frontend_out}\n先跑 NEXT_OUTPUT=export npx next build")
+
+a = Analysis(
+    [os.path.join(_here, "..", "run_desktop.py")],
+    pathex=[os.path.abspath(os.path.join(_here, ".."))],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=["tkinter", "pytest"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    exclude_binaries=True,
+    name="ainote-backend",
+    debug=False,
+    strip=False,
+    upx=False,
+    console=True,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    name="ainote-backend",
+)

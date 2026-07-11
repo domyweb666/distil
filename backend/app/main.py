@@ -110,3 +110,12 @@ async def health():
         "status": "ok",
         "configured": settings.is_configured(),
     }
+
+
+# 桌面版：把 Next.js 靜態匯出掛在根路徑（同源，前端零 CORS 問題）。
+# mount 是 fallback，永遠排在上面的 /api、/health 之後才會被比對到。
+import os as _os  # noqa: E402
+_static_dir = _os.environ.get("AINOTE_STATIC_DIR")
+if _static_dir and _os.path.isdir(_static_dir):
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/", StaticFiles(directory=_static_dir, html=True), name="frontend")
