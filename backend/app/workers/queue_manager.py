@@ -73,12 +73,43 @@ async def start():
     )
 
 
-async def _leiden_maintenance_worker():
-    """Stage 5：依 config.leiden_auto_maintain_hours 定期跑 Leiden 維護。
+async def _count_unassigned_ready_notes() -> int:
+    """ready 但還沒進 Leiden 地圖（leiden_assignments 沒座位）的筆記數。"""
+    from sqlalchemy import text
+    from app.db.session import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        return int((await db.execute(text(
+            "SELECT COUNT(*) FROM notes n WHERE n.status = 'ready' "
+            "AND NOT EXISTS (SELECT 1 FROM leiden_assignments la WHERE la.note_id = n.id)"
+        ))).scalar() or 0)
 
-    間隔 0 = 關閉（仍存活，每小時重讀 config，改設定後免重啟即可生效）。
+
+async def _leiden_maintenance_worker():
+    """Stage 5：Leiden 地圖維護（回補孤兒邊 → 重建 → 命名新社群）。
+
+    兩個觸發，同一個開關（config.leiden_auto_maintain_hours，0 = 全關）：
+      - 啟動觸發：開機 120 秒後，發現有 ready 筆記還沒進地圖就跑一次；
+        沒有新筆記就跳過，不白白重建。去重已改 note 集合覆蓋率（2026-07-11），
+        重建造成的編號洗牌不會再讓文章重複生成或漏生。
+      - 週期觸發：每 hours 小時跑一次（建議 168 = 每週）。
+    關閉狀態仍存活，每小時重讀 config，改設定後免重啟即可生效。
     """
     from app.config import settings
+
+    # ── 啟動觸發 ──
+    try:
+        await asyncio.sleep(120)  # 讓開機安頓、analyzer 先消化一點佇列
+        if settings.leiden_auto_maintain_hours > 0 and not settings.processing_paused:
+            unassigned = await _count_unassigned_ready_notes()
+            if unassigned > 0:
+                logger.info("Leiden 啟動維護：%d 則 ready 筆記還沒進地圖，開始重建", unassigned)
+                from app.services.ai.leiden_maintain import run_maintenance
+                await run_maintenance()
+                logger.info("Leiden 啟動維護完成")
+    except Exception as exc:
+        logger.error("Leiden startup maintenance error: %s", exc)
+
+    # ── 週期觸發 ──
     while True:
         hours = settings.leiden_auto_maintain_hours
         if hours <= 0:
