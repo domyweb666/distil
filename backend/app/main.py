@@ -16,7 +16,9 @@ if sys.platform == "win32":
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-from fastapi import FastAPI
+import re
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
@@ -50,12 +52,34 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Distil", version="2.0.0", lifespan=lifespan)
 
+# 本機前端（任意埠）與 Chrome 擴充功能的合法來源。CORS 與 drive-by 防護共用此規則。
+_ALLOWED_ORIGIN_RE = re.compile(
+    r"^(http://(localhost|127\.0\.0\.1):\d+|chrome-extension://[a-z]{32})$"
+)
+
+
+@app.middleware("http")
+async def _block_cross_site_writes(request: Request, call_next):
+    """擋跨站 drive-by：改狀態的請求（POST/PUT/PATCH/DELETE）若帶了非白名單的 Origin
+    就 403。CORS 只擋「讀回應」不擋副作用，無 body 的 no-cors POST 會直接抵達 handler，
+    使用者瀏覽到惡意頁時就能觸發生成/重建燒光額度、灌垃圾筆記、驅動 SSRF（2026-07-11）。
+    無 Origin（curl / 伺服器對伺服器 / 直接輸入網址）不受影響——drive-by 一定帶 Origin。"""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("origin")
+        if origin and not _ALLOWED_ORIGIN_RE.match(origin):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "跨站請求被拒（Origin 不在允許清單）"},
+            )
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
     # Next.js 在 3000 被占用時會改用 3001、3002…；開發階段允許本機任意埠
     # 同時允許 Chrome 擴充功能（extension ID = 32 個小寫字母）
-    allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1):\d+|chrome-extension://[a-z]{32})$",
+    allow_origin_regex=_ALLOWED_ORIGIN_RE.pattern,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

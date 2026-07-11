@@ -59,6 +59,30 @@ async def upload_file(file: UploadFile = File(...), db: AsyncSession = Depends(g
     return _note_to_out(note)
 
 
+def _reject_ssrf_url(url: str) -> None:
+    """伺服器端會抓取的 URL（podcast→yt-dlp、url→HTTP GET）先擋內網/loopback，
+    避免被當成 SSRF 跳板探測內網或其他 localhost 服務（跨站已由 main 中介層擋，這是縱深防護）。"""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url if "://" in url else "https://" + url)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(status_code=400, detail="只接受 http/https URL")
+    host = parsed.hostname
+    if not host:
+        raise HTTPException(status_code=400, detail="無效的 URL")
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except Exception:
+        raise HTTPException(status_code=400, detail="無法解析主機")
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            raise HTTPException(status_code=400, detail="拒絕抓取內網/本機位址")
+
+
 @router.post("/url", response_model=NoteOut, status_code=201)
 async def upload_url(
     url: str = Form(...),
@@ -67,6 +91,7 @@ async def upload_url(
 ):
     if source_type not in ("youtube", "podcast", "url"):
         raise HTTPException(status_code=400, detail="source_type must be youtube, podcast, or url")
+    _reject_ssrf_url(url)
 
     note = Note(
         raw_content=f"[URL: {url}]",
