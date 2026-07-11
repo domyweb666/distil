@@ -100,6 +100,9 @@ async def init_db():
         ("superclusters", "coverage_report", "JSON"),
         ("superclusters", "coverage_generated_at", "VARCHAR(32)"),
         ("leiden_communities", "domain_idx", "INTEGER"),
+        # 0006 只進了 alembic 軌、沒進這裡；啟動流程不跑 alembic，沒手動升級過的 DB
+        # 會讓草稿生成寫 label 時 UndefinedColumn。補上兜底（schema 真相是 init_db）。
+        ("draft_versions", "label", "VARCHAR(120)"),
     ]
     for table, column, col_type in new_columns:
         try:

@@ -60,7 +60,7 @@ cd backend && .venv/Scripts/alembic upgrade head
 ```
 
 - Backend API docs：<http://127.0.0.1:8000/docs>
-- Frontend：<http://localhost:3000>
+- Frontend：<http://localhost:3200>（port 3000 被本機保留，dev server 固定走 3200）
 
 ---
 
@@ -113,7 +113,7 @@ git add -A && git commit -m "backup before <變更描述>"   # 建立還原點
 
 ### 規則 2：修改前先確認測試能跑
 
-**現實狀況**（2026-07-04 更新）：測試套件在 `backend/tests/`，約 50 個 pytest，全部是不需 DB / 不需真 LLM 的 smoke test，1–2 秒跑完：
+**現實狀況**（2026-07-11 更新）：測試套件在 `backend/tests/`，約 95 個 pytest，全部是不需 DB / 不需真 LLM 的 smoke test，約 10 秒跑完：
 
 ```bash
 cd backend && .venv/Scripts/python -X utf8 -m pytest tests/ -q

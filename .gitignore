@@ -52,3 +52,11 @@ autoresearch/experiment_log.jsonl
 
 # Draft backup exports (2026-07-07 舊路徑退役備份，勿入庫)
 backup_*/
+
+# 個人知識庫備份與錯誤傾印（含筆記原文/連結解釋，勿入庫，2026-07-11）
+backend/scripts/backups/
+.tmp_*.json
+.tmp_err.json
+
+# 舊版前端（內嵌 repo，非現役，勿誤加）
+frontend-legacy/

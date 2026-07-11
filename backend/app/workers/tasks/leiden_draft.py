@@ -46,6 +46,19 @@ COVERAGE_DONE_RATIO = 0.8
 SUPERSEDE_RATIO = 0.9
 
 
+def _should_supersede(old_meta: dict, new_note_ids: set[str],
+                      ratio: float = SUPERSEDE_RATIO) -> bool:
+    """舊機生稿的素材是否被新稿幾乎整篇蓋住（≥ ratio）→ 該讓位歸檔。
+
+    純函式（抽出來給測試釘邊界）：covers_note_ids 優先於 note_ids；空集合不歸檔
+    （沒有代表素材無從判斷，寧留勿誤殺）。"""
+    ids = (old_meta or {}).get("covers_note_ids") or (old_meta or {}).get("note_ids") or []
+    id_set = {str(x) for x in ids}
+    if not id_set:
+        return False
+    return len(id_set & {str(x) for x in new_note_ids}) / len(id_set) >= ratio
+
+
 def _marker(domain_idx: int, subtopic_idx: int) -> str:
     return f"leiden-{domain_idx}-sub-{subtopic_idx}"
 
@@ -316,9 +329,7 @@ async def _archive_superseded(new_note_ids: set[str], new_draft_id: str,
         archived = 0
         for d in rows:
             meta = d.meta if isinstance(d.meta, dict) else {}
-            ids = meta.get("covers_note_ids") or meta.get("note_ids") or []
-            id_set = {str(x) for x in ids}
-            if id_set and len(id_set & new_note_ids) / len(id_set) >= SUPERSEDE_RATIO:
+            if _should_supersede(meta, new_note_ids):
                 d.status = "archived"
                 archived += 1
                 logger.info("Leiden 舊 %s 讓位歸檔：%s（素材被新稿 %s 覆蓋）",

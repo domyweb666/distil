@@ -11,7 +11,7 @@ echo   AI NOTE - Docker + Backend + Frontend
 echo ==========================================
 
 echo.
-echo [1/3] Docker: postgres + redis ...
+echo [1/3] Docker: postgres ...
 where docker >nul 2>&1
 if errorlevel 1 (
   echo [ERROR] docker not found. Start Docker Desktop first.
@@ -21,9 +21,9 @@ if errorlevel 1 (
 
 docker compose version >nul 2>&1
 if errorlevel 1 (
-  docker-compose -f "%COMPOSE%" up -d postgres redis
+  docker-compose -f "%COMPOSE%" up -d postgres
 ) else (
-  docker compose -f "%COMPOSE%" up -d --wait postgres redis
+  docker compose -f "%COMPOSE%" up -d --wait postgres
 )
 if errorlevel 1 (
   echo.

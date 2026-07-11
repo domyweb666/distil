@@ -147,13 +147,13 @@ npm install
 npm run dev
 ```
 
-打開瀏覽器前往 **http://localhost:3000**。
+打開瀏覽器前往 **http://localhost:3200**。
 
 > **Windows 使用者**：也可以直接雙擊 `start-ai-note.bat`，一鍵啟動全部。
 
 ### 首次設定 API 金鑰
 
-1. 打開 http://localhost:3000/settings
+1. 打開 http://localhost:3200/settings
 2. 填入你的 **Anthropic API Key** 和 **OpenAI API Key**
 3. 按「儲存」，看到綠色勾號表示設定成功
 
