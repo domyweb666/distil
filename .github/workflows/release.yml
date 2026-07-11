@@ -38,14 +38,18 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # npm ci 與 build 拆成兩步：Windows runner 預設 PowerShell 不會因前一行
+      # 失敗而中止（v1.0.0 首跑就是 npm ci 掛了還繼續跑到 npx 抓錯版 Next）
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+
       - name: Build frontend（靜態匯出，同源相對路徑）
         working-directory: frontend
         env:
           NEXT_OUTPUT: export
           NEXT_PUBLIC_API_URL: ""
-        run: |
-          npm ci
-          npx next build
+        run: npx next build
 
       - uses: actions/setup-python@v5
         with:
@@ -53,11 +57,13 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
+      - name: Install backend deps
+        working-directory: backend
+        run: pip install -r requirements.txt pyinstaller
+
       - name: Build backend（PyInstaller onedir，內含前端靜態檔）
         working-directory: backend
-        run: |
-          pip install -r requirements.txt pyinstaller
-          pyinstaller desktop/ainote-backend.spec --noconfirm
+        run: pyinstaller desktop/ainote-backend.spec --noconfirm
 
       - uses: dtolnay/rust-toolchain@stable
 
