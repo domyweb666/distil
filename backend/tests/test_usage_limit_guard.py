@@ -67,14 +67,17 @@ async def test_run_once_raises_on_rejected_rate_limit(monkeypatch):
 
 
 def test_usage_guard_active_logic():
-    """警戒讓路的判斷矩陣：警戒＋無加購額度才擋；快照失效不擋。"""
+    """警戒讓路的判斷矩陣：真撞牆或（警戒＋utilization 逼近上限）＋無加購額度才擋。
+
+    回歸情境（2026-07-11）：CLI 在 seven_day 只用 29% 時也回報 allowed_warning，
+    當時只看 status 字串 → 自動生成被平白擋到下週 resets_at。"""
     from app.workers.queue_manager import _usage_guard_active
     now = 1_000_000.0
     warn = {"status": "allowed_warning", "overage_status": "rejected",
-            "resets_at": now + 3600, "captured_at": now}
+            "utilization": 0.9, "resets_at": now + 3600, "captured_at": now}
 
     assert not _usage_guard_active({}, now)                                  # 沒快照
-    assert _usage_guard_active(warn, now)                                    # 警戒＋overage 不可用
+    assert _usage_guard_active(warn, now)                                    # 警戒＋util 0.9＋overage 不可用
     assert _usage_guard_active({**warn, "status": "rejected"}, now)          # 已撞牆
     assert not _usage_guard_active({**warn, "overage_status": "allowed"}, now)  # 有加購額度可燒
     assert not _usage_guard_active({**warn, "status": "allowed"}, now)       # 一切正常
@@ -82,6 +85,13 @@ def test_usage_guard_active_logic():
     stale = {**warn, "resets_at": None, "captured_at": now - 6 * 3600}
     assert not _usage_guard_active(stale, now)                               # 無重置時間且快照太舊
     assert _usage_guard_active({**stale, "captured_at": now - 60}, now)      # 無重置時間但快照還新
+
+    # 2026-07-11 誤判實錄：allowed_warning 但額度才用 29% → 不該讓路
+    assert not _usage_guard_active({**warn, "utilization": 0.29}, now)
+    # utilization 缺失時的 allowed_warning 不足採信（不擋）；rejected 不看 utilization 照擋
+    assert not _usage_guard_active({**warn, "utilization": None}, now)
+    assert _usage_guard_active(
+        {**warn, "status": "rejected", "utilization": None}, now)
 
 
 def test_usage_cooldown_seconds():

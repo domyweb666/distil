@@ -134,12 +134,17 @@ _USAGE_LIMIT_COOLDOWN = 1800    # 撞到 Claude 用量上限後的冷卻秒數�
 _USAGE_COOLDOWN_MAX = 3600      # 精準冷卻上限：週額度的重置可能在數天後，最多睡 1h 就再確認
                                 # 一次（加購額度可能中途補買、5h 窗口也可能先回來）
 _FIVE_HOURS = 5 * 3600
+_USAGE_WARNING_UTILIZATION = 0.8  # allowed_warning 要同時 utilization ≥ 0.8 才讓路：
+                                  # CLI 在 seven_day 只用 29% 時也發過 allowed_warning
+                                  # （2026-07-11 實錄），只信 status 字串會讓自動生成
+                                  # 平白停到下週的 resets_at。rejected（真撞牆）不受此限。
 
 
 def _usage_guard_active(snap: dict, now: float) -> bool:
     """額度警戒中？True = 自動生成該讓路（撞牆前把剩餘額度留給互動工作）。
 
-    警戒 = CLI 最近回報 allowed_warning / rejected，且加購額度不是 allowed
+    讓路 = 真撞牆（rejected），或警戒（allowed_warning）且 utilization 確實逼近
+    上限（≥ _USAGE_WARNING_UTILIZATION）；兩者都要求加購額度不是 allowed
     （有加購額度可燒就不用讓）。快照的 resets_at 已過、或無 resets_at 且距擷取
     超過一個 5h 窗口，視為失效不憑它擋人——避免「最後一筆事件永遠卡住生成」。"""
     if not snap:
@@ -149,8 +154,13 @@ def _usage_guard_active(snap: dict, now: float) -> bool:
         return False
     if not resets_at and now - float(snap.get("captured_at") or 0) > _FIVE_HOURS:
         return False
-    if snap.get("status") not in ("allowed_warning", "rejected"):
+    status = snap.get("status")
+    if status not in ("allowed_warning", "rejected"):
         return False
+    if status == "allowed_warning":
+        util = snap.get("utilization")
+        if util is None or float(util) < _USAGE_WARNING_UTILIZATION:
+            return False
     return snap.get("overage_status") != "allowed"
 
 
