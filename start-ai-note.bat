@@ -4,58 +4,15 @@ REM ASCII-only: works with default cmd.exe code page (no UTF-8 garble)
 cd /d "%~dp0"
 
 set "ROOT=%~dp0"
-set "COMPOSE=%ROOT%docker\docker-compose.yml"
 
 echo ==========================================
-echo   AI NOTE - Docker + Backend + Frontend
+echo   AI NOTE - Backend + Frontend (SQLite)
 echo ==========================================
+REM DB is a single SQLite file (default: %%USERPROFILE%%\.ainote\data\ainote.db).
+REM No Docker / PostgreSQL needed since the sqlite-vec migration.
 
 echo.
-echo [1/3] Docker: postgres ...
-where docker >nul 2>&1
-if errorlevel 1 (
-  echo [ERROR] docker not found. Start Docker Desktop first.
-  pause
-  exit /b 1
-)
-
-docker compose version >nul 2>&1
-if errorlevel 1 (
-  docker-compose -f "%COMPOSE%" up -d postgres
-) else (
-  docker compose -f "%COMPOSE%" up -d --wait postgres
-)
-if errorlevel 1 (
-  echo.
-  echo [ERROR] Docker compose failed. Is Docker Desktop running?
-  pause
-  exit /b 1
-)
-
-echo.
-echo [1.5/3] Waiting for PostgreSQL to accept connections ...
-set "PG_READY="
-for /l %%i in (1,1,30) do (
-  if not defined PG_READY (
-    docker compose -f "%COMPOSE%" exec -T postgres pg_isready -q >nul 2>&1
-    if not errorlevel 1 (
-      set "PG_READY=1"
-      echo   PostgreSQL is ready.
-    ) else (
-      echo   ...still starting up ^(attempt %%i/30^)
-      timeout /t 2 /nobreak >nul
-    )
-  )
-)
-if not defined PG_READY (
-  echo.
-  echo [ERROR] PostgreSQL did not become ready in time. Check Docker Desktop.
-  pause
-  exit /b 1
-)
-
-echo.
-echo [1.8/3] Cleaning up any OLD backend (prevents duplicate/stale-code zombie) ...
+echo [1/3] Cleaning up any OLD backend (prevents duplicate/stale-code zombie) ...
 REM Kill every python running run_dev.py (and its child claude.exe via /T).
 REM Matches by command line, so it also catches orphaned backends with no window.
 REM Only touches run_dev.py python trees - your interactive Claude Code is NOT a
@@ -90,10 +47,10 @@ timeout /t 8 /nobreak >nul
 start "" "http://localhost:3200"
 
 echo.
-echo Backend: http://127.0.0.1:8000 ^(IPv4 only^). Frontend default is same ^(127.0.0.1:8000^).
+echo Backend: http://127.0.0.1:8000 ^(IPv4 only^).
 echo If connection fails: use 127.0.0.1 not localhost in frontend\.env.local NEXT_PUBLIC_API_URL , then restart npm run dev.
 echo.
 echo API docs: http://127.0.0.1:8000/docs
-echo Stop DB: docker compose -f docker\docker-compose.yml stop
+echo Database file: %%USERPROFILE%%\.ainote\data\ainote.db
 echo.
 pause

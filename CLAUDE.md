@@ -15,8 +15,11 @@
 
 ## Tech Stack 快照
 
-- **Backend**：FastAPI + Python 3.11+ + SQLAlchemy 2.0 (asyncpg) + Alembic
-- **DB**：PostgreSQL 16 + pgvector（1536 維 embedding）
+- **Backend**：FastAPI + Python 3.10+ + SQLAlchemy 2.0 (aiosqlite)
+- **DB**：SQLite + sqlite-vec（單檔 `~/.ainote/data/ainote.db`，1536 維 embedding）。
+  2026-07-12 從 PostgreSQL+pgvector 遷來（為打包桌面版）；schema 真相在 `init_db`
+  （create_all + 手動 ALTER 兜底），alembic 是 PG 時代遺跡、不再使用。
+  向量欄位與 similarity()/greatest() 註冊都在 `app/db/vector_sqlite.py`。
 - **LLM**：
   - Anthropic Claude（透過 `claude-agent-sdk` CLI，非 Messages API 直連）
   - OpenAI 僅用於 embeddings（`text-embedding-3-small`）
@@ -38,7 +41,7 @@ backend/                  # FastAPI 主體
     db/, schemas/, config.py
 frontend/                 # Next.js 14 正式版
 frontend-legacy/          # 🔴 舊版，untracked，不要碰
-docker/                   # postgres + redis compose
+docker/                   # 🔴 PG 時代遺跡（已遷 SQLite，不再需要 Docker）
 autoresearch/             # 獨立子系統
 ```
 
@@ -50,13 +53,12 @@ autoresearch/             # 獨立子系統
 # 一鍵啟動（Windows）
 start-ai-note.bat
 
-# 拆開跑
-docker compose -f docker/docker-compose.yml up -d postgres redis
+# 拆開跑（不需要 Docker——DB 是 SQLite 單檔）
 cd backend && .venv/Scripts/python -X utf8 run_dev.py   # ← Windows 必須走 run_dev.py，不要直接 uvicorn
 cd frontend && npm run dev
 
-# DB migration
-cd backend && .venv/Scripts/alembic upgrade head
+# DB schema：啟動時 init_db 自動處理（create_all + ALTER 兜底），沒有 migration 指令
+# 一次性 PG→SQLite 資料搬遷（已於 2026-07-12 執行過）：scripts/migrate_pg_to_sqlite.py
 ```
 
 - Backend API docs：<http://127.0.0.1:8000/docs>
