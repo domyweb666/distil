@@ -66,18 +66,27 @@ def source_fingerprint(sources: list[tuple[str, str]]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-async def _leiden_articles_by_domain(db) -> dict[int, list]:
+async def _leiden_articles_by_domain(db, with_content: bool = False) -> dict[int, list]:
     """domain_idx -> 該領域的子題文章（Leiden article、未歸檔）。
 
-    歸檔稿（被新文讓位的舊稿）不當素材，避免綜述吃到近重複的兩個版本。"""
+    歸檔稿（被新文讓位的舊稿）不當素材，避免綜述吃到近重複的兩個版本。
+    with_content=False 時不載 content 欄（stale 計算被前端輪詢放大，只需要
+    id/updated_at/cluster_ids；載全文一次就是幾十萬字元）。"""
+    from sqlalchemy.orm import load_only
     from app.models.draft import Draft
-    rows = (await db.execute(
+    stmt = (
         select(Draft)
         .where(Draft.cluster_id.is_(None))
         .where(Draft.cluster_ids.isnot(None))
         .where(Draft.draft_type == "article")
         .where(Draft.status != "archived")
-    )).scalars().all()
+    )
+    if not with_content:
+        stmt = stmt.options(load_only(
+            Draft.id, Draft.title, Draft.status, Draft.draft_type,
+            Draft.cluster_ids, Draft.updated_at, Draft.created_at,
+        ))
+    rows = (await db.execute(stmt)).scalars().all()
     out: dict[int, list] = {}
     for d in rows:
         for cid in (d.cluster_ids or []):
@@ -96,12 +105,16 @@ async def _domain_names(db) -> dict[int, str]:
 
 
 async def _existing_compilations(db) -> dict[int, object]:
-    """domain_idx -> 最新一篇 compilation draft（meta.domain_idx 定址）。"""
+    """domain_idx -> 最新一篇 compilation draft（meta.domain_idx 定址）。
+
+    排除 archived：讓位歸檔或使用者歸檔的舊綜述不是「現任」——否則使用者
+    歸檔最新綜述後指紋未變會被 up_to_date 擋住重生、刪掉最新後舊稿又復活。"""
     from app.models.draft import Draft
     rows = (await db.execute(
         select(Draft)
         .where(Draft.cluster_id.is_(None))
         .where(Draft.draft_type == "compilation")
+        .where(Draft.status != "archived")
         .where(Draft.meta.isnot(None))
         .order_by(Draft.created_at)
     )).scalars().all()
@@ -165,7 +178,7 @@ async def generate_compilation_for_domain(domain_idx: int, dry_run: bool = False
     from app.workers.tasks.leiden_draft import _save_draft
 
     async with AsyncSessionLocal() as db:
-        by_domain = await _leiden_articles_by_domain(db)
+        by_domain = await _leiden_articles_by_domain(db, with_content=True)  # 骨架要吃全文
         names = await _domain_names(db)
         existing = await _existing_compilations(db)
 

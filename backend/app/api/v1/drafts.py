@@ -80,7 +80,11 @@ def _draft_dict_from_row(
     # note_count 一律數草稿實際引用的來源筆記（內文 data-note-id），對舊質心草稿、
     # Leiden 草稿、跨領域 insight 都一致。舊寫法只認 draft.cluster_id 的叢集 stats，
     # 導致 cluster_id 為 NULL 的 Leiden 草稿永遠顯示 0。
+    # compilation 的來源是文章不是筆記（內文無 data-note-id），改數 meta 的來源文章數。
     note_count = _count_source_notes(draft.content)
+    draft_meta = getattr(draft, "meta", None)
+    if (getattr(draft, "draft_type", "") or "") == "compilation" and isinstance(draft_meta, dict):
+        note_count = len(draft_meta.get("source_draft_ids") or []) or note_count
     concept_score = 0.0
     if draft.cluster_id and stats is not None:
         _, concept_score = stats.get(draft.cluster_id, (0, 0.0))
@@ -485,7 +489,7 @@ async def generate_compilation_endpoint(body: CompilationGenIn):
     來源未變（fingerprint 相同）會直接跳過不燒 token；重生時舊綜述自動歸檔讓位。"""
     import asyncio as _asyncio
     from app.workers.tasks.domain_synthesis import (
-        generate_compilation_for_domain, pick_next_domain,
+        _INFLIGHT_COMPILATIONS, generate_compilation_for_domain, pick_next_domain,
     )
 
     domain_idx = body.domain_idx
@@ -494,6 +498,10 @@ async def generate_compilation_endpoint(body: CompilationGenIn):
         if domain_idx is None:
             return {"queued": 0, "reason": "no_eligible_domain",
                     "min_articles": settings.compilation_min_articles}
+
+    # 已在合成中就別回 queued=1（背景會默默跳過，使用者會以為又排了一篇）
+    if domain_idx in _INFLIGHT_COMPILATIONS:
+        return {"queued": 0, "domain_idx": domain_idx, "skipped": "inflight"}
 
     preview = await generate_compilation_for_domain(domain_idx, dry_run=True)
     if preview.get("skipped"):
@@ -532,11 +540,13 @@ async def list_drafts(
     size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
-    """分頁回傳已完成生成的草稿（不含 pending），可按 type 篩選。
+    """分頁回傳已完成生成的草稿（不含 pending 與 archived），可按 type 篩選。
 
+    archived 是「讓位歸檔」的舊機生稿（素材被新文覆蓋，見 leiden_draft._archive_superseded）
+    與手動歸檔稿——不進清單，否則新舊近重複並排、讓位等於沒發生（對齊 discoveries 頁慣例）。
     清單只含 preview（前 200 字），全文走 GET /drafts/{id}。
     """
-    filters = (Draft.status != "pending", Draft.draft_type == type)
+    filters = (Draft.status.notin_(("pending", "archived")), Draft.draft_type == type)
     total = (
         await db.execute(select(func.count()).select_from(Draft).where(*filters))
     ).scalar() or 0

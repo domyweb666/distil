@@ -25,15 +25,17 @@ def test_coverage_basics():
     assert _coverage([], covered) == 1.0  # 空單位視為已覆蓋（不會觸發生成）
 
 
-def test_pair_pending_by_coverage():
-    # 覆蓋 15%（舊 72/478 抽樣文章）→ 仍 pending，切塊機制會補齊
+def test_pair_pending_by_uncovered_count():
+    # 判準＝未覆蓋筆記數 >= min_notes（比例制會把尾端缺塊永久擱淺）
+    # 覆蓋 15%（舊 72/478 抽樣文章）→ 未覆蓋 406 → pending，切塊機制會補齊
     assert _pair_pending(478, 72, _marker(4, 3), metaless=set())
     # 覆蓋 100% → done
     assert not _pair_pending(20, 20, _marker(0, 1), metaless=set())
-    # 覆蓋剛好在門檻上 → done（>= RATIO）
-    total = 100
-    cov = int(total * COVERAGE_DONE_RATIO)
-    assert not _pair_pending(total, cov, _marker(1, 1), metaless=set())
+    # 尾端缺一整塊（80 則覆蓋 72、缺 8）→ 聚合覆蓋率 90% 但必須 pending
+    assert _pair_pending(80, 72, _marker(1, 1), metaless=set(), min_notes=8)
+    # 微幅成長（缺 7 < min_notes 8）→ done，不為小尾巴重生
+    assert not _pair_pending(100, 93, _marker(1, 2), metaless=set(), min_notes=8)
+    assert _pair_pending(100, 92, _marker(1, 3), metaless=set(), min_notes=8)
 
 
 def test_pair_pending_metaless_marker_fallback():

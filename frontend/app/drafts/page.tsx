@@ -134,7 +134,7 @@ const DraftListRow = memo(function DraftListRow({
         </div>
       )}
       <div className="font-mono text-[10px] mt-1" style={{ color: "var(--ink-4)" }}>
-        {d.note_count} 則來源
+        {d.draft_type === "compilation" ? `${d.note_count} 篇來源文章` : `${d.note_count} 則來源`}
       </div>
     </button>
   );
@@ -983,8 +983,12 @@ export default function DraftsPage() {
         showToast("還沒有領域累積出足夠的子題文章（門檻可在 config 調 compilation_min_articles）", undefined, 6000);
       } else if (res.skipped === "up_to_date") {
         showToast("各領域的綜述都是最新的，來源文章沒變不重複生成");
+      } else if (res.skipped === "inflight") {
+        showToast("這個領域的綜述正在合成中，等它完成就會出現在列表");
+      } else if (res.skipped?.startsWith("articles<")) {
+        showToast(`「${res.domain_name || "該領域"}」的子題文章還不夠（需 ${res.skipped.split("<")[1]} 篇以上）`);
       } else {
-        showToast(`目前不需生成：${res.skipped ?? "沒有可合成的領域"}`);
+        showToast("目前沒有可合成的領域");
       }
     },
     onError: () => {
@@ -1010,6 +1014,7 @@ export default function DraftsPage() {
     if (done || elapsed > 150_000) {
       setGenActive(false);
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
+      qc.invalidateQueries({ queryKey: ["drafts", "compilation"] });
       showToast("草稿生成完成", undefined, 4000);
     }
   }, [genActive, genStatus, qc, showToast]);

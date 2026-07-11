@@ -107,9 +107,31 @@ worker / service
 
 ## 6. Draft 觸發條件
 
-`cluster.concept_score` 是該 cluster 內所有 note concept 分數加權總和。
+### 6.1 現役：Leiden 三層架構（2026-07-11）
 
-觸發條件同時滿足：
+```
+Note → connections（圖的邊）→ Leiden 硬分割
+  領域 domain（粗，~60）
+    └ 子題 (domain_idx, subtopic_idx) 配對（細，~170，互斥）
+        ├ 配對 ≥ DEFAULT_MIN_NOTES(8) → article（小文章）
+        │    └ 配對 > MAX_NOTES_IN_PROMPT(72) → leiden_chunker 切主題塊，每塊一篇
+        └ 配對層級接力：gap / contradiction / 跨領域 insight
+  領域內子題文章 ≥ compilation_min_articles(3)
+    → compilation 領域綜述（骨架合成，不餵全文）——「大文章」
+```
+
+- **去重**：note 集合覆蓋率（`Draft.meta.note_ids`，門檻 0.8），不吃 Leiden 重建
+  的編號漂移；被新文覆蓋 ≥90% 的舊機生稿自動歸檔。marker（`leiden-{d}-sub-{s}`）
+  只做顯示與無 meta 舊稿的 fallback。
+- **選材**：配對筆記按質心距離排序；超上限走分層抽樣（分析類）或切塊（文章）。
+- **過期**：compilation 的 meta 記來源文章 `(draft_id, updated_at)` 指紋，
+  來源變了標 `is_stale`，使用者按鈕重生。
+- 核心檔：`workers/tasks/leiden_draft.py`（配對掃描/生成/去重）、
+  `services/ai/leiden_chunker.py`（切塊）、`workers/tasks/domain_synthesis.py`（綜述）。
+
+### 6.2 舊質心路徑（落日中，`legacy_draft_auto_trigger=False`）
+
+`cluster.concept_score` 是該 cluster 內所有 note concept 分數加權總和。觸發條件同時滿足：
 
 1. `concept_score >= article_threshold`（預設 10）
 2. `cluster.note_count >= min_cluster_notes_for_draft`（預設 2）

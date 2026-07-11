@@ -83,6 +83,38 @@ Draft prompt 的筆記正文**總預算**（字元）。`篇數 × draft_max_cha
 - 適用 article / gap / contradiction / insight / cross-domain 全部草稿類 prompt
 - 排序保證：進 prompt 的筆記本來就按 membership 降冪，攤薄砍的是每篇長度、不是篇數，注腳編號不受影響
 
+### 生成單位與去重（2026-07-11 三層架構改版）
+
+草稿生成單位仍是 Leiden (領域, 子題) 配對，但三件事改了：
+
+1. **去重判準 = note 集合覆蓋，不再是 marker 字串**。每篇 Leiden 草稿的
+   `Draft.meta.note_ids` 記它實際用掉的筆記。文章的判準是「配對**未覆蓋筆記數
+   ≥ DEFAULT_MIN_NOTES(8)** 才 pending」，且生成時**只把未覆蓋的筆記**切塊成文
+   ——已入文的筆記不會再進任何文章 prompt（從源頭杜絕重複），中斷重跑時未覆蓋的
+   就是缺的塊、天然只補缺；配對微幅成長（新增 <8 則）不重生，成長夠一塊就補一篇
+   增量文章。分析類（gap/contradiction/insight）用比例判準 `COVERAGE_DONE_RATIO`
+   （0.8）：配對成長 >25% 會重分析，舊分析被新分析覆蓋 ≥90%（`SUPERSEDE_RATIO`）
+   自動歸檔讓位（文章同理）。Leiden 重建後編號整批漂移也不會重複生成或誤判已生成；
+   marker 只對「沒有 meta 的舊草稿」當 fallback（`scripts/backfill_draft_meta.py` 可回填）。
+   歸檔稿不進草稿清單（`list_drafts` 預設排除 archived）。
+2. **筆記選取有代表性**：`_fetch_pair_notes` 按「與配對質心的 cosine 距離」排序，
+   超過上限時 `_stratified_sample` 均勻抽樣（核心＋邊緣都覆蓋），不再任取前 72。
+3. **巨無霸配對切塊**：配對 > `MAX_NOTES_IN_PROMPT`（72）時先在 connections 子圖
+   跑 Leiden 切成 ≤72 的主題塊（`services/ai/leiden_chunker.py`，決定性），每塊各生
+   一篇文章（marker 相同、meta 記 part/parts_total）。中斷重跑只補「覆蓋率不足」的塊。
+   分析類（gap/contradiction/insight）仍是配對層級，吃分層抽樣素材，
+   meta 的 `covers_note_ids` 記整配對全集。
+
+### `compilation_min_articles`（預設 `3`，clamp 2–10，2026-07-11 新增）
+
+領域綜述（`draft_type=compilation`）門檻：同一 Leiden 領域底下至少幾篇子題文章
+才值得往上合成一篇領域級長文。合成素材是各篇的**骨架**（標題＋lead＋小標大綱，
+`domain_synthesis.extract_skeleton`），不餵全文——長而不注水，也不會跟子題文章重複。
+過期偵測：meta 記來源文章 `(draft_id, updated_at)` 指紋，來源變了前端顯示
+「來源已更新」徽章，按「生成領域綜述」重生（舊綜述自動歸檔）。來源沒變重按不燒 token。
+入口：草稿頁「生成領域綜述」按鈕（自動挑文章最多且缺綜述/過期的領域）、
+`POST /api/v1/drafts/generate-compilation {domain_idx?}`、`GET /api/v1/drafts/compilations/status`。
+
 ### `legacy_draft_auto_trigger`（預設 `True`，2026-07-02 新增）
 
 舊質心路徑的草稿自動觸發開關（Stage 3 draft worker 每分鐘巡邏 concept_score ≥ article_threshold 的叢集）。

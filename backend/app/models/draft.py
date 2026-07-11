@@ -20,7 +20,9 @@ class Draft(Base):
     # 切塊文章多記 {"part":i,"parts_total":k}；insight 記 {"pairs":[[d,s],...],"note_ids":聯集}；
     # compilation 記 {"domain_idx","domain_name","source_draft_ids","fingerprint"}。
     # 用途：跨 Leiden 重建的去重（note 集合覆蓋率，不吃編號漂移）與領域綜述過期偵測。
-    meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # none_as_null=True：呼叫端明確傳 None 時落庫為 SQL NULL 而非 JSON 'null'，
+    # 否則該草稿會同時躲過 meta 覆蓋率與 marker fallback 兩套去重（隱形草稿）。
+    meta: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
     updated_at: Mapped[str] = mapped_column(String(32), default=lambda: datetime.utcnow().isoformat())
 

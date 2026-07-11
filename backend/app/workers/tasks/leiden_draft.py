@@ -35,8 +35,10 @@ LEIDEN_MARKER_PREFIX = "leiden-"
 DEFAULT_MIN_NOTES = 8   # 配對至少幾則筆記才值得生草稿
 MIN_PEER_NOTES = 3      # 跨領域 insight 的 peer 配對至少要有幾則筆記
 
-# 去重門檻：一個生成單位（配對或塊）的筆記被既有草稿覆蓋 ≥ 此比例，就視為已生成。
-# 低於它代表素材有實質成長（或重建後洗出新組合），值得重生一篇。
+# 分析類（gap/contradiction/insight）的去重門檻：配對筆記被既有分析的 covers 覆蓋
+# ≥ 此比例就不補生。低於它代表素材有實質成長（或重建後洗出新組合），值得重分析。
+# 文章不用比例：配對的「未覆蓋筆記數 ≥ DEFAULT_MIN_NOTES」才 pending（見 _pair_pending），
+# 生成時也只把未覆蓋的筆記切塊成文——比例制會讓尾端缺塊在聚合覆蓋率過線後永久擱淺。
 COVERAGE_DONE_RATIO = 0.8
 # 讓位門檻：新文章把某篇舊機生文章的素材蓋住 ≥ 此比例，舊文自動歸檔（不刪），
 # 避免「配對長大重生 / 重建後重生」留下一堆近重複文章——這正是使用者最怕的重複。
@@ -124,7 +126,7 @@ WITH covered AS (
     SELECT DISTINCT jsonb_array_elements_text((meta::jsonb)->'note_ids') AS nid
     FROM drafts
     WHERE cluster_id IS NULL AND draft_type = 'article' AND meta IS NOT NULL
-      AND jsonb_exists(meta::jsonb, 'note_ids')
+      AND jsonb_typeof((meta::jsonb)->'note_ids') = 'array'
 )
 SELECT la.domain_idx, la.subtopic_idx, COUNT(*) AS total, COUNT(c.nid) AS cov
 FROM leiden_assignments la
@@ -140,10 +142,16 @@ async def _pair_coverage_rows(db, min_notes: int) -> list[tuple[int, int, int, i
     return [(int(d), int(s), int(total), int(cov)) for d, s, total, cov in rows]
 
 
-def _pair_pending(total: int, cov: int, marker: str, metaless: set[str]) -> bool:
+def _pair_pending(total: int, cov: int, marker: str, metaless: set[str],
+                  min_notes: int = DEFAULT_MIN_NOTES) -> bool:
+    """配對還缺文章嗎？＝未覆蓋筆記數夠不夠寫至少一篇小文章。
+
+    不用聚合比例（cov/total ≥ 0.8 就算 done）：80 則配對切 [72, 8] 兩塊、
+    第二塊失敗時聚合覆蓋率 90% 會把缺塊永久擱淺。未覆蓋數 < min_notes 的
+    小尾巴（配對微幅成長）不重生，跟「配對 ≥ min_notes 才生」同一套哲學。"""
     if marker in metaless:
         return False
-    return (cov / total if total else 1.0) < COVERAGE_DONE_RATIO
+    return (total - cov) >= min_notes
 
 
 async def _pair_note_map(db, min_notes: int) -> dict[tuple[int, int], list[str]]:
@@ -201,12 +209,16 @@ def _stratified_sample(items: list, cap: int) -> list:
 
 
 async def _fetch_pair_edges(db, note_ids: list[str]) -> list[tuple[str, str, float]]:
-    """配對內部的 connections 邊（兩端都在配對內），給切塊器當子圖輸入。"""
+    """配對內部的 connections 邊（兩端都在配對內），給切塊器當子圖輸入。
+
+    ORDER BY 讓邊序決定性：切塊器的「同輸入同輸出」保證不必依賴
+    leidenalg 對邊序不敏感這種未成文行為。"""
     if not note_ids:
         return []
     stmt = text(
         "SELECT source_note_id, target_note_id, strength FROM connections "
-        "WHERE source_note_id IN :ids AND target_note_id IN :ids"
+        "WHERE source_note_id IN :ids AND target_note_id IN :ids "
+        "ORDER BY source_note_id, target_note_id"
     ).bindparams(bindparam("ids", expanding=True))
     rows = (await db.execute(stmt, {"ids": list(note_ids)})).all()
     return [(str(s), str(t), float(w) if w is not None else 1.0) for s, t, w in rows]
@@ -256,30 +268,34 @@ async def _save_draft(*, title: str, content: str, draft_type: str,
         return str(draft.id)
 
 
-async def _archive_superseded(new_note_ids: set[str], new_draft_id: str) -> int:
-    """新文章把某篇舊機生文章的素材幾乎整篇蓋住（≥ SUPERSEDE_RATIO）時，舊文歸檔。
+async def _archive_superseded(new_note_ids: set[str], new_draft_id: str,
+                              draft_type: str = "article") -> int:
+    """新草稿把某篇同類型舊機生稿的素材幾乎整篇蓋住（≥ SUPERSEDE_RATIO）時，舊稿歸檔。
 
-    場景：配對長大後重生（8 則 → 20 則）、或 Leiden 重建後同主題重生。舊文留著
-    就是近重複，自動讓位（歸檔不刪，可撈回）。只動 status='generated' 的機生稿，
-    使用者編輯過（user_editing / published）的不碰。"""
+    場景：Leiden 重建後同主題重生、分析類因配對成長重分析。舊稿留著就是近重複，
+    自動讓位（歸檔不刪，可撈回）。只動 status='generated' 的機生稿，
+    使用者編輯過（user_editing / published）的不碰。比對用該稿「代表」的集合
+    （分析類是 covers_note_ids＝生成當時的配對全集）。"""
     from app.models.draft import Draft
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(
             select(Draft)
             .where(Draft.cluster_id.is_(None))
-            .where(Draft.draft_type == "article")
+            .where(Draft.draft_type == draft_type)
             .where(Draft.status == "generated")
             .where(Draft.meta.isnot(None))
             .where(Draft.id != new_draft_id)
         )).scalars().all()
         archived = 0
         for d in rows:
-            ids = (d.meta or {}).get("note_ids") or []
+            meta = d.meta if isinstance(d.meta, dict) else {}
+            ids = meta.get("covers_note_ids") or meta.get("note_ids") or []
             id_set = {str(x) for x in ids}
             if id_set and len(id_set & new_note_ids) / len(id_set) >= SUPERSEDE_RATIO:
                 d.status = "archived"
                 archived += 1
-                logger.info("Leiden 舊文讓位歸檔：%s（素材被新文 %s 覆蓋）", d.id, new_draft_id)
+                logger.info("Leiden 舊 %s 讓位歸檔：%s（素材被新稿 %s 覆蓋）",
+                            draft_type, d.id, new_draft_id)
         if archived:
             await db.commit()
     return archived
@@ -296,8 +312,10 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
                                              chain: bool = True) -> dict:
     """從單一 Leiden (領域, 子題) 配對生草稿。dry_run=True 只回報，不呼叫 LLM、不寫 DB。
 
-    配對 ≤ MAX_NOTES_IN_PROMPT：整包一篇。超過：切成主題塊、每塊一篇（塊已被
-    既有文章覆蓋 ≥ COVERAGE_DONE_RATIO 就跳過，中斷後重跑只補缺的塊）。
+    只對「尚未被任何文章覆蓋」的筆記生成：未覆蓋 < DEFAULT_MIN_NOTES 就跳過
+    （微幅成長不重生）；超過 MAX_NOTES_IN_PROMPT 就切成主題塊、每塊一篇。
+    已入文的筆記不會再進任何文章 prompt（從源頭杜絕重複）；中斷後重跑時
+    未覆蓋的就是缺的塊，天然只補缺、不必依賴切塊決定性。
     chain=True 時文章完成後接力 gap / contradiction / 跨領域 insight（配對層級）。"""
     from app.services.ai.draft_generator import MAX_NOTES_IN_PROMPT, generate_draft as ai_generate
     from app.services.ai.leiden_chunker import split_into_chunks
@@ -308,29 +326,42 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
         notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
         sub_name = await _community_name(db, "subtopic", subtopic_idx, domain_idx)
         dom_name = await _community_name(db, "domain", domain_idx)
-        edges: list[tuple[str, str, float]] = []
-        if len(notes) > MAX_NOTES_IN_PROMPT:
-            edges = await _fetch_pair_edges(db, [str(n.id) for n in notes])
 
     notes_data = [_note_dict(n) for n in notes]
     ordered_ids = [nd["id"] for nd in notes_data]
-    if len(ordered_ids) > MAX_NOTES_IN_PROMPT:
-        embeddings = {str(n.id): n.embedding for n in notes
-                      if getattr(n, "embedding", None) is not None}
-        chunk_id_lists = split_into_chunks(
-            ordered_ids, edges, embeddings,
-            max_size=MAX_NOTES_IN_PROMPT, min_size=DEFAULT_MIN_NOTES,
-        )
-    else:
-        chunk_id_lists = [ordered_ids]
-
     base = {"domain": domain_idx, "subtopic": subtopic_idx,
-            "domain_name": dom_name, "name": sub_name,
-            "notes": len(notes_data), "parts": len(chunk_id_lists)}
-    if dry_run:
-        return {**base, "generated": False}
-
+            "domain_name": dom_name, "name": sub_name, "notes": len(notes_data)}
     marker = _marker(domain_idx, subtopic_idx)
+
+    async def _plan_chunks() -> tuple[list[list[str]], set[str]] | str:
+        """算這次要生成的塊（只含未覆蓋筆記）。回傳 (塊清單, covered) 或 skip 原因字串。"""
+        async with AsyncSessionLocal() as db:
+            covered = await _covered_note_ids(db, "article")
+            metaless = await _metaless_markers(db, "article")
+            if marker in metaless:
+                return "done"
+            uncovered = [nid for nid in ordered_ids if nid not in covered]
+            if len(uncovered) < DEFAULT_MIN_NOTES:
+                return "done"
+            if len(uncovered) > MAX_NOTES_IN_PROMPT:
+                edges = await _fetch_pair_edges(db, uncovered)
+                uncov_set = set(uncovered)
+                embeddings = {str(n.id): n.embedding for n in notes
+                              if str(n.id) in uncov_set
+                              and getattr(n, "embedding", None) is not None}
+                chunks = split_into_chunks(
+                    uncovered, edges, embeddings,
+                    max_size=MAX_NOTES_IN_PROMPT, min_size=DEFAULT_MIN_NOTES,
+                )
+            else:
+                chunks = [uncovered]
+        return chunks, covered
+
+    if dry_run:
+        plan = await _plan_chunks()
+        if isinstance(plan, str):
+            return {**base, "generated": False, "parts": 0, "skipped": plan}
+        return {**base, "generated": False, "parts": len(plan[0])}
 
     # ── 認領（同步 check-and-add，中間無 await → asyncio 下為原子操作）──
     if marker in _INFLIGHT_ARTICLE_MARKERS:
@@ -338,18 +369,13 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
         return {**base, "generated": False, "skipped": "inflight"}
     _INFLIGHT_ARTICLE_MARKERS.add(marker)
     try:
-        # 已生過就跳過（處理前一輪已 commit 的情況；認領只擋同時、這條擋先後）
-        async with AsyncSessionLocal() as db:
-            covered = await _covered_note_ids(db, "article")
-            metaless = await _metaless_markers(db, "article")
-        if marker in metaless:
-            logger.info("Leiden (%s,%s) 已有無 meta 舊稿（marker），跳過", domain_idx, subtopic_idx)
-            return {**base, "generated": False, "skipped": "done"}
-        pending_chunks = [c for c in chunk_id_lists
-                          if _coverage(c, covered) < COVERAGE_DONE_RATIO]
-        if not pending_chunks:
-            logger.info("Leiden (%s,%s) 素材已被既有文章覆蓋，跳過以防重複", domain_idx, subtopic_idx)
-            return {**base, "generated": False, "skipped": "done"}
+        # 認領後才算計畫（處理前一輪已 commit 的情況；認領只擋同時、這條擋先後）
+        plan = await _plan_chunks()
+        if isinstance(plan, str):
+            logger.info("Leiden (%s,%s) 未覆蓋素材不足一篇或已有舊稿，跳過以防重複",
+                        domain_idx, subtopic_idx)
+            return {**base, "generated": False, "skipped": plan}
+        chunk_id_lists, covered = plan
 
         from app.workers.queue_manager import mark_topic_generating
         gen_label = sub_name or dom_name or f"主題 {domain_idx}-{subtopic_idx}"
@@ -361,8 +387,9 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
         total_parts = len(chunk_id_lists)
 
         for part_idx, chunk_ids in enumerate(chunk_id_lists):
-            if _coverage(chunk_ids, covered) >= COVERAGE_DONE_RATIO:
-                continue
+            # 切塊器在「碎塊要併入但所有塊都滿」的極端情況可能讓塊微幅超過上限；
+            # 截斷到實際會餵進 prompt 的量，meta.note_ids 才不會記到沒用過的筆記（假覆蓋）
+            chunk_ids = chunk_ids[:MAX_NOTES_IN_PROMPT]
             chunk_notes = [note_by_id[c] for c in chunk_ids if c in note_by_id]
             if not chunk_notes:
                 continue
@@ -396,7 +423,6 @@ async def generate_draft_for_leiden_subtopic(domain_idx: int, subtopic_idx: int,
                 cluster_ids=[marker],
                 meta=meta,
             )
-            covered.update(str(c) for c in chunk_ids)  # 本輪後續塊的判定要看得到剛生的
             await _archive_superseded({str(c) for c in chunk_ids}, draft_id)
             articles_made += 1
             titles.append(generated["title"])
@@ -457,13 +483,16 @@ async def _chain_analyses(domain_idx: int, subtopic_idx: int, marker: str,
             if not generated:
                 logger.warning("Leiden %s (%s,%s) 生成回傳 None", draft_type, domain_idx, subtopic_idx)
                 continue
-            await _save_draft(
+            new_id = await _save_draft(
                 title=generated["title"],
                 content=generated["content"] + "\n\n" + _build_source(notes_for_ai),
                 draft_type=draft_type,
                 cluster_ids=[marker],
                 meta=dict(analysis_meta),
             )
+            # 配對成長/重建會讓舊分析重生；舊的近重複分析要讓位歸檔，不然會累積
+            await _archive_superseded(set(analysis_meta["covers_note_ids"]), new_id,
+                                      draft_type=draft_type)
             logger.info("Leiden %s (%s,%s): %s", draft_type, domain_idx, subtopic_idx, generated["title"])
         except Exception as exc:
             logger.error("Leiden %s (%s,%s) failed: %s", draft_type, domain_idx, subtopic_idx, exc)
@@ -595,6 +624,8 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
               "note_ids": [n["id"] for n in generated["flat_notes"]],
               "covers_note_ids": sorted(covers_ids)},
     )
+    # 同組配對的舊 insight（覆蓋率衰減後重生的前一版）讓位歸檔，避免近重複累積
+    await _archive_superseded(covers_ids, draft_id, draft_type="insight")
     logger.info("Leiden cross-domain insight created: %s (seed=(%s,%s) + %d peers)",
                 generated["title"], domain_idx, subtopic_idx, len(markers) - 1)
     await notification_manager.broadcast({
@@ -624,7 +655,7 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
         metaless = await _metaless_markers(db, "article")
 
     candidates = [(d, s) for d, s, total, cov in rows
-                  if _pair_pending(total, cov, _marker(d, s), metaless)]
+                  if _pair_pending(total, cov, _marker(d, s), metaless, min_notes)]
     if limit is not None:
         candidates = candidates[:limit]
 
@@ -647,7 +678,7 @@ async def scan_and_trigger(min_notes: int = DEFAULT_MIN_NOTES, dry_run: bool = T
     return {
         "eligible_pairs": len(rows),
         "already_done": len(rows) - len([1 for d, s, total, cov in rows
-                                         if _pair_pending(total, cov, _marker(d, s), metaless)]),
+                                         if _pair_pending(total, cov, _marker(d, s), metaless, min_notes)]),
         "to_generate": len(candidates),
         "dry_run": dry_run,
         "results": results,
@@ -663,7 +694,7 @@ async def scan_status(min_notes: int = DEFAULT_MIN_NOTES) -> dict:
         rows = await _pair_coverage_rows(db, min_notes)
         metaless = await _metaless_markers(db, "article")
     pending = sum(1 for d, s, total, cov in rows
-                  if _pair_pending(total, cov, _marker(d, s), metaless))
+                  if _pair_pending(total, cov, _marker(d, s), metaless, min_notes))
     return {
         "eligible_pairs": len(rows),
         "already_done": len(rows) - pending,
@@ -671,10 +702,28 @@ async def scan_status(min_notes: int = DEFAULT_MIN_NOTES) -> dict:
     }
 
 
+# 正在補分析中的配對 marker（同 _INFLIGHT_ARTICLE_MARKERS 的道理：
+# 手動觸發輪 + Stage 6 worker 輪重疊時，同配對別雙倍生成分析）
+_INFLIGHT_ANALYSIS_MARKERS: set[str] = set()
+
+
 async def backfill_analyses_for_pair(domain_idx: int, subtopic_idx: int, missing: set[str]) -> dict:
     """為『已有文章但缺分析』的配對補生缺的 gap / contradiction / 跨領域 insight。
 
     idempotent：只生 missing 集合裡的類型；上輪失敗的分析下輪會再被叫進來補，不永久漏。"""
+    marker = _marker(domain_idx, subtopic_idx)
+    if marker in _INFLIGHT_ANALYSIS_MARKERS:
+        logger.info("Leiden (%s,%s) 分析補生進行中，跳過以防重複", domain_idx, subtopic_idx)
+        return {"generated": [], "skipped": "inflight"}
+    _INFLIGHT_ANALYSIS_MARKERS.add(marker)
+    try:
+        return await _backfill_analyses_inner(domain_idx, subtopic_idx, missing, marker)
+    finally:
+        _INFLIGHT_ANALYSIS_MARKERS.discard(marker)
+
+
+async def _backfill_analyses_inner(domain_idx: int, subtopic_idx: int,
+                                   missing: set[str], marker: str) -> dict:
     from app.services.ai.draft_generator import (
         MAX_NOTES_IN_PROMPT,
         generate_gap_analysis as ai_generate_gap,
@@ -682,8 +731,6 @@ async def backfill_analyses_for_pair(domain_idx: int, subtopic_idx: int, missing
     )
     from app.services.token_tracker import token_tracker
     from app.config import settings as _settings
-
-    marker = _marker(domain_idx, subtopic_idx)
     async with AsyncSessionLocal() as db:
         notes = await _fetch_pair_notes(db, domain_idx, subtopic_idx)
         sub_name = await _community_name(db, "subtopic", subtopic_idx, domain_idx)
@@ -715,13 +762,16 @@ async def backfill_analyses_for_pair(domain_idx: int, subtopic_idx: int, missing
             if stats:
                 token_tracker.record("draft", stats)
             if result:
-                await _save_draft(
+                new_id = await _save_draft(
                     title=result["title"],
                     content=result["content"] + "\n\n" + _build_source(notes_for_ai),
                     draft_type=dtype,
                     cluster_ids=[marker],
                     meta=dict(analysis_meta),
                 )
+                # 覆蓋率衰減重生的舊分析讓位歸檔，避免近重複累積
+                await _archive_superseded(set(analysis_meta["covers_note_ids"]), new_id,
+                                          draft_type=dtype)
                 generated.append(dtype)
         except Exception as exc:
             logger.error("Leiden backfill %s (%s,%s) failed: %s", dtype, domain_idx, subtopic_idx, exc)
@@ -787,7 +837,7 @@ async def run_auto_generation(
     # ── Phase A：文章優先（有界並發，快速把文章冒出來）──
     from app.config import settings as _settings
     need_article = [(d, s) for d, s, total, cov in cov_rows
-                    if _pair_pending(total, cov, _marker(d, s), art_metaless)]
+                    if _pair_pending(total, cov, _marker(d, s), art_metaless, min_notes)]
     articles_made = 0
     sem = asyncio.Semaphore(max(1, _settings.draft_generation_concurrency))
 
@@ -809,7 +859,7 @@ async def run_auto_generation(
     if len(need_article) - pairs_done <= 0:
         cands: list[tuple[int, int, set[str]]] = []
         for d, s, total, cov in cov_rows:
-            if _pair_pending(total, cov, _marker(d, s), art_metaless):
+            if _pair_pending(total, cov, _marker(d, s), art_metaless, min_notes):
                 continue  # 還缺文章的配對不補分析（剛生的這輪 marker/meta 尚未反映，留到下輪）
             mk = _marker(d, s)
             ids = pair_notes.get((d, s), [])
