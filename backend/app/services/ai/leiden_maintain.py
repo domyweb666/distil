@@ -44,6 +44,10 @@ async def backfill_orphan_edges(db: AsyncSession) -> int:
 
     added = 0
     now = datetime.utcnow().isoformat()
+    # 本輪已建的無向邊：A、B 互為孤兒近鄰時，處理 A 插 (A→B)、處理 B 會插 (B→A)，
+    # ON CONFLICT 只擋同向、反向照過 → connections 留同一對的兩列（下游 _fetch_pair_edges
+    # 不去重會讓切塊權重加倍）。用 frozenset 去重反向（2026-07-11）。
+    seen_pairs: set[frozenset] = set()
     for nid in orphans:
         rows = (await db.execute(text("""
             SELECT n2.id AS tid, 1.0 - (n2.embedding <=> n1.embedding) AS sim
@@ -56,7 +60,10 @@ async def backfill_orphan_edges(db: AsyncSession) -> int:
             LIMIT :k
         """), {"nid": nid, "maxd": max_distance, "k": MAINTAIN_BACKFILL_K})).all()
         for tid, sim in rows:
-            await db.execute(text("""
+            pair = frozenset((str(nid), str(tid)))
+            if pair in seen_pairs:
+                continue
+            result = await db.execute(text("""
                 INSERT INTO connections
                     (id, source_note_id, target_note_id, connection_type, strength, explanation, created_at)
                 VALUES (:id, :s, :t, 'semantic', :st, :ex, :ct)
@@ -66,7 +73,8 @@ async def backfill_orphan_edges(db: AsyncSession) -> int:
                 "st": min(1.0, max(0.0, float(sim))),
                 "ex": _BACKFILL_EXPLANATION, "ct": now,
             })
-            added += 1
+            seen_pairs.add(pair)
+            added += result.rowcount or 0  # DO NOTHING 命中時 rowcount=0，不虛報
     if orphans:
         await db.commit()
     return added

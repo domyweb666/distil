@@ -124,7 +124,10 @@ async def _leiden_maintenance_worker():
 
 
 _AUTO_DRAFT_POLL = 180          # 每 3 分鐘巡一次（原 30 分太久，感覺像沒在動）
-_AUTO_DRAFT_CALL_TIMEOUT = 240  # 單次生成的 wall-clock 逾時（秒）；卡住就跳過、下輪重試
+# 已退役：單次生成的逾時現由 settings.claude_call_timeout_seconds（anyio.move_on_after）
+# 統一控制；此常數仍傳進 run_auto_generation 但 _guarded 不再使用（保留只為簽名相容）。
+# 別再把這個 240 當成「4 分鐘就砍」——真實逾時是 config 的 1800（2026-07-11 澄清）。
+_AUTO_DRAFT_CALL_TIMEOUT = 240
 _USAGE_LIMIT_COOLDOWN = 1800    # 撞到 Claude 用量上限後的冷卻秒數：額度沒回來前每輪都會
                                 # 全滅，密集重試只是白 spawn claude.exe（2026-07-08 實例）。
                                 # 快照有 resets_at 時改用精準冷卻（睡到重置，上限 1h 再確認）

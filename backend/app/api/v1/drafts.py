@@ -183,6 +183,24 @@ async def _save_version(
     db.add(version)
 
 
+# 每篇草稿保留的 user_edit 版本上限。autosave（打字停 1.2 秒即 PATCH）每次都存一筆
+# 全文快照，無上限會讓版本表無限增生、且把有意義的還原點（潤飾前/還原前/AI 初稿）
+# 擠出最近 50 筆的可見窗。只修剪 user_edit，其他型別永久保留（2026-07-11）。
+_USER_EDIT_VERSION_KEEP = 20
+
+
+async def _prune_user_edit_versions(db: AsyncSession, draft_id: str, keep: int = _USER_EDIT_VERSION_KEEP):
+    from sqlalchemy import select, delete as sql_delete
+    rows = (await db.execute(
+        select(DraftVersion.id)
+        .where(DraftVersion.draft_id == draft_id)
+        .where(DraftVersion.version_type == "user_edit")
+        .order_by(DraftVersion.created_at.desc(), DraftVersion.id.desc())
+    )).scalars().all()
+    if len(rows) > keep:
+        await db.execute(sql_delete(DraftVersion).where(DraftVersion.id.in_(rows[keep:])))
+
+
 # ── Manual trigger ───────────────────────────────────────
 
 @router.post("/generate-analysis")
@@ -699,9 +717,10 @@ async def update_draft(draft_id: str, payload: DraftUpdate, db: AsyncSession = D
             draft.status = payload.status
             touched = True
 
-    # 有實質內容改動才存版本（避免每次 auto-save 都存）
+    # 有實質內容改動才存版本（avoid：autosave 只在內容變動時觸發，仍會很密）
     if changed:
         await _save_version(db, draft, version_type="user_edit")
+        await _prune_user_edit_versions(db, draft.id)
 
     if touched:
         draft.updated_at = datetime.utcnow().isoformat()

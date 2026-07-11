@@ -178,7 +178,10 @@ async def generate_compilation_for_domain(domain_idx: int, dry_run: bool = False
     from app.workers.tasks.leiden_draft import _save_draft
 
     async with AsyncSessionLocal() as db:
-        by_domain = await _leiden_articles_by_domain(db, with_content=True)  # 骨架要吃全文
+        # 先不載全文：判門檻/指紋只需要 id/updated_at/title。過去這裡 with_content=True
+        # 會把「所有領域」的文章全文載進來（幾十萬字元）只為了用其中一個領域，
+        # dry_run 預覽也走同一條（2026-07-11 收斂為兩段式：確定要生成才載目標領域全文）。
+        by_domain = await _leiden_articles_by_domain(db)
         names = await _domain_names(db)
         existing = await _existing_compilations(db)
 
@@ -207,6 +210,15 @@ async def generate_compilation_for_domain(domain_idx: int, dry_run: bool = False
         gen_key = compilation_marker(domain_idx)
         mark_topic_generating(gen_key, f"領域綜述：{name or domain_idx}")
         try:
+            # 確定要生成了，才只載這個領域這批文章的全文（骨架需要），保序不動指紋
+            from app.models.draft import Draft as _Draft
+            id_order = [a.id for a in articles]
+            async with AsyncSessionLocal() as _db:
+                full_rows = (await _db.execute(
+                    select(_Draft).where(_Draft.id.in_(id_order))
+                )).scalars().all()
+            _by_id = {r.id: r for r in full_rows}
+            articles = [_by_id[i] for i in id_order if i in _by_id]
             skeletons = [extract_skeleton(a.title, a.content) for a in articles]
             stats: dict = {}
             generated = await ai_generate(skeletons, name, token_stats=stats,

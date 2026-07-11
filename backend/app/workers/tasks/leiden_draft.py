@@ -299,10 +299,14 @@ async def _archive_superseded(new_note_ids: set[str], new_draft_id: str,
     自動讓位（歸檔不刪，可撈回）。只動 status='generated' 的機生稿，
     使用者編輯過（user_editing / published）的不碰。比對用該稿「代表」的集合
     （分析類是 covers_note_ids＝生成當時的配對全集）。"""
+    from sqlalchemy.orm import load_only
     from app.models.draft import Draft
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(
             select(Draft)
+            # 只讀 id/status/meta：判準只看 meta，過去 select(Draft) 會把每篇機生稿全文
+            # 都載回（切塊配對一次生 7 篇就重複做 7 次全載），2026-07-11 收斂
+            .options(load_only(Draft.id, Draft.status, Draft.meta))
             .where(Draft.cluster_id.is_(None))
             .where(Draft.draft_type == draft_type)
             .where(Draft.status == "generated")
