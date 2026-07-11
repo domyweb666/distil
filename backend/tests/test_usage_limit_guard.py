@@ -157,9 +157,45 @@ async def test_run_auto_generation_clean_round_reports_no_error(monkeypatch):
     monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
     _patch_pair_state(monkeypatch, [(0, 1, 20, 0)])
 
-    result = await ld.run_auto_generation(article_limit=1, analysis_limit=0)
+    result = await ld.run_auto_generation(article_limit=1, analysis_limit=0,
+                                          compilation_limit=0)
 
     assert result["articles_made"] == 1
     assert result["usage_limited"] is False
     assert result["last_error"] is None
+    assert result["errors"] == 0
+
+
+@pytest.mark.asyncio
+async def test_run_auto_generation_phase_c_compiles_when_caught_up(monkeypatch):
+    """Phase C：文章與分析都追平後補領域綜述；up_to_date（generated=False）就停。"""
+    from app.workers.tasks import domain_synthesis as ds
+
+    async def fake_generate(d, s, dry_run=True, chain=True):
+        return {"domain": d, "subtopic": s, "generated": True, "articles": 1}
+
+    picked = {"n": 0}
+
+    async def fake_pick():
+        picked["n"] += 1
+        return 7 if picked["n"] == 1 else None
+
+    compiled = {"n": 0}
+
+    async def fake_compile(domain_idx, dry_run=False):
+        compiled["n"] += 1
+        assert domain_idx == 7 and dry_run is False
+        return {"generated": True, "title": "t"}
+
+    monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
+    monkeypatch.setattr(ds, "pick_next_domain", fake_pick)
+    monkeypatch.setattr(ds, "generate_compilation_for_domain", fake_compile)
+    # 配對已全覆蓋（uncovered=0 → 不 pending）→ Phase A/B 無事 → 進 Phase C
+    _patch_pair_state(monkeypatch, [(0, 1, 20, 20)])
+
+    result = await ld.run_auto_generation(article_limit=1, analysis_limit=1,
+                                          compilation_limit=2)
+
+    assert result["compilations_made"] == 1  # 第二次 pick 回 None 即停
+    assert compiled["n"] == 1
     assert result["errors"] == 0

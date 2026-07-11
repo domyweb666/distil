@@ -794,12 +794,14 @@ async def run_auto_generation(
     analysis_limit: int = 3,
     min_notes: int = DEFAULT_MIN_NOTES,
     call_timeout: float | None = 240.0,
+    compilation_limit: int = 1,
 ) -> dict:
-    """自動生成主流程（兩階段，文章優先）。
+    """自動生成主流程（三階段，文章優先）。
 
     Phase A：對『素材未被覆蓋』的成熟配對只生文章（chain=False），讓文章連續冒出來、節奏快。
     Phase B：文章全部追平後，才對『有文章但缺分析』的配對補生 gap/contradiction/insight
              （idempotent，可續生：上輪失敗的分析下輪會補上，不再永久漏掉）。
+    Phase C：文章與分析都追平後，對『子題文章達門檻且缺綜述/已過期』的領域補領域綜述。
     分析的缺漏判定同樣走覆蓋率（covers_note_ids），Leiden 重建後不會因編號漂移
     把舊分析認成新配對的、也不會重複補生。
     """
@@ -856,8 +858,9 @@ async def run_auto_generation(
 
     # ── Phase B：文章追平後才補分析（可續生）──
     analyses_made = 0
+    compilations_made = 0
+    cands: list[tuple[int, int, set[str]]] = []
     if len(need_article) - pairs_done <= 0:
-        cands: list[tuple[int, int, set[str]]] = []
         for d, s, total, cov in cov_rows:
             if _pair_pending(total, cov, _marker(d, s), art_metaless, min_notes):
                 continue  # 還缺文章的配對不補分析（剛生的這輪 marker/meta 尚未反映，留到下輪）
@@ -891,9 +894,30 @@ async def run_auto_generation(
             if res:
                 analyses_made += len(res.get("generated", []))
 
+    # ── Phase C：文章與分析都追平後，補領域綜述（設計文件 P2）──
+    # 每輪最多 compilation_limit 篇；來源沒變的領域 up_to_date 便宜跳過、不燒 token，
+    # 所以穩定狀態下這段每輪只做一次唯讀掃描。文章還在追平時不合（合了馬上過期）。
+    if (compilation_limit > 0 and not cands and not usage_limited["hit"]
+            and len(need_article) - pairs_done <= 0):
+        from app.workers.tasks.domain_synthesis import (
+            generate_compilation_for_domain, pick_next_domain,
+        )
+        for _ in range(compilation_limit):
+            d_idx = await pick_next_domain()
+            if d_idx is None:
+                break
+            res = await _guarded(
+                generate_compilation_for_domain(d_idx, dry_run=False),
+                "compilation", d_idx, -1, None,
+            )
+            if not (res and res.get("generated")):
+                break  # skipped / 失敗都停，別在同一輪空轉
+            compilations_made += 1
+
     return {
         "articles_made": articles_made,
         "analyses_made": analyses_made,
+        "compilations_made": compilations_made,
         "articles_pending": max(0, len(need_article) - pairs_done),
         "errors": len(errors),
         "last_error": errors[-1] if errors else None,
