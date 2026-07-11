@@ -282,7 +282,26 @@ async def _leiden_auto_draft_worker():
 
 async def enqueue(note_id: str):
     """Called by create_note / 單筆 reanalyze — 盡快跑 Stage 1（熔斷開啟時略過，交給 worker 稍後重試）。"""
-    asyncio.create_task(_run_analysis(note_id), name=f"note-{note_id}")
+    # claim=True：直接跑前先原子認領（pending→processing），否則輪詢 worker 會在
+    # Claude 分析的 5-30 秒內看到同一筆 pending、再跑一次完整 Stage 1（雙倍燒 token）。
+    asyncio.create_task(_run_analysis(note_id, claim=True), name=f"note-{note_id}")
+
+
+async def _claim_pending(note_id: str) -> bool:
+    """原子認領一筆 pending → processing。回傳是否認領成功（False＝已被 worker 撿走）。"""
+    from app.db.session import AsyncSessionLocal
+    from app.models.note import Note
+    from sqlalchemy import update
+
+    async with AsyncSessionLocal() as db:
+        r = await db.execute(
+            update(Note)
+            .where(Note.id == note_id)
+            .where(Note.status == "pending")
+            .values(status="processing")
+        )
+        await db.commit()
+        return r.rowcount > 0
 
 
 async def enqueue_linking(note_id: str):
@@ -332,8 +351,12 @@ async def _revert_processing_to_pending(note_id: str) -> None:
             await db.commit()
 
 
-async def _run_analysis(note_id: str):
-    """Run Stage 1 (Claude analysis) for a single note."""
+async def _run_analysis(note_id: str, claim: bool = False):
+    """Run Stage 1 (Claude analysis) for a single note.
+
+    claim=True（enqueue 直通路徑）：先原子認領 pending→processing，認領失敗代表
+    輪詢 worker 已撿走，直接返回避免雙重分析。worker 路徑（_pick_one_pending 已認領）
+    傳 claim=False。"""
     try:
         from app.config import ai_backend_available
         if not ai_backend_available():
@@ -341,6 +364,8 @@ async def _run_analysis(note_id: str):
         if analysis_circuit.is_open():
             await _revert_processing_to_pending(note_id)
             return
+        if claim and not await _claim_pending(note_id):
+            return  # 已被輪詢 worker 認領
         from app.workers.tasks.process_note import _process_stage1
         await _process_stage1(note_id, skip_status_set=True)
         analysis_circuit.record_success()
@@ -350,30 +375,26 @@ async def _run_analysis(note_id: str):
 
 
 async def _pick_one_pending() -> str | None:
-    """Atomically claim one pending note → mark it 'processing'."""
+    """Atomically claim one pending note → mark it 'processing'.
+
+    單發 UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING：
+    真正原子，5 個 worker 在佇列由空轉非空的瞬間不會撿到同一筆（舊版 SELECT
+    再讀後改在 read-committed 下會重複認領）。"""
     from app.db.session import AsyncSessionLocal
-    from app.models.note import Note
-    from sqlalchemy import select
+    from sqlalchemy import text
 
     async with AsyncSessionLocal() as db:
-        result = await db.execute(
-            select(Note.id)
-            .where(Note.status == "pending")
-            .where(Note.text_cleaned.is_(True))
-            .limit(1)
-        )
-        row = result.first()
-        if not row:
-            return None
-
-        note_id = str(row[0])
-        note_result = await db.execute(select(Note).where(Note.id == note_id))
-        note = note_result.scalar_one_or_none()
-        if note and note.status == "pending":
-            note.status = "processing"
-            await db.commit()
-            return note_id
-        return None
+        row = (await db.execute(text(
+            "UPDATE notes SET status = 'processing' "
+            "WHERE id = ("
+            "  SELECT id FROM notes"
+            "  WHERE status = 'pending' AND text_cleaned = true"
+            "  ORDER BY created_at LIMIT 1"
+            "  FOR UPDATE SKIP LOCKED"
+            ") RETURNING id"
+        ))).first()
+        await db.commit()
+        return str(row[0]) if row else None
 
 
 # ──────────────────────────────────────────────
@@ -462,15 +483,19 @@ async def _pick_one_unlinked() -> str | None:
     from app.models.note import Note
     from sqlalchemy import select, func, or_
 
+    from sqlalchemy import and_
+
     async with AsyncSessionLocal() as db:
-        # 優先取 linking_pending（Stage 1 剛完成），其次取 ready 但無 embedding 的舊版資料
+        # linking_pending：不論 embedding 有無都取——Step 5 先 commit embedding、之後 Step 6/7
+        # 失敗的筆記會停在 linking_pending 但 embedding 已非 NULL，舊版硬要 embedding IS NULL
+        # 會讓它成為死狀態、只能靠重啟救。Stage 2 冪等（_run_embedding 見既有 embedding 直接
+        # 略過），直接重撿續跑即可（2026-07-11）。ready 仍只取無 embedding 的舊版資料。
         result = await db.execute(
             select(Note.id, Note.status)
             .where(or_(
                 Note.status == "linking_pending",
-                Note.status == "ready",
+                and_(Note.status == "ready", Note.embedding.is_(None)),
             ))
-            .where(Note.embedding.is_(None))
             .order_by(
                 # linking_pending 優先（status 字母序 l < r）
                 Note.status.asc(),
@@ -705,21 +730,16 @@ async def _reset_stuck_notes():
     from sqlalchemy import update
 
     async with AsyncSessionLocal() as db:
-        # processing: Stage 1 was in progress
+        # processing: Stage 1 was in progress → 退回 pending 重跑（Stage 1 尚未落庫任何結果）
         r1 = await db.execute(
             update(Note)
             .where(Note.status == "processing")
             .values(status="pending")
         )
-        # linking_pending: Stage 1 finished but Stage 2 never started (crash between stages)
-        r2 = await db.execute(
-            update(Note)
-            .where(Note.status == "linking_pending")
-            .values(status="pending")
-        )
+        # linking_pending 不再退回 pending：Stage 1（已付費的 Claude 分析）早已完成，
+        # 退回 pending 會在每次重啟（Windows 上很頻繁）把整批積壓的分析重燒一遍。
+        # linking worker 的 _pick_one_unlinked 本來就會續接 Stage 2（冪等），交給它即可。
         await db.commit()
-        total = r1.rowcount + r2.rowcount
+        total = r1.rowcount
         if r1.rowcount:
             logger.info("Reset %d stuck-processing notes → pending", r1.rowcount)
-        if r2.rowcount:
-            logger.info("Reset %d linking_pending notes → pending (Stage 2 incomplete)", r2.rowcount)

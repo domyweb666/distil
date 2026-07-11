@@ -334,6 +334,13 @@ async def _process_stage2(note_id: str, _retry: int = 0):
                 n = r.scalar_one_or_none()
                 if n:
                     n.error_message = f"[linking] {exc}"
+                    # embedding 已完成（可搜尋）但連結/歸類這步失敗：標 ready 讓它離開 linking
+                    # 佇列，否則會停在 linking_pending 被單一 linking worker 每輪重撿、餓死其他
+                    # 筆記（連結是加值步驟，缺了不擋筆記可用；下次編輯/重新分析會再補）。
+                    # embedding 都還沒有才保留 linking_pending，交給下輪冪等重試（多為暫時性）。
+                    if n.embedding is not None and n.status == "linking_pending":
+                        n.status = "ready"
+                        n.updated_at = datetime.utcnow().isoformat()
                     await db2.commit()
         except Exception:
             pass
