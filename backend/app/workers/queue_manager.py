@@ -269,6 +269,9 @@ async def _leiden_auto_draft_worker():
                 article_limit=settings.draft_article_batch,
                 analysis_limit=settings.draft_analysis_batch,
                 call_timeout=_AUTO_DRAFT_CALL_TIMEOUT,
+                # 使用者中途關掉開關：已在寫的寫完、還沒開跑的整輪收手，
+                # 不再等到下一輪才反應（一輪可能連燒 7 篇）
+                should_abort=lambda: not settings.auto_article_generation,
             )
             made = result.get("articles_made", 0) or 0
             _auto_draft_status["generated_session"] += made

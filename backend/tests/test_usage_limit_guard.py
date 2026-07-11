@@ -158,6 +158,32 @@ async def test_run_auto_generation_surfaces_usage_limit(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_run_auto_generation_aborts_when_switch_turned_off(monkeypatch):
+    """使用者中途關掉開關：should_abort 亮起後，還沒開跑的配對整輪收手。
+
+    回歸情境（2026-07-11）：過去開關只在輪與輪之間檢查，關掉後同一輪
+    照樣繼續開新文章（now_generating 從 3 篇長到 5 篇的實錄）。"""
+    calls = {"n": 0}
+
+    async def fake_generate(d, s, dry_run=True, chain=True):
+        calls["n"] += 1
+        return {"domain": d, "subtopic": s, "generated": True, "articles": 1}
+
+    monkeypatch.setattr(ld, "generate_draft_for_leiden_subtopic", fake_generate)
+    _patch_pair_state(monkeypatch, [(0, 1, 20, 0), (2, 3, 15, 0), (4, 5, 10, 0)])
+
+    result = await ld.run_auto_generation(article_limit=3, analysis_limit=3,
+                                          compilation_limit=1,
+                                          should_abort=lambda: True)
+
+    # 開關已關：一篇都不開跑，Phase B/C 也不進
+    assert calls["n"] == 0
+    assert result["articles_made"] == 0
+    assert result["analyses_made"] == 0
+    assert result["compilations_made"] == 0
+
+
+@pytest.mark.asyncio
 async def test_run_auto_generation_clean_round_reports_no_error(monkeypatch):
     """正常輪：last_error=None、usage_limited=False（心跳不殘留舊錯誤）。"""
 

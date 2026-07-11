@@ -857,6 +857,7 @@ async def run_auto_generation(
     min_notes: int = DEFAULT_MIN_NOTES,
     call_timeout: float | None = 240.0,
     compilation_limit: int = 1,
+    should_abort=None,
 ) -> dict:
     """自動生成主流程（三階段，文章優先）。
 
@@ -866,6 +867,11 @@ async def run_auto_generation(
     Phase C：文章與分析都追平後，對『子題文章達門檻且缺綜述/已過期』的領域補領域綜述。
     分析的缺漏判定同樣走覆蓋率（covers_note_ids），Leiden 重建後不會因編號漂移
     把舊分析認成新配對的、也不會重複補生。
+
+    `should_abort`：回傳 True 時本輪收手——已在寫的那幾篇會寫完，還沒開跑的
+    （含 Phase B/C）全部跳過。自動 worker 拿它對使用者「中途關掉開關」即時反應；
+    過去開關只在輪與輪之間檢查，關掉後同一輪還會繼續開新文章（2026-07-11 實錄，
+    一輪最多 article+analysis+compilation 篇都燒下去）。手動觸發路徑不傳＝不受影響。
     """
     async with AsyncSessionLocal() as db:
         cov_rows = await _pair_coverage_rows(db, min_notes)
@@ -880,6 +886,9 @@ async def run_auto_generation(
     # 本輪失敗收集：worker 心跳靠這個把「每篇都在失敗」攤到前台（不再吞掉只寫 log）。
     errors: list[str] = []
     usage_limited = {"hit": False}
+
+    def _aborted() -> bool:
+        return bool(should_abort and should_abort())
 
     async def _guarded(coro, tag: str, d: int, s: int, timeout):
         # 不再用 asyncio.wait_for 包：claude-agent-sdk 底層是 anyio，用 asyncio.wait_for
@@ -907,8 +916,8 @@ async def run_auto_generation(
 
     async def _one_article(d: int, s: int):
         async with sem:
-            if usage_limited["hit"]:
-                return None  # 用量已耗盡，這輪不再白燒 claude.exe
+            if usage_limited["hit"] or _aborted():
+                return None  # 用量已耗盡／使用者已關掉開關，這輪不再白燒 claude.exe
             return await _guarded(
                 generate_draft_for_leiden_subtopic(d, s, dry_run=False, chain=False),
                 "article", d, s, call_timeout,
@@ -922,7 +931,7 @@ async def run_auto_generation(
     analyses_made = 0
     compilations_made = 0
     cands: list[tuple[int, int, set[str]]] = []
-    if len(need_article) - pairs_done <= 0:
+    if len(need_article) - pairs_done <= 0 and not _aborted():
         for d, s, total, cov in cov_rows:
             if _pair_pending(total, cov, _marker(d, s), art_metaless, min_notes):
                 continue  # 還缺文章的配對不補分析（剛生的這輪 marker/meta 尚未反映，留到下輪）
@@ -949,7 +958,7 @@ async def run_auto_generation(
 
         async def _one_backfill(d: int, s: int, missing: set[str]):
             async with sem:  # 與文章共用同一個並發上限：draft_generation_concurrency
-                if usage_limited["hit"]:
+                if usage_limited["hit"] or _aborted():
                     return None
                 return await _guarded(
                     backfill_analyses_for_pair(d, s, missing),
@@ -972,7 +981,7 @@ async def run_auto_generation(
     # analyses_made 只在真的落庫時累加（見 _generate_cross_domain_insight_for_pair 回傳 bool），
     # 所以「有真實分析待補」時 >0 會讓路、待補清空後才補綜述。
     if (compilation_limit > 0 and analyses_made == 0 and not usage_limited["hit"]
-            and len(need_article) - pairs_done <= 0):
+            and not _aborted() and len(need_article) - pairs_done <= 0):
         from app.workers.tasks.domain_synthesis import (
             generate_compilation_for_domain, pick_next_domain,
         )

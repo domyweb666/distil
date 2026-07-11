@@ -83,6 +83,15 @@
   - 改 uvicorn 版本之前先看 `loops/asyncio.py:asyncio_loop_factory` 的邏輯有沒有變
 - **歷史**：診斷耗時長，因為錯誤訊息空白 + 跟 SDK 認證問題（見下一條）疊加，看起來像認證問題
 
+### 生成進行中改 backend 檔案：熱重載卡死 port，殺子進程救不回來
+
+- **現象**（2026-07-11）：文章生成中存檔任何 backend 檔案，`--reload` 觸發重啟後 port 8000 從此無回應。log 停在 `Waiting for connections to close`；殺掉 SDK 的 `claude.exe` 子進程後，分塊生成迴圈只當「那一塊失敗」，馬上又 spawn 新的 claude.exe，殺不完。
+- **根因**：
+  - uvicorn 熱重載要等舊 worker 優雅退出，但生成 task 還在跑（單塊逾時上限 30 分），舊 worker 退不掉、新 worker 起不來
+  - 就算把舊 worker `Stop-Process` 硬砍，reloader 重生的新 worker 也接不了手：繼承的 listen socket 已綁過舊 worker 的 IOCP，`CreateIoCompletionPort` 拋 `WinError 87 參數錯誤`，accept 全部失敗——這棵進程樹救不回來
+- **正確做法**：整組砍掉重啟（launcher + reloader + worker 三層 python 都要），不要只殺 claude.exe 或只殺 worker。判斷卡死：`Get-NetTCPConnection -LocalPort 8000` 一堆 `CloseWait` 就是了
+- **禁忌**：生成高峰期不要順手改 backend 檔案觸發 reload；要改就準備好整組重啟
+
 ### Claude SDK 不接 OAuth token，需要 `setup-token` 簽出的 long-lived token
 
 - **現象**：修好上一條 ProactorEventLoop 之後，`claude.exe` 真的啟動了，但所有分析都回 `Claude Code SDK returned error: Not logged in · Please run /login`。直接跑 `claude.exe auth status` 卻顯示 `loggedIn: true`，看起來互相矛盾

@@ -93,11 +93,13 @@ function NotesPageContent() {
   });
   const autoOn = autoGen?.enabled ?? false;
 
-  // 自動生成的即時狀態（狀態列）：開啟時輪詢，生成中加快到 5 秒
+  // 自動生成的即時狀態（狀態列）：開啟時輪詢，生成中加快到 5 秒。
+  // 關閉後若後端還在收尾（running）要繼續輪詢到它停——否則快取凍結在
+  // running:true，圈圈永遠轉不停（2026-07-11 實錄）。
   const { data: autoStatus } = useQuery({
     queryKey: ["auto-generation-status"],
     queryFn: () => api.drafts.getAutoGenerationStatus(),
-    enabled: autoOn,
+    enabled: (query) => autoOn || Boolean(query.state.data?.running),
     staleTime: 5_000,
     refetchInterval: (query) => (query.state.data?.running ? 5_000 : 30_000),
   });
@@ -119,7 +121,13 @@ function NotesPageContent() {
     onError: (e: Error) => showToast(`檢查失敗：${e.message}`),
   });
   const autoStatusLine = useMemo<string>(() => {
-    if (!autoOn) return "關閉中：不會自動生成。";
+    if (!autoOn) {
+      // 關閉只擋新一輪；已開跑的文章會寫完（中途砍掉＝白燒額度＋半成品）
+      const now = autoStatus?.running ? (autoStatus.now_generating ?? []) : [];
+      if (autoStatus?.running)
+        return `關閉中：先把已開跑的${now.length > 1 ? ` ${now.length} 篇` : ""}文章寫完，之後不再自動生成。`;
+      return "關閉中：不會自動生成。";
+    }
     if (!autoStatus) return "開啟中：讀取狀態…";
     if (autoStatus.running) {
       const now = autoStatus.now_generating ?? [];
@@ -346,7 +354,7 @@ function NotesPageContent() {
           className={`material-symbols-outlined shrink-0${autoStatus?.running ? " animate-spin" : ""}`}
           style={{ fontSize: 20, color: autoOn ? "var(--accent)" : "var(--ink-4)" }}
         >
-          {!autoOn ? "auto_awesome_off" : autoStatus?.running ? "progress_activity" : "auto_awesome"}
+          {autoStatus?.running ? "progress_activity" : autoOn ? "auto_awesome" : "auto_awesome_off"}
         </span>
         <div className="flex-1 min-w-0">
           <div className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>自動把筆記變成文章</div>
