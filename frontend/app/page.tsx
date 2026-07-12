@@ -155,7 +155,7 @@ export default function HomePage() {
         className="pt-10 hairline-t flex items-center justify-between font-mono text-[11px]"
         style={{ color: "var(--ink-4)" }}
       >
-        <span>DISTIL · LOCAL · PGVECTOR</span>
+        <span>DISTIL · LOCAL · SQLITE-VEC</span>
         <span>CLAUDE SONNET 4.6 · OPENAI EMBED-3</span>
       </footer>
 
