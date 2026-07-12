@@ -150,6 +150,7 @@ cd backend && .venv/Scripts/python -X utf8 -m pytest tests/ -q
 ## 搭配文檔
 
 - [`docs/design.md`](docs/design.md) — 系統架構、資料流、狀態機
+- [`docs/RELEASE.md`](docs/RELEASE.md) — 桌面版出包 SOP 與踩坑（出新版先讀這份）
 - [`docs/tuning.md`](docs/tuning.md) — threshold / 成本旋鈕清單
 - [`docs/lessons_learned.md`](docs/lessons_learned.md) — 踩坑紀錄
 - [`README.md`](README.md) — 使用者導向說明（不是給 AI 看的）
