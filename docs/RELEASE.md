@@ -1,0 +1,87 @@
+# 出版 SOP：怎麼發佈新版桌面安裝檔
+
+> 2026-07-12 第一次出包（v1.0.0）留下的流程與踩坑紀錄。
+> 架構背景：後端 PyInstaller onedir（內嵌前端靜態頁，單進程）→ Tauri 外殼負責開視窗與進程管理 → GitHub Actions 出雙平台安裝檔。
+
+---
+
+## 出新版：四步
+
+1. 改版號：`desktop/src-tauri/tauri.conf.json` 的 `"version"`（安裝檔檔名跟著它走）
+2. commit 所有變更，推上 master
+3. 打 tag 並推送：
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+4. 等 20–40 分鐘，到 GitHub Releases 頁收兩個檔案：
+   - `Distil_x.x.x_x64-setup.exe`（Windows）
+   - `Distil_x.x.x_aarch64.dmg`（Mac，Apple Silicon）
+
+CI 掛了的話到 Actions 頁看哪個 job 紅燈，修完重打同號 tag：`git tag -f v1.0.1 && git push -f origin v1.0.1`。
+
+---
+
+## 發佈前的檢查清單
+
+- [ ] 本機測試全綠：`cd backend && .venv/Scripts/python -X utf8 -m pytest tests/ -q`
+- [ ] 自己先用安裝版跑過主要流程（丟筆記 → 分析完成 → 搜尋 → 生成文章）
+- [ ] `docs/INSTALL.md` 內容還是對的（下載檔名、步驟）
+- [ ] Mac 版找一台實機開過一次（CI 建得出來不等於開得起來）
+- [ ] repo 是 private：Release 連結外人打不開，要嘛轉 public，要嘛下載後用雲端硬碟發
+
+---
+
+## 本機驗證流程（不等 CI）
+
+Windows 上可以整條在本機跑完：
+
+```bash
+# 1. 前端靜態匯出（輸出到 frontend/.next-export，不會動到 dev server 的 .next）
+cd frontend && NEXT_OUTPUT=export NEXT_PUBLIC_API_URL="" npx next build
+
+# 2. 後端凍結（產物在 backend/dist/ainote-backend/）
+cd backend && .venv/Scripts/pyinstaller desktop/ainote-backend.spec --noconfirm
+
+# 3. Tauri 安裝檔（產物在 desktop/src-tauri/target/release/bundle/nsis/）
+cd desktop/src-tauri && npx @tauri-apps/cli build --bundles nsis
+```
+
+快速驗證凍結後端能不能跑（不裝安裝檔）：
+
+```bash
+cd backend && ./dist/ainote-backend/ainote-backend.exe 8712
+# 另開終端機：curl http://127.0.0.1:8712/health
+```
+
+---
+
+## v1.0.0 踩過的坑（照著避開）
+
+**CI 前端依賴一定用 `npm install`，不要 `npm ci`。** 同一份 package-lock.json 在本機 `npm ci --dry-run` 過、在 CI 判定不同步（@floating-ui 系列），本機和 CI 還是同一版 npm。纏鬥兩輪之後放棄同步 lockfile，改 `npm install --no-audit --no-fund` 直接過。
+
+**Windows runner 的步驟要拆開。** 預設 shell 是 PowerShell，`run: |` 區塊裡前一行失敗它照樣跑下一行。第一輪就是 `npm ci` 掛了還繼續 `npx next build`，npx 抓了最新版 Next 16 下來，噴出完全誤導方向的 Turbopack 錯誤。一個步驟只做一件事，掛了才會停在真正的錯誤上。
+
+**workflow 要宣告 `permissions: contents: write`**，不然最後掛 Release 附件那步會 403。
+
+**PyInstaller 的入口不能用 `uvicorn.run("app.main:app")` 字串。** 靜態分析看不到字串 import，凍結後直接 `ModuleNotFoundError: app`。要 `from app.main import app` 後傳物件，而且要在設定完 `AINOTE_STATIC_DIR` 環境變數之後才 import。
+
+**rebuild 前先殺掉還在跑的 exe。** dist 目錄被占用時 PyInstaller 刪不掉舊檔，會拿 PermissionError 失敗，或更陰險地讓你以為重建成功、其實跑的還是舊 exe。
+
+**Mac 的 Actions 分鐘數是 10 倍計費**（private repo）。一輪 mac build 約 15 分鐘 = 150 分鐘額度，免費額度每月 2000 分鐘，別拿 CI 當 debug 迴圈，能本機驗的先本機驗。
+
+---
+
+## 相關檔案
+
+| 檔案 | 作用 |
+|---|---|
+| `backend/run_desktop.py` | 桌面版入口（port 自選、掛前端靜態頁） |
+| `backend/desktop/ainote-backend.spec` | PyInstaller 設定 |
+| `desktop/src-tauri/tauri.conf.json` | 版號、視窗、打包設定 |
+| `desktop/src-tauri/src/main.rs` | 外殼邏輯（spawn 後端、health 輪詢、關閉殺樹） |
+| `desktop/app-icon.png` | app 圖示來源（換掉後跑 `npx @tauri-apps/cli icon ../app-icon.png` 重生全格式） |
+| `.github/workflows/release.yml` | 出包 workflow |
+| `docs/INSTALL.md` | 給使用者的安裝說明，發佈時隨附 |
