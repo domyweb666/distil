@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>首次設定 Claude Code — Distil</title>
+<style>
+  :root {
+    --ink: #1f2430;
+    --ink-soft: #4a5265;
+    --paper: #faf8f4;
+    --card: #ffffff;
+    --accent: #c05a3c;        /* terracotta */
+    --accent-soft: #f5e3dc;
+    --line: #e6e1d8;
+    --ok: #2f7d52;
+    --warn: #b06a1e;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.85;
+    font-size: 17px;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0 24px; }
+
+  /* ===== Hero ===== */
+  header {
+    padding: 80px 0 52px;
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+  }
+  .logo {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 15px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    padding: 4px 18px;
+    margin-bottom: 26px;
+  }
+  h1 {
+    font-size: clamp(28px, 5vw, 40px);
+    font-weight: 800;
+    line-height: 1.4;
+    letter-spacing: 1px;
+  }
+  .tagline {
+    margin-top: 16px;
+    font-size: clamp(16px, 2.5vw, 19px);
+    color: var(--ink-soft);
+  }
+  .tagline b { color: var(--accent); font-weight: 700; }
+
+  /* ===== Sections ===== */
+  section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: none; }
+  h2 {
+    font-size: 24px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+  }
+  h2::before {
+    content: "";
+    display: inline-block;
+    width: 24px; height: 11px;
+    background: var(--accent);
+    border-radius: 3px;
+    margin-right: 12px;
+    flex-shrink: 0;
+  }
+  .sec-note { color: var(--ink-soft); margin-bottom: 28px; }
+
+  /* ===== 說明卡 ===== */
+  .hook {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 5px solid var(--accent);
+    border-radius: 8px;
+    padding: 24px 28px;
+    font-size: 17px;
+  }
+  .hook p + p { margin-top: 14px; }
+  .hook ul { margin: 14px 0 0; padding-left: 22px; }
+  .hook li { margin: 6px 0; }
+  .hook b { color: var(--ink); }
+
+  /* 提醒卡（黃） */
+  .note-warn {
+    background: #fdf5e9;
+    border: 1px solid #ecd7ab;
+    border-left: 5px solid var(--warn);
+    border-radius: 8px;
+    padding: 20px 26px;
+    font-size: 16px;
+  }
+  .note-warn strong { color: var(--warn); }
+
+  /* ===== 步驟 ===== */
+  .step {
+    display: flex;
+    gap: 20px;
+    padding: 24px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .step:last-child { border-bottom: none; }
+  .step .n {
+    flex-shrink: 0;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step .body { flex: 1; min-width: 0; }
+  .step h3 { font-size: 18px; margin-bottom: 6px; }
+  .step p { color: var(--ink-soft); font-size: 15.5px; }
+  .step p + p { margin-top: 8px; }
+
+  /* 指令區塊 */
+  code.inline {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: #f0ece4;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 6px;
+  }
+  .cmd {
+    display: block;
+    background: var(--ink);
+    color: #e8e4dc;
+    font-family: var(--mono);
+    font-size: 14.5px;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 12px 0 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .cmd .prompt { color: var(--accent); user-select: none; }
+
+  /* ===== 檢查清單 ===== */
+  .check { list-style: none; padding: 0; }
+  .check li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 16px;
+  }
+  .check li:last-child { border-bottom: none; }
+  .check .tick {
+    flex-shrink: 0;
+    color: var(--ok);
+    font-weight: 800;
+    font-family: var(--mono);
+  }
+
+  /* ===== 對照表 ===== */
+  .table-scroll { overflow-x: auto; border-radius: 10px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 15px;
+  }
+  th, td { padding: 14px 18px; text-align: left; vertical-align: top; }
+  thead th { background: var(--ink); color: #f2efe9; font-weight: 700; }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  td:first-child { color: var(--ink); font-weight: 600; width: 40%; }
+
+  /* ===== Footer ===== */
+  footer {
+    padding: 44px 0 60px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    section { padding: 44px 0; }
+    .step { gap: 14px; }
+    .step .n { width: 34px; height: 34px; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="logo">DISTIL</span>
+    <h1>首次設定 Claude Code</h1>
+    <p class="tagline">選了 Claude Code、卻看到<b>「AI 還沒設定好」</b>?差的就是這頁講的這一步。</p>
+  </div>
+</header>
+
+<!-- ── 先搞懂一件事 ── -->
+<section>
+  <div class="wrap">
+    <h2>先搞懂它怎麼運作</h2>
+    <div class="hook">
+      <p>設定頁那個「Claude Code」選項<b>不需要填 API 金鑰</b>——它會去呼叫你電腦上裝好的 <code class="inline">claude</code> 指令，借你的 Max / Pro 訂閱額度跑 AI。</p>
+      <p>所以底下三件事要<b>同時</b>成立，AI 才會動：</p>
+      <ul>
+        <li>你有 Claude <b>Max 或 Pro</b> 訂閱</li>
+        <li>這台電腦<b>裝了 Claude Code</b></li>
+        <li>而且已經用你的訂閱帳號<b>登入過</b></li>
+      </ul>
+      <p>缺了「裝」或「登入」任一項，App 就判你「還沒設定好」：筆記會排隊、AI 問答會回你沒設定。光有訂閱、或只在瀏覽器登入過 claude.ai，都不算數。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── 誤會地雷 ── -->
+<section>
+  <div class="wrap">
+    <h2>一個會騙你的地方</h2>
+    <p class="sec-note">很多人卡在這裡，先講在前面。</p>
+    <div class="note-warn">
+      <p>設定頁那顆<strong>綠色勾勾會騙你</strong>。只要你在設定頁點了「Claude Code」，它就直接顯示「無需 API 金鑰」的綠勾——<strong>它根本沒去檢查你到底裝了沒、登入了沒</strong>。</p>
+      <p style="margin-top:12px">真正的檢查在<strong>首頁</strong>：裝好又登入之後，首頁那張黃色「還差一步：設定 AI 引擎」的卡片才會消失。所以請以<strong>首頁黃卡有沒有消失</strong>為準，別看設定頁的綠勾。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── 四步驟 ── -->
+<section>
+  <div class="wrap">
+    <h2>裝起來：四個步驟</h2>
+    <p class="sec-note">下面以 Windows 為例。Mac 完全一樣，只是把「PowerShell」換成「終端機（Terminal）」。</p>
+
+    <div class="step">
+      <div class="n">1</div>
+      <div class="body">
+        <h3>裝 Node.js</h3>
+        <p>Claude Code 靠 Node.js 跑。到 <code class="inline">nodejs.org</code> 下載 LTS 版，一路下一步裝完。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="n">2</div>
+      <div class="body">
+        <h3>裝 Claude Code</h3>
+        <p>開 PowerShell（Windows 搜尋列打「PowerShell」），貼上這行按 Enter：</p>
+        <code class="cmd"><span class="prompt">&gt; </span>npm install -g @anthropic-ai/claude-code</code>
+        <p>跑完沒跳紅字就是裝好了。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="n">3</div>
+      <div class="body">
+        <h3>登入你的訂閱帳號</h3>
+        <p>在同一個視窗打：</p>
+        <code class="cmd"><span class="prompt">&gt; </span>claude</code>
+        <p>它會跳出登入引導，選「用訂閱帳號登入」，在瀏覽器用你<b>有 Max / Pro 的那個帳號</b>登進去，回來就完成了。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="n">4</div>
+      <div class="body">
+        <h3>確認，然後重開 App</h3>
+        <p>打這行，有跳出版本號就代表裝對位置了：</p>
+        <code class="cmd"><span class="prompt">&gt; </span>claude --version</code>
+        <p>接著<b>把 Distil 整個關掉重開</b>。這步不能省——App 要重開才讀得到剛裝好的 <code class="inline">claude</code> 指令。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 怎麼算成功 ── -->
+<section>
+  <div class="wrap">
+    <h2>怎麼知道成功了</h2>
+    <p class="sec-note">重開 App 後，這三件事會發生：</p>
+    <ul class="check">
+      <li><span class="tick">✓</span><span>首頁那張黃色「還差一步」的卡片<b>消失了</b></span></li>
+      <li><span class="tick">✓</span><span>剛剛排隊的筆記<b>開始被消化</b>，狀態從「未處理」慢慢變「已完成」</span></li>
+      <li><span class="tick">✓</span><span>右下角 AI 助理<b>問得動了</b>，不再回你「還沒設定好」</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ── 排除疑難 ── -->
+<section>
+  <div class="wrap">
+    <h2>卡住了怎麼辦</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>你遇到的狀況</th><th>怎麼解</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>裝完、登入了，App 還是說沒設定</td>
+            <td>八成是 App 沒重開。把 Distil 整個關掉、重新打開一次（步驟 4）。</td>
+          </tr>
+          <tr>
+            <td>打指令跳「npm 不是內部或外部指令」</td>
+            <td>Node.js 沒裝好，或裝完沒重開視窗。關掉 PowerShell 重開，再試一次步驟 2。</td>
+          </tr>
+          <tr>
+            <td>打 <code class="inline">claude</code> 說找不到指令</td>
+            <td>全域安裝沒成功。重跑步驟 2，看有沒有紅字錯誤；有錯就把整段訊息貼給我。</td>
+          </tr>
+          <tr>
+            <td>登入了還是不能用</td>
+            <td>確認你登入的帳號真的有 Max / Pro 訂閱，不是免費帳號。免費帳號沒有 API 額度。</td>
+          </tr>
+          <tr>
+            <td>我不想裝這一串東西</td>
+            <td>改走「自訂 API」模式，看下一段。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ── 備援 ── -->
+<section>
+  <div class="wrap">
+    <h2>不想裝 Claude Code?用自己的 API 金鑰</h2>
+    <div class="hook">
+      <p>如果你手上有 OpenAI 或 Anthropic 的 API 金鑰，可以跳過整套 Claude Code：</p>
+      <p>進 <b>設定 → API 金鑰 → AI 引擎</b>，改選「<b>自訂 API</b>」，填好端點、Model 名稱、API 金鑰，存檔即可。</p>
+      <p style="color:var(--warn)">提醒：這條走的是 API 按量計費，跟你的 Max / Pro 訂閱是<b>兩筆不同的錢</b>。用訂閱請走 Claude Code，用 API 金鑰才走這條。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>Distil · 遇到這頁沒寫到的狀況，把畫面截圖寄來就好</p>
+    <p style="margin-top:8px"><a href="product-intro.html">← 回產品介紹</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

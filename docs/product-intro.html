@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distil — 把散落的筆記變成有結構的知識</title>
+<style>
+  :root {
+    --ink: #1f2430;
+    --ink-soft: #4a5265;
+    --paper: #faf8f4;
+    --card: #ffffff;
+    --accent: #c05a3c;        /* terracotta */
+    --accent-soft: #f5e3dc;
+    --line: #e6e1d8;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.85;
+    font-size: 17px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+
+  /* ===== Hero ===== */
+  header {
+    padding: 88px 0 64px;
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+  }
+  .logo {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 15px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    padding: 4px 18px;
+    margin-bottom: 28px;
+  }
+  h1 {
+    font-size: clamp(30px, 5vw, 44px);
+    font-weight: 800;
+    line-height: 1.4;
+    letter-spacing: 1px;
+  }
+  .tagline {
+    margin-top: 18px;
+    font-size: clamp(17px, 2.5vw, 20px);
+    color: var(--ink-soft);
+  }
+  .tagline b { color: var(--accent); font-weight: 700; }
+
+  /* ===== Sections ===== */
+  section { padding: 64px 0; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: none; }
+  h2 {
+    font-size: 26px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+  h2::before {
+    content: "";
+    display: inline-block;
+    width: 26px; height: 12px;
+    background: var(--accent);
+    border-radius: 3px;
+    margin-right: 12px;
+  }
+  .sec-note { color: var(--ink-soft); margin-bottom: 36px; }
+
+  /* ===== 這是什麼 ===== */
+  .hook {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 5px solid var(--accent);
+    border-radius: 8px;
+    padding: 28px 32px;
+    font-size: 18px;
+  }
+  .hook p + p { margin-top: 14px; }
+
+  /* ===== 功能卡 ===== */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px;
+  }
+  .card .num {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    letter-spacing: 2px;
+  }
+  .card h3 { font-size: 18px; margin: 6px 0 8px; }
+  .card p { font-size: 15px; color: var(--ink-soft); line-height: 1.75; }
+
+  /* ===== 流程圖 ===== */
+  .flow {
+    background: var(--ink);
+    color: #e8e4dc;
+    border-radius: 10px;
+    padding: 28px 24px;
+    margin-top: 36px;
+    font-family: var(--mono);
+    font-size: 14px;
+    overflow-x: auto;
+  }
+  .flow .steps {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .flow .step {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 6px;
+    padding: 8px 16px;
+    white-space: nowrap;
+  }
+  .flow .step small { display: block; color: #b8b2a6; font-size: 12px; }
+  .flow .arrow { color: var(--accent); font-size: 18px; }
+  .flow .caption { text-align: center; margin-top: 16px; color: #b8b2a6; font-size: 13px; }
+
+  /* ===== 對照表 ===== */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 15.5px;
+  }
+  th, td { padding: 14px 18px; text-align: left; vertical-align: top; }
+  thead th {
+    background: var(--ink);
+    color: #f2efe9;
+    font-weight: 700;
+  }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  td:first-child { color: var(--ink-soft); width: 42%; }
+  .table-scroll { overflow-x: auto; border-radius: 10px; }
+
+  /* ===== 特色 / 設計思路 ===== */
+  .belief { margin-bottom: 32px; }
+  .belief h3 {
+    font-size: 19px;
+    margin-bottom: 6px;
+  }
+  .belief h3 span {
+    font-family: var(--mono);
+    color: var(--accent);
+    font-size: 15px;
+    margin-right: 10px;
+  }
+  .belief p { color: var(--ink-soft); }
+
+  /* ===== 截圖 ===== */
+  .shots { display: grid; grid-template-columns: 1fr; gap: 28px; }
+  figure {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { padding: 14px 18px; font-size: 14.5px; color: var(--ink-soft); }
+  figcaption b { color: var(--ink); display: block; margin-bottom: 2px; }
+
+  /* ===== Footer ===== */
+  footer {
+    padding: 48px 0 64px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+  footer .lic {
+    display: inline-block;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 4px 16px;
+    font-size: 13px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    section { padding: 48px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="logo">DISTIL</span>
+    <h1>把散落的筆記<br>變成有結構的知識</h1>
+    <p class="tagline">你只管記錄，<b>AI 幫你整理、串連、找盲點</b>。</p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>這是什麼</h2>
+    <div class="hook">
+      <p>你是否有過這樣的經驗：看了很多文章、做了很多筆記，但散落各處，根本不知道自己到底懂了什麼、還缺什麼？</p>
+      <p><b>Distil 解決這個問題。</b>你把任何來源的筆記丟進去——文字、PDF、圖片、YouTube 影片、Podcast——剩下的交給 AI。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>它做什麼</h2>
+    <p class="sec-note">筆記存入之後，這六件事在背景自動發生，你一個按鈕都不用按。</p>
+    <div class="grid">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>分析每篇筆記</h3>
+        <p>自動產生標題、摘要、標籤。筆記再多也不用你動手整理。</p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>找出筆記之間的關聯</h3>
+        <p>你三個月前寫的筆記跟今天看的文章有什麼關係？AI 幫你串起來，每條連結都附關聯說明。</p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>分群整理</h3>
+        <p>同一主題的筆記自動歸為一組，主題輪廓自己浮出來。</p>
+      </div>
+      <div class="card">
+        <span class="num">04</span>
+        <h3>幫你寫文章草稿</h3>
+        <p>你不用從空白頁開始。AI 把同主題的筆記整合成一篇完整初稿，你只需修改。</p>
+      </div>
+      <div class="card">
+        <span class="num">05</span>
+        <h3>找出知識盲點</h3>
+        <p>告訴你「關於這個主題，你可能還漏了什麼」。</p>
+      </div>
+      <div class="card">
+        <span class="num">06</span>
+        <h3>發現矛盾</h3>
+        <p>你的筆記之間有衝突的觀點嗎？AI 幫你找出來，幫你釐清思路。</p>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="steps">
+        <span class="step">你的筆記<small>丟進去就好</small></span>
+        <span class="arrow">→</span>
+        <span class="step">分析<small>標題／摘要／標籤</small></span>
+        <span class="arrow">→</span>
+        <span class="step">連結<small>找到相關筆記</small></span>
+        <span class="arrow">→</span>
+        <span class="step">聚類<small>同主題歸組</small></span>
+        <span class="arrow">→</span>
+        <span class="step">產出<small>草稿／盲點／矛盾</small></span>
+      </div>
+      <p class="caption">三階段全在背景排隊執行，頁面上看得到進度與預估完成時間</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>還能直接問它</h2>
+    <p class="sec-note">右下角有個 AI 助理，它翻的是你自己的筆記庫。</p>
+    <div class="hook">
+      <p>「幫我整理區塊鏈相關筆記的重點」「我在機器學習這個領域還有哪些盲點？」「比較我筆記中對 A 和 B 的不同看法」——AI 會搜尋你的筆記庫，引用具體的筆記來回答。不是通用的 ChatGPT 回答，而是基於「你自己的知識庫」的回答。</p>
+      <p>好的回答可以一鍵「存為筆記」，讓它回流到知識庫，越用越厚。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>用了會得到什麼</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>你的痛點</th><th>Distil 怎麼幫你</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>筆記越來越多，但沒有整理</td><td>AI 自動加標題、摘要、標籤，不用你動手</td></tr>
+          <tr><td>不知道哪些筆記有關聯</td><td>AI 自動建立筆記之間的連結，附上關聯說明</td></tr>
+          <tr><td>想寫文章但不知從何下手</td><td>AI 把同主題筆記整合成文章草稿，你只需修改</td></tr>
+          <tr><td>不確定自己是否有知識盲點</td><td>「缺漏分析」告訴你這個主題你還沒涵蓋什麼</td></tr>
+          <tr><td>筆記之間觀點矛盾但沒發現</td><td>「矛盾分析」找出衝突，幫你釐清思路</td></tr>
+          <tr><td>想問特定問題但 ChatGPT 不知道你的脈絡</td><td>AI 助理基於你的筆記回答，引用具體來源</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>為什麼這樣設計</h2>
+    <p class="sec-note">幾個跟主流筆記軟體不同的取捨，每一個都有理由。</p>
+
+    <div class="belief">
+      <h3><span>#1</span>草稿等概念成熟才生，不是隨叫隨到</h3>
+      <p>同一主題的筆記要累積到一定數量、概念分數過門檻，AI 才動手整合成文章。筆記越多，生成的草稿越完整。太早生出來的草稿只是把兩三篇筆記黏在一起，沒有意義。</p>
+    </div>
+
+    <div class="belief">
+      <h3><span>#2</span>系統該做的事，不做成按鈕</h3>
+      <p>分析、連結、聚類全部背景自動跑。介面上留下的按鈕，只有真正需要你判斷的事：改草稿、增減標籤、決定一篇草稿是完成還是封存。</p>
+    </div>
+
+    <div class="belief">
+      <h3><span>#3</span>資料全在你自己的電腦</h3>
+      <p>整個知識庫是一個 SQLite 單檔，放在你電腦的家目錄。API 金鑰也存本機，不會上傳到任何地方。不用 Docker、不用架伺服器，桌面版下載安裝檔就能用。</p>
+    </div>
+
+    <div class="belief">
+      <h3><span>#4</span>AI 成本是設計進去的，不是事後補的</h3>
+      <p>短筆記走規則式處理、不動用 AI；連結驗證可以關掉，開啟可省 85% AI 成本。搜尋是語意搜尋——不只是關鍵字比對，而是理解你要找的意思——但向量化用的是便宜的 embedding 模型，貴的模型只用在真正需要理解的地方。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>畫面</h2>
+    <p class="sec-note">以下全是實機畫面，資料庫裡是 13,479 篇真實筆記。</p>
+    <div class="shots">
+      <figure>
+        <img src="screenshots/01-home.png" alt="Distil 首頁：置中一個輸入框，寫著「你今天在想什麼？」" loading="lazy">
+        <figcaption><b>首頁就是一個輸入框</b>文字、網址、PDF、Markdown、ZIP 丟進去，按「擷取並分析」就完事。這是你唯一要做的動作。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/02-notes.png" alt="筆記頁：13,479 篇筆記的卡片牆，頂部有處理狀態統計" loading="lazy">
+        <figcaption><b>筆記全部由 AI 整理好</b>13,479 篇筆記，每篇都有 AI 加的標題、摘要、標籤和連結數。頂部看得到處理狀態：未處理、處理中、已完成。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/03-note-detail.png" alt="筆記詳情：相關筆記列表，每篇附語意關聯強度百分比" loading="lazy">
+        <figcaption><b>相關筆記自動找好</b>點開一篇筆記，AI 找到的 6 篇相關筆記排在下方，每篇附語意關聯強度。你三個月前的筆記就是這樣被串起來的。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/04-draft.png" alt="草稿編輯器：AI 整合 41 則筆記生成的 3,291 字文章" loading="lazy">
+        <figcaption><b>文章初稿 AI 先寫好</b>這篇 3,291 字的草稿由 41 則筆記整合而成，內文帶引用標記。右側是寫作夥伴：改寫、橋接、整理要點。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/06-chat.png" alt="AI 對話：提問後 AI 引用具體筆記逐點回答" loading="lazy">
+        <figcaption><b>問它，它翻你的筆記回答</b>問「最近我在想哪些重複出現的主題？」，AI 從 13,385 則已索引的筆記裡整理出五個主題，每一點都標注引用了哪幾則筆記。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/09-map.png" alt="知識地圖：74 個領域、205 個子題的總覽" loading="lazy">
+        <figcaption><b>知識地圖</b>74 個領域、205 個子題，綠色條是已寫進文章的比例。哪裡筆記厚、哪裡還是空白，一眼看完。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/07-import.png" alt="匯入頁：支援 Evernote、Notion、Google Keep、Obsidian 等格式" loading="lazy">
+        <figcaption><b>整包搬家</b>Evernote、Notion ZIP、Google Keep、Apple Notes、Obsidian／Logseq vault 直接拖進來，圖片自動 OCR。</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/08-settings.png" alt="設定頁：AI 引擎選用本機 Claude Code，另有深淺兩種色調" loading="lazy">
+        <figcaption><b>金鑰與資料都在本機</b>AI 引擎走本機 Claude Code，不用填 API 金鑰；也可自訂 API 端點。色調有溫暖米白和深墨夜晚兩種。</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span class="lic">Business Source License 1.1</span>
+    <p>個人使用、學習、非商業開源專案免費；商業用途需另行授權。</p>
+    <p>Distil · 下載桌面版：github.com/domyweb666/distil/releases</p>
+  </div>
+</footer>
+
+</body>
+</html>

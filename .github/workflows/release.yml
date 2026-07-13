@@ -3,7 +3,8 @@
 #
 # 注意：
 # - private repo 的 Actions 免費額度以分鐘計，macOS runner 是 10 倍費率
-# - Mac 產物未簽名（沒有 Apple Developer 帳號）：使用者第一次要右鍵→打開
+# - Mac 產物未簽名（沒有 Apple Developer 帳號）：Gatekeeper 會報「damaged」，
+#   新版 macOS 右鍵→打開已失效，要 xattr -cr 解（見 docs/RELEASE.md 踩坑、docs/mac-install-fix.html）
 # - macos-latest 是 Apple Silicon（M 系列）；要支援 Intel Mac 再加 macos-13
 name: release
 

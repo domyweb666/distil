@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mac 版顯示「已損毀」怎麼辦 — Distil</title>
+<style>
+  :root {
+    --ink: #1f2430;
+    --ink-soft: #4a5265;
+    --paper: #faf8f4;
+    --card: #ffffff;
+    --accent: #c05a3c;        /* terracotta */
+    --accent-soft: #f5e3dc;
+    --line: #e6e1d8;
+    --ok: #2f7d52;
+    --warn: #b06a1e;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.85;
+    font-size: 17px;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0 24px; }
+
+  /* ===== Hero ===== */
+  header {
+    padding: 80px 0 52px;
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+  }
+  .logo {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 15px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    padding: 4px 18px;
+    margin-bottom: 26px;
+  }
+  h1 {
+    font-size: clamp(28px, 5vw, 40px);
+    font-weight: 800;
+    line-height: 1.4;
+    letter-spacing: 1px;
+  }
+  .tagline {
+    margin-top: 16px;
+    font-size: clamp(16px, 2.5vw, 19px);
+    color: var(--ink-soft);
+  }
+  .tagline b { color: var(--accent); font-weight: 700; }
+
+  /* ===== Sections ===== */
+  section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: none; }
+  h2 {
+    font-size: 24px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+  }
+  h2::before {
+    content: "";
+    display: inline-block;
+    width: 24px; height: 11px;
+    background: var(--accent);
+    border-radius: 3px;
+    margin-right: 12px;
+    flex-shrink: 0;
+  }
+  .sec-note { color: var(--ink-soft); margin-bottom: 28px; }
+
+  /* ===== 說明卡 ===== */
+  .hook {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 5px solid var(--accent);
+    border-radius: 8px;
+    padding: 24px 28px;
+    font-size: 17px;
+  }
+  .hook p + p { margin-top: 14px; }
+  .hook b { color: var(--ink); }
+
+  /* 錯誤訊息引用框 */
+  .errbox {
+    background: #f0ece4;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-family: var(--mono);
+    font-size: 15px;
+    color: var(--ink-soft);
+    margin-bottom: 24px;
+  }
+
+  /* 提醒卡（黃） */
+  .note-warn {
+    background: #fdf5e9;
+    border: 1px solid #ecd7ab;
+    border-left: 5px solid var(--warn);
+    border-radius: 8px;
+    padding: 20px 26px;
+    font-size: 16px;
+  }
+  .note-warn strong { color: var(--warn); }
+  .note-warn p + p { margin-top: 12px; }
+
+  /* ===== 步驟 ===== */
+  .step {
+    display: flex;
+    gap: 20px;
+    padding: 24px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .step:last-child { border-bottom: none; }
+  .step .n {
+    flex-shrink: 0;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step .body { flex: 1; min-width: 0; }
+  .step h3 { font-size: 18px; margin-bottom: 6px; }
+  .step p { color: var(--ink-soft); font-size: 15.5px; }
+  .step p + p { margin-top: 8px; }
+
+  /* 指令區塊 */
+  code.inline {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: #f0ece4;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 6px;
+  }
+  .cmd {
+    display: block;
+    background: var(--ink);
+    color: #e8e4dc;
+    font-family: var(--mono);
+    font-size: 14.5px;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 12px 0 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .cmd .prompt { color: var(--accent); user-select: none; }
+
+  /* ===== Footer ===== */
+  footer {
+    padding: 44px 0 60px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    section { padding: 44px 0; }
+    .step { gap: 14px; }
+    .step .n { width: 34px; height: 34px; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="logo">DISTIL</span>
+    <h1>Mac 版顯示「已損毀」怎麼辦</h1>
+    <p class="tagline">檔案沒壞。開「終端機」貼<b>一行指令</b>，三分鐘解掉。</p>
+  </div>
+</header>
+
+<!-- ── 發生什麼事 ── -->
+<section>
+  <div class="wrap">
+    <h2>你看到的訊息</h2>
+    <div class="errbox">"Distil" is damaged and can't be opened. You should eject the disk image.<br>（「Distil」已損毀，無法打開。你應該退出磁碟映像檔。）</div>
+    <div class="hook">
+      <p>這句話在騙你。檔案沒有壞，是 macOS 的安全機制（Gatekeeper）把它攔下來了。</p>
+      <p>macOS 對「沒有 Apple 開發者簽名」的 app，從網路下載後一律用這句話擋掉。Distil 是個人開發的工具，沒有申請 Apple 的付費開發者帳號，所以每個 Mac 使用者第一次打開都會撞到這個訊息。照下面三步做一次，以後就正常了。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── 別浪費時間的路 ── -->
+<section>
+  <div class="wrap">
+    <h2>先講一條死路</h2>
+    <div class="note-warn">
+      <p>網路上查到的老方法「<strong>對 app 按右鍵 → 打開</strong>」，在新版 macOS 對這種情況已經失效了，點了還是同一個錯誤訊息。直接跳過，走下面的終端機做法。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── 三步驟 ── -->
+<section>
+  <div class="wrap">
+    <h2>解法：三個步驟</h2>
+
+    <div class="step">
+      <div class="n">1</div>
+      <div class="body">
+        <h3>把 Distil 拖進「應用程式」</h3>
+        <p>打開下載的 <code class="inline">Distil_x.x.x_aarch64.dmg</code>，把 Distil 圖示拖進「應用程式（Applications）」資料夾。這一步照常做，錯誤訊息先不用理。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="n">2</div>
+      <div class="body">
+        <h3>開「終端機」，貼上這行按 Enter</h3>
+        <p>按 <code class="inline">Command + 空白鍵</code> 打開 Spotlight，輸入「終端機」（或 Terminal）打開它，然後貼上：</p>
+        <code class="cmd"><span class="prompt">$ </span>xattr -cr /Applications/Distil.app</code>
+        <p>按 Enter 後沒有任何輸出就是成功了。這行指令做的事：移除 macOS 給下載檔案蓋的「隔離」標記，讓 Gatekeeper 放行。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="n">3</div>
+      <div class="body">
+        <h3>打開 Distil</h3>
+        <p>到「應用程式」資料夾點兩下 Distil，這次會正常開起來。以後每次直接開就好，指令只需要跑這一次（更新新版本後要再跑一次）。</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── 還是打不開 ── -->
+<section>
+  <div class="wrap">
+    <h2>還是打不開？</h2>
+    <p class="sec-note">兩個備援，照順序查。</p>
+    <div class="hook">
+      <p><b>備援按鈕</b>：先點一次 Distil 讓它被拒絕，然後打開「系統設定 → 隱私權與安全性」，往下捲到底，會出現一顆「仍要打開」按鈕，按下去再確認一次即可。</p>
+      <p><b>確認你的 Mac 晶片</b>：目前只提供 Apple Silicon（M1 到 M4）版本。點左上角蘋果選單 →「關於這台 Mac」，如果晶片欄寫的是 Intel，這個安裝檔跑不起來，請回報開發者。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    Distil · Mac 安裝疑難排解
+  </div>
+</footer>
+
+</body>
+</html>

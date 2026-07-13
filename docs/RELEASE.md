@@ -72,6 +72,15 @@ cd backend && ./dist/ainote-backend/ainote-backend.exe 8712
 
 **Mac 的 Actions 分鐘數是 10 倍計費**（private repo）。一輪 mac build 約 15 分鐘 = 150 分鐘額度，免費額度每月 2000 分鐘，別拿 CI 當 debug 迴圈，能本機驗的先本機驗。
 
+**Mac 版一打開就噴「"Distil" is damaged and can't be opened」。** App 沒壞。安裝檔未簽名（沒有 Apple Developer 帳號），從網路下載會被打上 quarantine 標記，Gatekeeper 查無簽名與公證就用這句誤導訊息直接攔下。注意新版 macOS（Sonoma 後期起）對未公證 app 連「右鍵→打開」都失效了，只能走終端機：
+
+```bash
+# 先把 Distil.app 拖進「應用程式」，再跑這行移除 quarantine 標記
+xattr -cr /Applications/Distil.app
+```
+
+備援：開 app 被拒後到「系統設定 → 隱私權與安全性」最下面按「仍要打開」。根治只有一條路：Apple Developer Program（99 美元/年）＋ CI 加 codesign + notarization（Tauri 有現成支援），單人自用暫不花這錢。給使用者的圖文版說明在 `docs/mac-install-fix.html`。另提醒：目前只出 `aarch64.dmg`，Intel Mac 裝了也跑不起來，先問對方是不是 M 系列。
+
 ---
 
 ## 相關檔案
