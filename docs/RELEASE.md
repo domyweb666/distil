@@ -81,6 +81,11 @@ xattr -cr /Applications/Distil.app
 
 備援：開 app 被拒後到「系統設定 → 隱私權與安全性」最下面按「仍要打開」。根治只有一條路：Apple Developer Program（99 美元/年）＋ CI 加 codesign + notarization（Tauri 有現成支援），單人自用暫不花這錢。給使用者的圖文版說明在 `docs/mac-install-fix.html`。另提醒：目前只出 `aarch64.dmg`，Intel Mac 裝了也跑不起來，先問對方是不是 M 系列。
 
+**Mac 版裝好又登入，首頁仍卡「AI 未設定」，重開機也沒用（v1.0.1 修）。** macOS 從 Finder/Dock 啟動的 GUI app 只繼承系統最小 PATH（`/usr/bin:/bin:...`），**不讀 `.zshrc`**。使用者官方 native 安裝器把 `claude` 裝在 `~/.local/bin`、又照指示把 export PATH 寫進 `.zshrc`——終端機裡一切正常，但 Distil 的後端進程拿不到那段 PATH，`shutil.which("claude")` 永遠撲空，黃卡永遠在。重開 app／重開機都無效（問題不在快取）。Windows 沒踩到是因為 npm 全域目錄本來就在使用者 PATH、GUI 會繼承。
+
+- 臨時驗證／繞過（舊版）：從終端機啟動 app 就會繼承 shell PATH——`/Applications/Distil.app/Contents/MacOS/Distil`
+- 根治：`backend/run_desktop.py` 的 `_augment_path_macos()`，darwin-only 在啟動時把 `~/.local/bin`、`~/.claude/local`、`/opt/homebrew/bin`、`/usr/local/bin` 補進 `os.environ["PATH"]`（只加存在且不在 PATH 的），早於 `app.main` import，一次修好偵測與 Agent SDK spawn。測試在 `backend/tests/test_desktop_path_augment.py`。
+
 ---
 
 ## 相關檔案
