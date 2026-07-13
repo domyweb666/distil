@@ -255,6 +255,81 @@ async def update_settings(payload: SettingsPayload):
     )
 
 
+class TestConnectionResponse(BaseModel):
+    ok: bool
+    mode: str          # "claude_code" | "api"
+    model: str = ""    # 實際打到的模型（api 模式才有意義；claude_code 走訂閱不指定）
+    reply: str = ""    # 成功時的極短回覆（截斷）
+    error: str = ""    # 失敗原因（給非技術使用者看的白話）
+
+
+# 測試用的極短 prompt：只要能一來一回就算通，不燒額度、不需要模型多聰明。
+_PING_PROMPT = "請只回覆兩個字：OK。不要有其他任何內容。"
+
+
+@router.post("/test-connection", response_model=TestConnectionResponse)
+async def test_connection():
+    """跑一次極短的真實 LLM 呼叫，驗證目前這套 AI 設定能不能通。
+
+    測的是「已儲存」的設定（config.json 現值），所以前端改動後要先按儲存再測。
+    兩種模式都走統一入口 claude_code_client.run_once，行為與正式分析一致。
+    """
+    from app.config import claude_code_available, settings as _settings
+    from app.services.ai import claude_code_client
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+
+    mode = _settings.ai_mode
+
+    # 先做本地預檢，把「根本沒設好」跟「設了但打不通」分開，錯誤訊息才精準。
+    if mode == "claude_code":
+        if not claude_code_available():
+            return TestConnectionResponse(
+                ok=False, mode=mode,
+                error="找不到本機 claude 指令。請先安裝 Claude Code 並在終端機執行過一次 "
+                      "`claude` 登入你的 Claude 帳號，再重新啟動 Distil。",
+            )
+    else:  # api
+        if not _settings.api_model_for_tier(None):
+            return TestConnectionResponse(
+                ok=False, mode=mode,
+                error="尚未填 Model name。請在上方填入模型名稱（例如 deepseek-chat）並儲存後再測。",
+            )
+        if not (_settings.anthropic_api_key or "").strip():
+            return TestConnectionResponse(
+                ok=False, mode=mode,
+                error="尚未填 API Key。請在上方填入金鑰並儲存後再測。",
+            )
+
+    model_used = "" if mode == "claude_code" else _settings.api_model_for_tier(None)
+    try:
+        reply = await claude_code_client.run_once(_PING_PROMPT, max_tokens=16)
+    except ClaudeUsageLimitError as exc:
+        return TestConnectionResponse(
+            ok=False, mode=mode, model=model_used,
+            error=f"連得上，但 Claude 訂閱額度目前已滿：{exc}。額度重置後即可恢復。",
+        )
+    except TimeoutError:
+        return TestConnectionResponse(
+            ok=False, mode=mode, model=model_used,
+            error="呼叫逾時（一直沒回應）。若是 Claude Code 模式，請確認 claude 已登入且網路正常；"
+                  "若是自訂 API，請確認 Base URL 正確且端點在線。",
+        )
+    except Exception as exc:  # noqa: BLE001 — 測試端點就是要把任何失敗原因原樣回給使用者看
+        logger.warning("[test-connection] %s 模式測試失敗：%r", mode, exc)
+        return TestConnectionResponse(
+            ok=False, mode=mode, model=model_used,
+            error=f"呼叫失敗：{exc}",
+        )
+
+    text = (reply or "").strip()
+    if not text:
+        return TestConnectionResponse(
+            ok=False, mode=mode, model=model_used,
+            error="連得上但回覆是空的。若是自訂 API，請確認 Model name 正確、且該模型支援對話。",
+        )
+    return TestConnectionResponse(ok=True, mode=mode, model=model_used, reply=text[:120])
+
+
 def _mask(key: str) -> str:
     if not key:
         return ""

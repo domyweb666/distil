@@ -244,6 +244,11 @@ export default function SettingsPage() {
   const [fetchError, setFetchError] = useState("");
   const [saveError, setSaveError] = useState("");
 
+  /* 測試連線 */
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [npmCopied, setNpmCopied] = useState(false);
+
   /* Load design prefs */
   useEffect(() => {
     const p = localStorage.getItem("palette");
@@ -364,6 +369,37 @@ export default function SettingsPage() {
     }
   };
 
+  const testConnection = async () => {
+    setTesting(true);
+    setTestResult(null);
+    // 冷啟動 claude.exe 子進程 + 一句極短 prompt，抓寬一點（比一般 35s 長）
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => ctrl.abort(), 90_000);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/settings/test-connection`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(await parseErrorDetail(res));
+      const data = (await res.json()) as { ok: boolean; model?: string; reply?: string; error?: string };
+      if (data.ok) {
+        setTestResult({ ok: true, msg: data.model ? `可用（${data.model}）` : "可用" });
+      } else {
+        setTestResult({ ok: false, msg: data.error || "連線失敗" });
+      }
+    } catch (e) {
+      const aborted = e instanceof Error && e.name === "AbortError";
+      setTestResult({
+        ok: false,
+        msg: aborted ? "測試逾時（90 秒無回應）：請確認後端已啟動、且 AI 已設定完成。" : e instanceof Error ? e.message : "測試失敗",
+      });
+    } finally {
+      window.clearTimeout(t);
+      setTesting(false);
+    }
+  };
+
   const hasApiModel = apiAdvanced
     ? Boolean(apiModel.trim() || apiModelLow.trim() || apiModelMid.trim() || apiModelHigh.trim())
     : Boolean(apiModel.trim());
@@ -480,15 +516,105 @@ export default function SettingsPage() {
             ))}
           </div>
           {aiMode === "claude_code" && (
-            <p className="mt-3 text-[12px]" style={{ color: "var(--ink-3)" }}>
-              使用本機安裝的 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>claude</code> CLI 呼叫 AI，消耗 Anthropic Max / Pro 訂閱配額，無需填入 API 金鑰。
-            </p>
+            <div className="mt-3">
+              <p className="text-[12px]" style={{ color: "var(--ink-3)" }}>
+                呼叫這台電腦上的 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>claude</code> 指令，用 Claude Code 的登入身分，不用另外填 API key。
+              </p>
+
+              <div className="mt-3 text-[12.5px] font-medium" style={{ color: "var(--ink)" }}>
+                第一次用要先在這台電腦把 claude 準備好：
+              </div>
+              <ol className="mt-2 space-y-2.5 text-[12.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+                <li>
+                  1. 裝 Node.js（
+                  <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)", textDecoration: "underline" }}>nodejs.org</a>
+                  ）
+                </li>
+                <li>
+                  2. 開終端機，貼上這行安裝：
+                  <span className="mt-1.5 flex items-center gap-2">
+                    <code
+                      className="flex-1 font-mono text-[12px] px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
+                      style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
+                    >
+                      npm i -g @anthropic-ai/claude-code
+                    </code>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText("npm i -g @anthropic-ai/claude-code");
+                          setNpmCopied(true);
+                          window.setTimeout(() => setNpmCopied(false), 1500);
+                        } catch { /* 剪貼簿被擋就算了，指令本身看得到 */ }
+                      }}
+                      className="shrink-0 flex items-center gap-1 px-2.5 py-2 rounded-lg text-[12px] hover-lift"
+                      style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+                    >
+                      <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>{npmCopied ? "check" : "content_copy"}</span>
+                      {npmCopied ? "已複製" : "複製"}
+                    </button>
+                  </span>
+                </li>
+                <li>
+                  3. 打 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>claude</code>，照指示登入你的 Anthropic 帳號（Pro / Max 訂閱或 API 額度）
+                </li>
+                <li>
+                  4. 回來按下面「測試連線」確認
+                </li>
+              </ol>
+            </div>
           )}
           {aiMode === "api" && (
             <p className="mt-3 text-[12px]" style={{ color: "var(--ink-3)" }}>
               直接呼叫你自訂的 API 端點，按該服務的用量計費。請在下方選協定並填入 Base URL、Model、API Key。
             </p>
           )}
+
+          {/* 測試連線：跑一次極短 prompt，確認 AI 真的打得通 */}
+          <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--line-2)" }}>
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                onClick={testConnection}
+                disabled={testing}
+                className="btn btn-ghost inline-flex items-center gap-1.5"
+                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: testing ? 0.6 : 1 }}
+              >
+                <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
+                  {testing ? "hourglass_top" : "wifi_tethering"}
+                </span>
+                {testing ? "測試中…" : "測試連線"}
+              </button>
+              <span className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
+                跑一句極短測試，確認 AI 真的打得通。測的是已儲存的設定，改動後請先按下方「儲存設定」。
+              </span>
+            </div>
+
+            {testResult && (
+              <div
+                className="mt-3 rounded-xl px-4 py-3 flex items-start gap-2 text-[13px]"
+                style={
+                  testResult.ok
+                    ? { background: "oklch(0.96 0.03 145)", border: "1px solid oklch(0.82 0.08 145)", color: "oklch(0.40 0.13 145)" }
+                    : { background: "oklch(0.96 0.02 25)", border: "1px solid oklch(0.80 0.10 25)", color: "oklch(0.45 0.18 25)" }
+                }
+              >
+                <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
+                  {testResult.ok ? "check_circle" : "error"}
+                </span>
+                <span>
+                  {testResult.ok ? "✅ " : ""}
+                  {testResult.msg}
+                </span>
+              </div>
+            )}
+
+            {aiMode === "claude_code" && (
+              <p className="mt-2.5 text-[11.5px]" style={{ color: "var(--ink-4)" }}>
+                測到失敗？最常見是「裝好 claude 後沒把 Distil 關掉重開」，或「還沒在終端機跑過一次 <code className="font-mono">claude</code> 登入」。兩個都補做再測一次。
+              </p>
+            )}
+          </div>
         </div>
 
         {fetchError && (
@@ -881,19 +1007,34 @@ export default function SettingsPage() {
 
       {/* ── 聯絡作者 ── */}
       <SettingSection title="聯絡作者">
-        <a
-          href="https://domyweb.org/tools/distil/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="paper flex items-center justify-between px-5 py-4 rounded-xl hover-lift transition-all"
-          style={{ textDecoration: "none" }}
-        >
-          <div>
-            <div className="font-serif font-medium text-[14px] mb-0.5">聯絡作者多米</div>
-            <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Distil 是多米做的。有問題或想回報，來這裡找我。</div>
-          </div>
-          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>open_in_new</span>
-        </a>
+        <div className="flex flex-col gap-3">
+          <a
+            href="https://domyweb.org/tools/distil/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="paper flex items-center justify-between px-5 py-4 rounded-xl hover-lift transition-all"
+            style={{ textDecoration: "none" }}
+          >
+            <div>
+              <div className="font-serif font-medium text-[14px] mb-0.5">聯絡作者多米</div>
+              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Distil 是多米做的。有問題或想回報，來這裡找我。</div>
+            </div>
+            <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>open_in_new</span>
+          </a>
+          <a
+            href="https://portaly.cc/domyweb/support"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="paper flex items-center justify-between px-5 py-4 rounded-xl hover-lift transition-all"
+            style={{ textDecoration: "none" }}
+          >
+            <div>
+              <div className="font-serif font-medium text-[14px] mb-0.5">請多米喝杯咖啡 ☕</div>
+              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>覺得 Distil 好用？請多米喝杯咖啡，支持它繼續做下去。</div>
+            </div>
+            <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>open_in_new</span>
+          </a>
+        </div>
       </SettingSection>
     </div>
   );
