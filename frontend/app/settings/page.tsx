@@ -386,12 +386,42 @@ export default function SettingsPage() {
   };
 
   const testConnection = async () => {
+    if (!settings) {
+      setTestResult({ ok: false, msg: "設定尚未載入完成，請重新整理後再試。" });
+      return;
+    }
     setTesting(true);
     setTestResult(null);
-    // 冷啟動 claude.exe 子進程 + 一句極短 prompt，抓寬一點（比一般 35s 長）
+    // 先儲存畫面上目前選擇的 provider，避免 UI 已切到 Codex、後端卻仍測舊的 Claude 設定。
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 90_000);
     try {
+      const saveRes = await fetch(`${API_BASE}/api/v1/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          anthropic_api_key: anthropicKey,
+          openai_api_key: openaiKey,
+          ai_mode: aiMode,
+          codex_model_low: codexModelLow,
+          codex_model_mid: codexModelMid,
+          codex_model_high: codexModelHigh,
+          api_protocol: apiProtocol,
+          api_base_url: apiBaseUrl,
+          api_model: apiModel,
+          api_advanced: apiAdvanced,
+          api_model_low: apiModelLow,
+          api_model_mid: apiModelMid,
+          api_model_high: apiModelHigh,
+        }),
+        signal: ctrl.signal,
+      });
+      if (!saveRes.ok) throw new Error(await parseErrorDetail(saveRes));
+      const updated = (await saveRes.json()) as SettingsData;
+      setSettings(updated);
+      setAnthropicKey("");
+      setOpenaiKey("");
+
       const res = await fetch(`${API_BASE}/api/v1/settings/test-connection`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -635,7 +665,7 @@ export default function SettingsPage() {
                 {testing ? "測試中…" : "測試連線"}
               </button>
               <span className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
-                跑一句極短測試，確認 AI 真的打得通。測的是已儲存的設定，改動後請先按下方「儲存設定」。
+                會先儲存目前選擇的 AI 引擎，再跑一句極短測試。
               </span>
             </div>
 
