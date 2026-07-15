@@ -32,7 +32,8 @@ class SettingsPayload(BaseModel):
     draft_small_cluster_model: str | None = None
     draft_small_cluster_threshold: int | None = None
     chat_model: str | None = None
-    ai_mode: str = "claude_code"  # "claude_code" | "api"
+    ai_mode: str = "claude_code"  # "claude_code" | "codex_cli" | "api"
+    codex_model: str | None = None
     api_protocol: str | None = None  # "openai" | "anthropic"
     api_base_url: str | None = None
     api_model: str | None = None
@@ -68,7 +69,8 @@ class SettingsResponse(BaseModel):
     draft_model: str = ""
     chat_model: str = ""
     embedding_model: str = ""
-    ai_mode: str = "claude_code"  # "claude_code" | "api"
+    ai_mode: str = "claude_code"  # "claude_code" | "codex_cli" | "api"
+    codex_model: str = ""
     api_protocol: str = "openai"
     api_base_url: str = ""
     api_model: str = ""
@@ -110,6 +112,7 @@ async def get_settings():
         chat_model=settings.chat_model,
         embedding_model="text-embedding-3-small",
         ai_mode=cfg.get("ai_mode", "claude_code"),
+        codex_model=settings.codex_model,
         api_protocol=settings.api_protocol,
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
@@ -179,8 +182,14 @@ async def update_settings(payload: SettingsPayload):
             cfg["chat_model"] = v
         else:
             cfg.pop("chat_model", None)
-    if payload.ai_mode in ("claude_code", "api"):
+    if payload.ai_mode in ("claude_code", "codex_cli", "api"):
         cfg["ai_mode"] = payload.ai_mode
+    if payload.codex_model is not None:
+        v = payload.codex_model.strip()
+        if v:
+            cfg["codex_model"] = v
+        else:
+            cfg.pop("codex_model", None)
     if payload.api_protocol in ("openai", "anthropic"):
         cfg["api_protocol"] = payload.api_protocol
     if payload.api_base_url is not None:
@@ -245,6 +254,7 @@ async def update_settings(payload: SettingsPayload):
         chat_model=settings.chat_model,
         embedding_model="text-embedding-3-small",
         ai_mode=cfg.get("ai_mode", "claude_code"),
+        codex_model=settings.codex_model,
         api_protocol=settings.api_protocol,
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
@@ -257,8 +267,8 @@ async def update_settings(payload: SettingsPayload):
 
 class TestConnectionResponse(BaseModel):
     ok: bool
-    mode: str          # "claude_code" | "api"
-    model: str = ""    # 實際打到的模型（api 模式才有意義；claude_code 走訂閱不指定）
+    mode: str          # "claude_code" | "codex_cli" | "api"
+    model: str = ""    # 空字串表示由訂閱 CLI 自行選擇
     reply: str = ""    # 成功時的極短回覆（截斷）
     error: str = ""    # 失敗原因（給非技術使用者看的白話）
 
@@ -272,9 +282,9 @@ async def test_connection():
     """跑一次極短的真實 LLM 呼叫，驗證目前這套 AI 設定能不能通。
 
     測的是「已儲存」的設定（config.json 現值），所以前端改動後要先按儲存再測。
-    兩種模式都走統一入口 claude_code_client.run_once，行為與正式分析一致。
+    三種模式都走統一入口 claude_code_client.run_once，行為與正式分析一致。
     """
-    from app.config import claude_code_available, settings as _settings
+    from app.config import claude_code_available, codex_cli_available, settings as _settings
     from app.services.ai import claude_code_client
     from app.services.ai.claude_code_client import ClaudeUsageLimitError
 
@@ -288,6 +298,13 @@ async def test_connection():
                 error="找不到本機 claude 指令。請先安裝 Claude Code 並在終端機執行過一次 "
                       "`claude` 登入你的 Claude 帳號，再重新啟動 Distil。",
             )
+    elif mode == "codex_cli":
+        if not codex_cli_available():
+            return TestConnectionResponse(
+                ok=False, mode=mode,
+                error="找不到可執行的 codex 指令。請先執行 `npm install -g @openai/codex`，"
+                      "再執行 `codex login` 登入 ChatGPT。",
+            )
     else:  # api
         if not _settings.api_model_for_tier(None):
             return TestConnectionResponse(
@@ -300,19 +317,25 @@ async def test_connection():
                 error="尚未填 API Key。請在上方填入金鑰並儲存後再測。",
             )
 
-    model_used = "" if mode == "claude_code" else _settings.api_model_for_tier(None)
+    if mode == "api":
+        model_used = _settings.api_model_for_tier(None)
+    elif mode == "codex_cli":
+        model_used = _settings.codex_model
+    else:
+        model_used = ""
     try:
         reply = await claude_code_client.run_once(_PING_PROMPT, max_tokens=16)
     except ClaudeUsageLimitError as exc:
+        provider = "Codex" if mode == "codex_cli" else "Claude"
         return TestConnectionResponse(
             ok=False, mode=mode, model=model_used,
-            error=f"連得上，但 Claude 訂閱額度目前已滿：{exc}。額度重置後即可恢復。",
+            error=f"連得上，但 {provider} 訂閱額度目前已滿：{exc}。額度重置後即可恢復。",
         )
     except TimeoutError:
         return TestConnectionResponse(
             ok=False, mode=mode, model=model_used,
-            error="呼叫逾時（一直沒回應）。若是 Claude Code 模式，請確認 claude 已登入且網路正常；"
-                  "若是自訂 API，請確認 Base URL 正確且端點在線。",
+            error="呼叫逾時（一直沒回應）。CLI 模式請確認已登入且網路正常；"
+                  "自訂 API 請確認 Base URL 正確且端點在線。",
         )
     except Exception as exc:  # noqa: BLE001 — 測試端點就是要把任何失敗原因原樣回給使用者看
         logger.warning("[test-connection] %s 模式測試失敗：%r", mode, exc)

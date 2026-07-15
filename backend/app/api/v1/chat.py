@@ -35,7 +35,7 @@ async def chat_ask(body: ChatRequest, db: AsyncSession = Depends(get_db)):
         return StreamingResponse(
             _error_stream(
                 "AI 引擎尚未就緒：自訂 API 模式請到設定頁填好模型與金鑰；"
-                "Claude Code 模式請確認本機 claude CLI 已安裝並登入。"
+                "CLI 模式請確認對應的 claude 或 codex 指令已安裝並登入。"
             ),
             media_type="text/event-stream",
         )

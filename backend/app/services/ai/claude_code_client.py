@@ -56,6 +56,10 @@ def _record_rate_limit(ri: Any) -> None:
 
 def get_rate_limit_snapshot() -> dict:
     """最近一次 CLI 回報的額度狀態（空 dict＝本次啟動後還沒有任何 LLM 呼叫）。"""
+    # Claude 的 warning 不能在使用者切到 Codex 後繼續擋住另一個額度池。
+    from app.config import settings as _settings
+    if _settings.ai_mode != "claude_code":
+        return {}
     return dict(_latest_rate_limit)
 
 # SDK「Control request timeout: initialize」= CLI subprocess 起不來（併發搶資源），
@@ -123,6 +127,16 @@ async def run_once(
             prompt, system=system, model=model, max_tokens=max_tokens,
             token_stats=token_stats, tier=tier,
         )
+    if _settings.ai_mode == "codex_cli":
+        from app.services.ai import codex_cli_client
+        try:
+            return await codex_cli_client.run_once(
+                prompt, system=system, model=model, max_tokens=max_tokens,
+                token_stats=token_stats, tier=tier,
+            )
+        except codex_cli_client.CodexUsageLimitError as exc:
+            # Keep the existing public exception contract used by workers.
+            raise ClaudeUsageLimitError(f"Codex 用量已達上限：{exc}") from exc
 
     opts = ClaudeAgentOptions(
         system_prompt=system,
@@ -220,6 +234,16 @@ async def run_stream(
             prompt, system=system, model=model, history=history, tier=tier,
         ):
             yield chunk
+        return
+    if _settings.ai_mode == "codex_cli":
+        from app.services.ai import codex_cli_client
+        try:
+            async for chunk in codex_cli_client.run_stream(
+                prompt, system=system, model=model, history=history, tier=tier,
+            ):
+                yield chunk
+        except codex_cli_client.CodexUsageLimitError as exc:
+            raise ClaudeUsageLimitError(f"Codex 用量已達上限：{exc}") from exc
         return
 
     full_prompt = prompt

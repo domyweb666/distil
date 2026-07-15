@@ -65,6 +65,7 @@ type SettingsData = {
   chat_model?: string;
   embedding_model?: string;
   ai_mode?: string;
+  codex_model?: string;
   api_protocol?: string;
   api_base_url?: string;
   api_model?: string;
@@ -215,7 +216,8 @@ export default function SettingsPage() {
 
   /* Backend settings */
   const [settings, setSettings] = useState<SettingsData | null>(null);
-  const [aiMode, setAiMode] = useState<"claude_code" | "api">("claude_code");
+  const [aiMode, setAiMode] = useState<"claude_code" | "codex_cli" | "api">("claude_code");
+  const [codexModel, setCodexModel] = useState("");
   const [apiProtocol, setApiProtocol] = useState<"openai" | "anthropic">("openai");
   const [apiBaseUrl, setApiBaseUrl] = useState("");
   const [apiModel, setApiModel] = useState("");
@@ -264,7 +266,8 @@ export default function SettingsPage() {
       })
       .then((data) => {
         setSettings(data);
-        if (data.ai_mode === "api" || data.ai_mode === "claude_code") setAiMode(data.ai_mode);
+        if (data.ai_mode === "api" || data.ai_mode === "claude_code" || data.ai_mode === "codex_cli") setAiMode(data.ai_mode);
+        if (typeof data.codex_model === "string") setCodexModel(data.codex_model);
         if (data.api_protocol === "openai" || data.api_protocol === "anthropic") setApiProtocol(data.api_protocol);
         if (typeof data.api_base_url === "string") setApiBaseUrl(data.api_base_url);
         if (typeof data.api_model === "string") setApiModel(data.api_model);
@@ -324,6 +327,7 @@ export default function SettingsPage() {
           draft_word_target_min: wordMin,
           draft_word_target_max: wordMax,
           ai_mode: aiMode,
+          codex_model: codexModel,
           api_protocol: apiProtocol,
           api_base_url: apiBaseUrl,
           api_model: apiModel,
@@ -346,6 +350,7 @@ export default function SettingsPage() {
       if (typeof updated.draft_small_cluster_threshold === "number") setDraftSmallThreshold(updated.draft_small_cluster_threshold);
       if (updated.chat_model) setChatModel(updated.chat_model);
       if (updated.api_protocol === "openai" || updated.api_protocol === "anthropic") setApiProtocol(updated.api_protocol);
+      if (typeof updated.codex_model === "string") setCodexModel(updated.codex_model);
       if (typeof updated.api_base_url === "string") setApiBaseUrl(updated.api_base_url);
       if (typeof updated.api_model === "string") setApiModel(updated.api_model);
       setApiAdvanced(Boolean(updated.api_advanced));
@@ -404,7 +409,7 @@ export default function SettingsPage() {
     ? Boolean(apiModel.trim() || apiModelLow.trim() || apiModelMid.trim() || apiModelHigh.trim())
     : Boolean(apiModel.trim());
   const isReady =
-    aiMode === "claude_code"
+    aiMode === "claude_code" || aiMode === "codex_cli"
       ? true
       : Boolean((settings?.anthropic_api_key_set || anthropicKey) && hasApiModel);
   const hasDeprecated =
@@ -483,6 +488,7 @@ export default function SettingsPage() {
             {(
               [
                 { k: "claude_code" as const, label: "Claude Code", desc: "本機 claude CLI（Max / Pro 訂閱）" },
+                { k: "codex_cli" as const,   label: "Codex", desc: "本機 codex CLI（ChatGPT 訂閱）" },
                 { k: "api" as const,         label: "自訂 API", desc: "自填端點，支援 DeepSeek 等" },
               ] as const
             ).map(({ k, label, desc }) => (
@@ -565,6 +571,28 @@ export default function SettingsPage() {
               </ol>
             </div>
           )}
+          {aiMode === "codex_cli" && (
+            <div className="mt-3">
+              <p className="text-[12px]" style={{ color: "var(--ink-3)" }}>
+                呼叫這台電腦上的 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>codex</code> 指令，使用 ChatGPT 帳號內含的 Codex 額度，不會改走 API 計費。
+              </p>
+              <ol className="mt-3 space-y-2.5 text-[12.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+                <li>1. 開終端機，執行 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>npm install -g @openai/codex</code></li>
+                <li>2. 執行 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>codex login</code>，在瀏覽器登入 ChatGPT</li>
+                <li>3. 回來儲存設定，再按「測試連線」</li>
+              </ol>
+              <label className="block mt-4">
+                <span className="text-[12px] font-medium" style={{ color: "var(--ink-2)" }}>Codex 模型（選填）</span>
+                <input
+                  value={codexModel}
+                  onChange={(e) => setCodexModel(e.target.value)}
+                  placeholder="留空，跟隨 Codex CLI 預設"
+                  className="mt-1.5 w-full rounded-lg px-3 py-2 text-[13px] font-mono"
+                  style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
+                />
+              </label>
+            </div>
+          )}
           {aiMode === "api" && (
             <p className="mt-3 text-[12px]" style={{ color: "var(--ink-3)" }}>
               直接呼叫你自訂的 API 端點，按該服務的用量計費。請在下方選協定並填入 Base URL、Model、API Key。
@@ -609,9 +637,9 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {aiMode === "claude_code" && (
+            {aiMode !== "api" && (
               <p className="mt-2.5 text-[11.5px]" style={{ color: "var(--ink-4)" }}>
-                測到失敗？最常見是「裝好 claude 後沒把 Distil 關掉重開」，或「還沒在終端機跑過一次 <code className="font-mono">claude</code> 登入」。兩個都補做再測一次。
+                測到失敗？先確認 CLI 已登入；如果剛安裝完，請把 Distil 關掉重開，讓後端重新讀取 PATH。
               </p>
             )}
           </div>
@@ -640,6 +668,8 @@ export default function SettingsPage() {
             </span>
             {aiMode === "claude_code"
               ? "使用 Claude Code 模式（本機 claude CLI），無需 API 金鑰"
+              : aiMode === "codex_cli"
+                ? "使用 Codex 模式（本機 codex CLI），消耗 ChatGPT 方案內的 Codex 額度"
               : isReady
                 ? "自訂 API 端點已設定（Model 與 Key 都已備妥），AI 功能正常運作中"
                 : "自訂 API 尚未備妥：請確認已填 Model name 與 API Key"}
@@ -665,9 +695,9 @@ export default function SettingsPage() {
             API 費用說明
           </div>
           <ul className="space-y-2" style={{ color: "var(--ink-2)" }}>
-            <li><strong style={{ color: "var(--ink)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫 Claude 產生標題/摘要/標籤；批量分析 = 筆數 × 單次費用。</li>
-            <li><strong style={{ color: "var(--ink)" }}>Stage 2 連結（每筆完成）</strong>：向量化後對候選筆記各呼叫一次 Claude 驗證；提高相似度門檻或降低 N 可省錢。</li>
-            <li><strong style={{ color: "var(--ink)" }}>長文草稿</strong>：合併多篇筆記送進 Claude 生成。</li>
+            <li><strong style={{ color: "var(--ink)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫目前選擇的 AI 產生標題、摘要與標籤。</li>
+            <li><strong style={{ color: "var(--ink)" }}>Stage 2 連結（每筆完成）</strong>：向量化後驗證候選筆記；提高相似度門檻或降低 N 可以省額度。</li>
+            <li><strong style={{ color: "var(--ink)" }}>長文草稿</strong>：合併多篇筆記後交給目前選擇的 AI 生成。</li>
           </ul>
           <div
             className="mt-3 rounded-xl px-3 py-2.5 text-[12px]"

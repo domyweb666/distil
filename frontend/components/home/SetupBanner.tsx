@@ -49,7 +49,7 @@ export function SetupBanner() {
           還差一步：設定 AI 引擎
         </p>
         <p className="text-[12.5px]" style={{ color: "oklch(0.45 0.08 65)" }}>
-          現在丟進來的筆記會先排隊。到設定頁選好 AI 引擎（Claude Code 或自訂 API），佇列就會自動開始消化。
+          現在丟進來的筆記會先排隊。到設定頁選好 AI 引擎（Claude Code、Codex 或自訂 API），佇列就會自動開始消化。
         </p>
       </div>
       <Link href="/settings" className="btn btn-ink shrink-0">

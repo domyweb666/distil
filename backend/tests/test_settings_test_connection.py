@@ -19,10 +19,11 @@ from app.services.ai.claude_code_client import ClaudeUsageLimitError
 
 
 class _FakeSettings:
-    def __init__(self, ai_mode="claude_code", model="", key=""):
+    def __init__(self, ai_mode="claude_code", model="", key="", codex_model=""):
         self.ai_mode = ai_mode
         self._model = model
         self.anthropic_api_key = key
+        self.codex_model = codex_model
 
     def api_model_for_tier(self, tier=None):
         return self._model
@@ -32,9 +33,10 @@ def _run():
     return asyncio.run(settings_api.test_connection())
 
 
-def _patch(monkeypatch, *, fake, cli=True, run_once=None):
+def _patch(monkeypatch, *, fake, cli=True, codex=True, run_once=None):
     monkeypatch.setattr("app.config.settings", fake)
     monkeypatch.setattr("app.config.claude_code_available", lambda: cli)
+    monkeypatch.setattr("app.config.codex_cli_available", lambda: codex)
     if run_once is not None:
         monkeypatch.setattr(claude_code_client, "run_once", run_once)
 
@@ -72,6 +74,26 @@ def test_empty_reply_is_failure(monkeypatch):
     _patch(monkeypatch, fake=_FakeSettings("claude_code"), cli=True, run_once=_blank)
     out = _run()
     assert out.ok is False and "空" in out.error
+
+
+# ── codex_cli 模式 ─────────────────────────────────────────
+
+def test_codex_cli_missing(monkeypatch):
+    _patch(monkeypatch, fake=_FakeSettings("codex_cli"), codex=False)
+    out = _run()
+    assert out.ok is False and out.mode == "codex_cli"
+    assert "codex" in out.error
+
+
+def test_codex_cli_success(monkeypatch):
+    _patch(
+        monkeypatch,
+        fake=_FakeSettings("codex_cli", codex_model="gpt-test"),
+        codex=True,
+        run_once=_ok,
+    )
+    out = _run()
+    assert out.ok is True and out.model == "gpt-test" and out.reply == "OK"
 
 
 # ── api 模式 ────────────────────────────────────────────────

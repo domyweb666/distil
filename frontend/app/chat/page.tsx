@@ -119,6 +119,7 @@ function ChatPageInner() {
   const modelLabel = (() => {
     if (!aiSettings) return "AI";
     if (aiSettings.ai_mode === "api") return aiSettings.api_model || "自訂 API";
+    if (aiSettings.ai_mode === "codex_cli") return "Codex";
     const id = aiSettings.chat_model || "";
     if (id.includes("haiku")) return "Claude Haiku 4.5";
     if (id.includes("sonnet")) return "Claude Sonnet 4.6";

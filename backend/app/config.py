@@ -449,9 +449,14 @@ class Settings:
     # ── 自訂 API 端點（ai_mode == "api"）─────────────────────
     @property
     def ai_mode(self) -> str:
-        """"claude_code"（本機 CLI / 訂閱）或 "api"（自訂端點）。"""
+        """目前使用的 AI provider。"""
         m = (get_setting("ai_mode", "claude_code") or "claude_code").strip()
-        return m if m in ("claude_code", "api") else "claude_code"
+        return m if m in ("claude_code", "codex_cli", "api") else "claude_code"
+
+    @property
+    def codex_model(self) -> str:
+        """Codex CLI 模型；留空時跟隨 ChatGPT 帳號與 CLI 的預設模型。"""
+        return (get_setting("codex_model", "") or "").strip()
 
     @property
     def api_protocol(self) -> str:
@@ -533,6 +538,13 @@ class Settings:
         return _float_setting("claude_call_timeout_seconds", 1800, lo=0.0)
 
     @property
+    def codex_call_timeout_seconds(self) -> float:
+        """單次 Codex CLI 呼叫逾時；預設沿用 Claude 呼叫的長文安全值。"""
+        return _float_setting(
+            "codex_call_timeout_seconds", self.claude_call_timeout_seconds, lo=0.0
+        )
+
+    @property
     def api_configured(self) -> bool:
         """api 模式是否已備妥可呼叫（model + key 必填，base_url 可留空用官方端點）。
         進階模式下只要三檔任一有填，即視為已備妥（不強制單一 api_model）。"""
@@ -555,11 +567,19 @@ def claude_code_available() -> bool:
     return shutil.which("claude") is not None
 
 
+def codex_cli_available() -> bool:
+    """Return True only for a standalone CLI that the backend can execute."""
+    from app.services.ai.codex_cli_client import is_available
+    return is_available()
+
+
 def ai_backend_available() -> bool:
     """AI 後端是否可用（worker 用此閘門決定要不要處理筆記）。
-    claude_code 模式看本機 CLI；api 模式看是否已填 model + key。"""
+    CLI 模式看本機指令；api 模式看是否已填 model + key。"""
     if settings.ai_mode == "api":
         return settings.api_configured
+    if settings.ai_mode == "codex_cli":
+        return codex_cli_available()
     return claude_code_available()
 
 
