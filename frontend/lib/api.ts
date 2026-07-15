@@ -304,6 +304,16 @@ export const api = {
         }),
     },
   },
+  topicWriting: {
+    explore: (body: TopicWritingExploreInput) =>
+      fetchAPI<TopicWritingExploreResult>("/api/v1/topic-writing/explore", {
+        method: "POST", body: JSON.stringify(body), timeoutMs: 180_000,
+      }),
+    generate: (body: TopicWritingGenerateInput) =>
+      fetchAPI<TopicWritingGenerateResult>("/api/v1/topic-writing/generate", {
+        method: "POST", body: JSON.stringify(body), timeoutMs: 300_000,
+      }),
+  },
   writingStyles: {
     list: () => fetchAPI<WritingStyle[]>("/api/v1/writing-styles"),
     get: (id: string) => fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}`),
@@ -401,6 +411,45 @@ export type Note = {
 };
 
 export type NoteList = { items: Note[]; total: number; page: number; size: number };
+
+export type TopicWritingNote = {
+  id: string;
+  title: string;
+  summary: string;
+  preview: string;
+  similarity: number;
+  matched_queries: number;
+};
+
+export type TopicWritingAngle = {
+  id: string;
+  title: string;
+  thesis: string;
+  rationale: string;
+  note_ids: string[];
+  gaps: string[];
+};
+
+export type TopicWritingExploreInput = { topic: string; source_text?: string };
+
+export type TopicWritingExploreResult = {
+  queries: string[];
+  notes: TopicWritingNote[];
+  angles: TopicWritingAngle[];
+};
+
+export type TopicWritingGenerateInput = TopicWritingExploreInput & {
+  angle_title: string;
+  angle_thesis: string;
+  note_ids: string[];
+  instructions?: string;
+};
+
+export type TopicWritingGenerateResult = {
+  draft_id: string;
+  title: string;
+  note_count: number;
+};
 
 export type ImportDroppedItem = { name: string; reason: string; label: string; detail: string };
 

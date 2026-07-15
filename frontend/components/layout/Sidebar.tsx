@@ -8,6 +8,7 @@ import { SystemStatusLight } from "./SystemStatusLight";
 /** Map design route-ids to Next.js path prefixes */
 const NAV_ALL = [
   { id: "notes",  href: "/notes",   icon: "inventory_2",  label: "筆記"    },
+  { id: "write",  href: "/write",   icon: "edit_square",  label: "主題寫作" },
   { id: "drafts", href: "/drafts",  icon: "auto_stories", label: "草稿"    },
   { id: "map",    href: "/map",     icon: "map",          label: "地圖"    },
   { id: "chat",   href: "/chat",    icon: "chat",         label: "AI 對話" },
