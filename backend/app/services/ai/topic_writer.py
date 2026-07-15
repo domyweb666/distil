@@ -161,8 +161,8 @@ async def _expand_search_queries(topic: str, source_text: str, token_stats: dict
     )
     raw = await run_once(
         prompt,
-        model=settings.connector_model,
-        tier="mid",
+        model=None,
+        tier="high",
         max_tokens=900,
         token_stats=token_stats,
     )
@@ -259,8 +259,8 @@ async def explore_topic(
             source_text=_clean_text(source_text, 5000) or "（無）",
             notes_text=notes_text,
         ),
-        model=settings.connector_model,
-        tier="mid",
+        model=None,
+        tier="high",
         max_tokens=3000,
         token_stats=angle_stats,
     )
@@ -333,7 +333,7 @@ async def generate_topic_article(
     raw = await run_once(
         prompt,
         model=settings.draft_model,
-        tier="high",
+        tier="mid",
         max_tokens=min(32000, int(settings.draft_word_target_max * 1.8) + 1200),
         token_stats=token_stats,
     )

@@ -41,6 +41,7 @@ def test_is_usage_limit_error_matches_known_shapes():
 @pytest.mark.asyncio
 async def test_run_once_raises_on_rejected_rate_limit(monkeypatch):
     from app.services.ai import claude_code_client as ccc
+    from app.config import settings
     from claude_agent_sdk import RateLimitEvent
     from claude_agent_sdk.types import RateLimitInfo
 
@@ -55,6 +56,8 @@ async def test_run_once_raises_on_rejected_rate_limit(monkeypatch):
             )
         return gen()
 
+    # 這支測試驗 Claude SDK 分支，不應受使用者 config.json 目前選的 provider 影響。
+    monkeypatch.setattr(type(settings), "ai_mode", property(lambda self: "claude_code"))
     monkeypatch.setattr(ccc, "query", fake_query)
     with pytest.raises(ClaudeUsageLimitError) as ei:
         await ccc.run_once("hi")

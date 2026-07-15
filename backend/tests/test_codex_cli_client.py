@@ -1,4 +1,5 @@
 """Smoke tests for the ChatGPT-subscription Codex CLI provider."""
+import asyncio
 import sys
 from pathlib import Path
 
@@ -43,12 +44,14 @@ class _FakeProcess:
         self.stderr = _FakeReader(blob=stderr)
         self.returncode = None
         self._final_returncode = returncode
+        self.killed = False
 
     async def wait(self):
         self.returncode = self._final_returncode
         return self.returncode
 
     def kill(self):
+        self.killed = True
         self.returncode = -9
 
 
@@ -134,6 +137,29 @@ async def test_jsonl_process_returns_message_and_usage(monkeypatch, tmp_path):
     assert out == "OK"
     assert stats == {"api_in": 9, "api_out": 2}
     assert "只回 OK" in process.stdin.data.decode("utf-8")
+
+
+@pytest.mark.asyncio
+async def test_run_once_timeout_override_kills_process(monkeypatch, tmp_path):
+    class _HangingReader(_FakeReader):
+        async def readline(self):
+            await asyncio.Event().wait()
+
+    process = _FakeProcess([])
+    process.stdout = _HangingReader()
+
+    async def fake_argv(tier, source_model):
+        return ["codex", "exec"], tmp_path
+
+    async def fake_create(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr(codex, "_argv", fake_argv)
+    monkeypatch.setattr(codex.asyncio, "create_subprocess_exec", fake_create)
+
+    with pytest.raises(TimeoutError, match="0 秒"):
+        await codex.run_once("只回 OK", timeout_seconds=0.01)
+    assert process.killed is True
 
 
 @pytest.mark.parametrize(("explicit", "source", "expected"), [

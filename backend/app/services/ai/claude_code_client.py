@@ -110,6 +110,7 @@ async def run_once(
     max_tokens: int | None = None,  # noqa: ARG001 — accepted for API compat, not enforced
     token_stats: dict | None = None,
     tier: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> str:
     """
     One-shot Claude query via Agent SDK. Returns complete response text.
@@ -132,7 +133,7 @@ async def run_once(
         try:
             return await codex_cli_client.run_once(
                 prompt, system=system, model=model, max_tokens=max_tokens,
-                token_stats=token_stats, tier=tier,
+                token_stats=token_stats, tier=tier, timeout_seconds=timeout_seconds,
             )
         except codex_cli_client.CodexUsageLimitError as exc:
             # Keep the existing public exception contract used by workers.

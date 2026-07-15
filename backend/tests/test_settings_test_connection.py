@@ -89,14 +89,22 @@ def test_codex_cli_missing(monkeypatch):
 
 
 def test_codex_cli_success(monkeypatch):
+    captured = {}
+
+    async def _codex_ok(prompt, **kwargs):
+        captured.update(kwargs)
+        return "OK"
+
     _patch(
         monkeypatch,
         fake=_FakeSettings("codex_cli", codex_model="gpt-test"),
         codex=True,
-        run_once=_ok,
+        run_once=_codex_ok,
     )
     out = _run()
     assert out.ok is True and out.model == "gpt-test" and out.reply == "OK"
+    assert captured["tier"] == "low"
+    assert captured["timeout_seconds"] == 30
 
 
 # ── api 模式 ────────────────────────────────────────────────

@@ -343,11 +343,16 @@ async def test_connection():
     if mode == "api":
         model_used = _settings.api_model_for_tier(None)
     elif mode == "codex_cli":
-        model_used = _settings.codex_model_for_tier("mid")
+        model_used = _settings.codex_model_for_tier("low")
     else:
         model_used = ""
     try:
-        reply = await claude_code_client.run_once(_PING_PROMPT, max_tokens=16)
+        reply = await claude_code_client.run_once(
+            _PING_PROMPT,
+            max_tokens=16,
+            tier="low" if mode == "codex_cli" else None,
+            timeout_seconds=30 if mode == "codex_cli" else None,
+        )
     except ClaudeUsageLimitError as exc:
         provider = "Codex" if mode == "codex_cli" else "Claude"
         return TestConnectionResponse(

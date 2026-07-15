@@ -188,6 +188,7 @@ async def _run_jsonl(
     tier: str | None,
     source_model: str | None,
     token_stats: dict | None,
+    timeout_seconds: float | None = None,
 ) -> AsyncIterator[str]:
     from app.config import settings
 
@@ -212,7 +213,7 @@ async def _run_jsonl(
     stderr_task = asyncio.create_task(proc.stderr.read())
     explicit_error = ""
     saw_usage = False
-    timeout = settings.codex_call_timeout_seconds
+    timeout = settings.codex_call_timeout_seconds if timeout_seconds is None else timeout_seconds
     deadline = asyncio.get_running_loop().time() + timeout if timeout > 0 else None
 
     async def before_deadline(awaitable):
@@ -272,13 +273,15 @@ async def run_once(
     max_tokens: int | None = None,  # Codex CLI does not expose an output-token cap.
     token_stats: dict | None = None,
     tier: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> str:
     del max_tokens
     parts = [
         chunk
         async for chunk in _run_jsonl(
             prompt, system=system, history=None, tier=tier,
-            source_model=model, token_stats=token_stats
+            source_model=model, token_stats=token_stats,
+            timeout_seconds=timeout_seconds,
         )
     ]
     return "".join(parts)
@@ -294,6 +297,6 @@ async def run_stream(
 ) -> AsyncIterator[str]:
     async for chunk in _run_jsonl(
         prompt, system=system, history=history, tier=tier,
-        source_model=model, token_stats=None
+        source_model=model, token_stats=None, timeout_seconds=None
     ):
         yield chunk

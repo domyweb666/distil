@@ -394,7 +394,7 @@ export default function SettingsPage() {
     setTestResult(null);
     // 先儲存畫面上目前選擇的 provider，避免 UI 已切到 Codex、後端卻仍測舊的 Claude 設定。
     const ctrl = new AbortController();
-    const t = window.setTimeout(() => ctrl.abort(), 90_000);
+    const t = window.setTimeout(() => ctrl.abort(), 40_000);
     try {
       const saveRes = await fetch(`${API_BASE}/api/v1/settings`, {
         method: "POST",
@@ -438,7 +438,7 @@ export default function SettingsPage() {
       const aborted = e instanceof Error && e.name === "AbortError";
       setTestResult({
         ok: false,
-        msg: aborted ? "測試逾時（90 秒無回應）：請確認後端已啟動、且 AI 已設定完成。" : e instanceof Error ? e.message : "測試失敗",
+        msg: aborted ? "測試逾時（40 秒無回應）：請確認後端已啟動、且 AI 已設定完成。" : e instanceof Error ? e.message : "測試失敗",
       });
     } finally {
       window.clearTimeout(t);
