@@ -100,7 +100,7 @@ async def test_article_uses_terra_tier(monkeypatch):
     captured = {}
 
     async def fake_run(prompt, **kwargs):
-        captured.update(kwargs)
+        captured.update(prompt=prompt, **kwargs)
         return "# 標題\n\n內文"
 
     monkeypatch.setattr(topic_writer, "run_once", fake_run)
@@ -117,3 +117,5 @@ async def test_article_uses_terra_tier(monkeypatch):
     assert generated == {"title": "標題", "content": "內文"}
     assert captured["model"] == topic_writer.settings.draft_model
     assert captured["tier"] == "mid"
+    assert "3 到 6 個 H2" in captured["prompt"]
+    assert "不要每一兩段就插一個 H2" in captured["prompt"]

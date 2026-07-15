@@ -10,6 +10,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.v1 import drafts
+from app.schemas.draft import DraftListItem
 
 
 _SOURCE_BLOCK = (
@@ -65,3 +66,18 @@ def test_old_cluster_draft_still_counts_from_content():
     row = drafts._draft_dict_from_row(d, stats={"uuid-cluster": (99, 12.3)})
     assert row["note_count"] == 3          # 數來源，不再是叢集 stats 的 99
     assert row["concept_score"] == 12.3    # concept_score 仍走叢集 stats
+
+
+def test_draft_list_item_keeps_topic_writer_meta():
+    item = DraftListItem(
+        id="d1",
+        cluster_id=None,
+        title="主題文章",
+        preview="內容",
+        draft_type="article",
+        status="generated",
+        meta={"origin": "topic_writer"},
+        created_at="2026-07-15",
+        updated_at="2026-07-15",
+    )
+    assert item.model_dump()["meta"] == {"origin": "topic_writer"}

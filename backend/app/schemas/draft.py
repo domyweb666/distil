@@ -45,6 +45,8 @@ class DraftListItem(BaseModel):
     concept_score: float = 0.0
     threshold_progress: float = 0.0
     is_stale: bool | None = None  # 只有 compilation 會填：來源子題文章已變 → 可重生
+    # list 也要帶來源標記，讓前端把 meta.origin=topic_writer 獨立分類。
+    meta: dict | None = None
     created_at: str
     updated_at: str
 

@@ -67,9 +67,12 @@ function editorMarkdown(e: TiptapEditor): string {
   return md.replace(/\\\[(\d+)\\\]/g, "[$1]");
 }
 
-function typeLabel(t: DraftType | "all"): string {
+type DraftFilter = "all" | DraftType | "topic_writer";
+
+function typeLabel(t: DraftFilter): string {
   switch (t) {
     case "article":       return "文章";
+    case "topic_writer":  return "主題寫作";
     case "gap":           return "缺漏";
     case "contradiction": return "矛盾";
     case "insight":       return "抽象連結";
@@ -78,10 +81,19 @@ function typeLabel(t: DraftType | "all"): string {
   }
 }
 
+function isTopicWriter(d: Pick<Draft, "meta">): boolean {
+  return d.meta?.origin === "topic_writer";
+}
+
+function draftLabel(d: DraftListItem): string {
+  return isTopicWriter(d) ? "主題寫作" : typeLabel(d.draft_type);
+}
+
 // 每種草稿類型一個顏色，讓列表一眼分得出文章/缺漏/矛盾/連結。
 // 配色沿用探索面板：缺漏＝紫、矛盾＝橘，與 discoveries 一致。
-function typeChipClass(t: DraftType): string {
+function typeChipClass(t: DraftType | "topic_writer"): string {
   switch (t) {
+    case "topic_writer":  return "chip-ink";      // 深色＝使用者主動發起
     case "gap":           return "chip-gap";      // 紫
     case "contradiction": return "chip-warn";     // 橘
     case "insight":       return "chip-ink";      // 深色
@@ -111,8 +123,8 @@ const DraftListRow = memo(function DraftListRow({
         borderLeft: `2px solid ${isActive ? "var(--ink)" : "transparent"}`,
       }}>
       <div className="flex items-center gap-1.5 mb-1.5">
-        <span className={`chip ${typeChipClass(d.draft_type)}`} style={{ fontSize: 10, padding: "1px 8px" }}>
-          {typeLabel(d.draft_type)}
+        <span className={`chip ${typeChipClass(isTopicWriter(d) ? "topic_writer" : d.draft_type)}`} style={{ fontSize: 10, padding: "1px 8px" }}>
+          {draftLabel(d)}
         </span>
         {d.is_stale && (
           <span className="chip chip-warn" style={{ fontSize: 10, padding: "1px 8px" }}
@@ -574,9 +586,10 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
 
 // ─── main page ─────────────────────────────────────────────────────────────────
 
-const TYPE_FILTERS: { k: "all" | DraftType; l: string }[] = [
+const TYPE_FILTERS: { k: DraftFilter; l: string }[] = [
   { k: "all",           l: "全部"   },
   { k: "article",       l: "文章"   },
+  { k: "topic_writer",  l: "主題寫作" },
   { k: "compilation",   l: "領域綜述" },
   { k: "gap",           l: "缺漏"   },
   { k: "contradiction", l: "矛盾"   },
@@ -650,7 +663,7 @@ function ResizeHandle({
 }
 
 export default function DraftsPage() {
-  const [filter, setFilter] = useState<"all" | DraftType>("all");
+  const [filter, setFilter] = useState<DraftFilter>("all");
   const [activeId, setActiveId] = useState<string | null>(null);
   // 支援深層連結 /drafts#<draft_id>
   useEffect(() => {
@@ -780,14 +793,24 @@ export default function DraftsPage() {
     );
   }, [articles, compilations, gaps, contras, insights]);
 
+  const topicDrafts = useMemo(
+    () => (articles ?? []).filter(isTopicWriter),
+    [articles]
+  );
+  const regularArticles = useMemo(
+    () => (articles ?? []).filter((draft) => !isTopicWriter(draft)),
+    [articles]
+  );
+
   const visibleDrafts = useMemo(() => {
     if (filter === "all") return allDrafts;
-    if (filter === "article") return articles ?? [];
+    if (filter === "article") return regularArticles;
+    if (filter === "topic_writer") return topicDrafts;
     if (filter === "compilation") return compilations ?? [];
     if (filter === "gap") return gaps ?? [];
     if (filter === "contradiction") return contras ?? [];
     return insights ?? [];
-  }, [filter, allDrafts, articles, compilations, gaps, contras, insights]);
+  }, [filter, allDrafts, regularArticles, topicDrafts, compilations, gaps, contras, insights]);
 
   // 穩定的 callback，讓 DraftListRow 的 memo 生效
   const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
@@ -1183,7 +1206,8 @@ export default function DraftsPage() {
         <div className="px-3 pt-2 pb-2 flex gap-1 flex-wrap shrink-0">
           {TYPE_FILTERS.map(({ k, l }) => {
             const count = k === "all" ? allDrafts.length
-              : k === "article" ? (articles?.length ?? 0)
+              : k === "article" ? regularArticles.length
+              : k === "topic_writer" ? topicDrafts.length
               : k === "compilation" ? (compilations?.length ?? 0)
               : k === "gap" ? (gaps?.length ?? 0)
               : k === "contradiction" ? (contras?.length ?? 0)
@@ -1320,9 +1344,9 @@ export default function DraftsPage() {
                   {activeDraft.cluster_id}
                 </span>
               )}
-              {activeDraft.draft_type !== "article" && (
-                <span className={`chip shrink-0 ${activeDraft.draft_type === "gap" ? "chip-gap" : "chip-warn"}`} style={{ fontSize: 11 }}>
-                  {typeLabel(activeDraft.draft_type)}
+              {(activeDraft.draft_type !== "article" || isTopicWriter(activeDraft)) && (
+                <span className={`chip shrink-0 ${typeChipClass(isTopicWriter(activeDraft) ? "topic_writer" : activeDraft.draft_type)}`} style={{ fontSize: 11 }}>
+                  {isTopicWriter(activeDraft) ? "主題寫作" : typeLabel(activeDraft.draft_type)}
                 </span>
               )}
 
