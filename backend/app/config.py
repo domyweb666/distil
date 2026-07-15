@@ -467,17 +467,17 @@ class Settings:
 
     @property
     def codex_model_low(self) -> str:
-        """高頻固定任務：筆記抽取、分類、連結驗證、命名。"""
+        """Claude Haiku 的 Codex 同級模型。"""
         return (get_setting("codex_model_low", _DEFAULT_CODEX_MODEL_LOW) or _DEFAULT_CODEX_MODEL_LOW).strip()
 
     @property
     def codex_model_mid(self) -> str:
-        """日常推理與 RAG 對話。"""
+        """Claude Sonnet 的 Codex 同級模型。"""
         return (get_setting("codex_model_mid", _DEFAULT_CODEX_MODEL_MID) or _DEFAULT_CODEX_MODEL_MID).strip()
 
     @property
     def codex_model_high(self) -> str:
-        """長文、跨域分析、風格潤稿與其他品質優先任務。"""
+        """Claude Opus 的 Codex 同級模型。"""
         return (get_setting("codex_model_high", _DEFAULT_CODEX_MODEL_HIGH) or _DEFAULT_CODEX_MODEL_HIGH).strip()
 
     def codex_model_for_tier(self, tier: str | None) -> str:

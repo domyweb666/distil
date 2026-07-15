@@ -110,14 +110,16 @@ def _full_prompt(prompt: str, system: str | None, history: list[dict] | None = N
 
 
 def _workload_tier(tier: str | None, source_model: str | None) -> str:
-    """Preserve Claude's model intent when older call sites omit an explicit tier."""
-    if tier in ("low", "mid", "high"):
-        return tier
+    """Map Claude model class to its Codex equivalent, then fall back to tier."""
     source = (source_model or "").lower()
     if "haiku" in source:
         return "low"
-    if "sonnet" in source or "opus" in source:
+    if "sonnet" in source:
+        return "mid"
+    if "opus" in source:
         return "high"
+    if tier in ("low", "mid", "high"):
+        return tier
     return "mid"
 
 
@@ -131,9 +133,8 @@ async def _argv(tier: str | None, source_model: str | None) -> tuple[list[str], 
     workdir = Path(tempfile.gettempdir()) / "distil-codex"
     await asyncio.to_thread(workdir.mkdir, parents=True, exist_ok=True)
     workload_tier = _workload_tier(tier, source_model)
-    # Sol medium is the closest quality/usage match for standard Sonnet calls.
-    # High reasoning remains an opt-in tuning knob rather than the default for
-    # every long-form generation.
+    # Reasoning effort stays conservative: model class controls capability,
+    # while medium is the balanced default for Sonnet/Terra and Opus/Sol work.
     effort = {"low": "low", "mid": "medium", "high": "medium"}[workload_tier]
     args = command + [
         "-a", "never",

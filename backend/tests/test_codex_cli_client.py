@@ -137,10 +137,12 @@ async def test_jsonl_process_returns_message_and_usage(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(("explicit", "source", "expected"), [
-    ("low", "claude-sonnet-4-6", "low"),
+    ("high", "claude-haiku-4-5-20251001", "low"),
+    ("high", "claude-sonnet-4-6", "mid"),
     (None, "claude-haiku-4-5-20251001", "low"),
-    (None, "claude-sonnet-4-6", "high"),
+    (None, "claude-sonnet-4-6", "mid"),
     (None, "claude-opus-4-1", "high"),
+    ("high", None, "high"),
     (None, None, "mid"),
 ])
 def test_workload_tier_preserves_claude_intent(explicit, source, expected):
@@ -160,6 +162,9 @@ def test_default_codex_models_match_workload_tiers(monkeypatch):
     assert config.settings.codex_model_for_tier("low") == "gpt-5.6-luna"
     assert config.settings.codex_model_for_tier("mid") == "gpt-5.6-terra"
     assert config.settings.codex_model_for_tier("high") == "gpt-5.6-sol"
+    assert config.settings.codex_model_for_tier(
+        codex._workload_tier("high", "claude-sonnet-4-6")
+    ) == "gpt-5.6-terra"
 
 
 @pytest.mark.asyncio

@@ -594,9 +594,9 @@ export default function SettingsPage() {
               </ol>
               <div className="mt-4 space-y-2.5">
                 {([
-                  { label: "高頻整理", note: "筆記分析、命名、連結驗證", value: codexModelLow, set: setCodexModelLow },
-                  { label: "對話推理", note: "RAG 問答", value: codexModelMid, set: setCodexModelMid },
-                  { label: "深度寫作", note: "長文、跨域洞見、風格潤稿", value: codexModelHigh, set: setCodexModelHigh },
+                  { label: "Haiku 同級", note: "高頻、快速任務", value: codexModelLow, set: setCodexModelLow },
+                  { label: "Sonnet 同級", note: "主力分析與寫作", value: codexModelMid, set: setCodexModelMid },
+                  { label: "Opus 同級", note: "最高品質任務", value: codexModelHigh, set: setCodexModelHigh },
                 ] as const).map((item) => (
                   <label key={item.label} className="grid grid-cols-[92px_1fr] items-center gap-3">
                     <span className="text-[11.5px]" style={{ color: "var(--ink-2)" }}>
