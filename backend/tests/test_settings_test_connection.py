@@ -28,6 +28,9 @@ class _FakeSettings:
     def api_model_for_tier(self, tier=None):
         return self._model
 
+    def codex_model_for_tier(self, tier=None):
+        return self.codex_model
+
 
 def _run():
     return asyncio.run(settings_api.test_connection())

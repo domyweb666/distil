@@ -109,7 +109,19 @@ def _full_prompt(prompt: str, system: str | None, history: list[dict] | None = N
     return "\n".join(sections)
 
 
-async def _argv(tier: str | None) -> tuple[list[str], Path]:
+def _workload_tier(tier: str | None, source_model: str | None) -> str:
+    """Preserve Claude's model intent when older call sites omit an explicit tier."""
+    if tier in ("low", "mid", "high"):
+        return tier
+    source = (source_model or "").lower()
+    if "haiku" in source:
+        return "low"
+    if "sonnet" in source or "opus" in source:
+        return "high"
+    return "mid"
+
+
+async def _argv(tier: str | None, source_model: str | None) -> tuple[list[str], Path]:
     from app.config import settings
 
     command = resolve_command()
@@ -118,7 +130,11 @@ async def _argv(tier: str | None) -> tuple[list[str], Path]:
 
     workdir = Path(tempfile.gettempdir()) / "distil-codex"
     await asyncio.to_thread(workdir.mkdir, parents=True, exist_ok=True)
-    effort = {"low": "low", "mid": "medium", "high": "high"}.get(tier or "", "medium")
+    workload_tier = _workload_tier(tier, source_model)
+    # Sol medium is the closest quality/usage match for standard Sonnet calls.
+    # High reasoning remains an opt-in tuning knob rather than the default for
+    # every long-form generation.
+    effort = {"low": "low", "mid": "medium", "high": "medium"}[workload_tier]
     args = command + [
         "-a", "never",
         "-s", "read-only",
@@ -126,7 +142,7 @@ async def _argv(tier: str | None) -> tuple[list[str], Path]:
         "-c", 'web_search="disabled"',
         "-c", f'model_reasoning_effort="{effort}"',
     ]
-    model = settings.codex_model
+    model = settings.codex_model_for_tier(workload_tier)
     if model:
         args.extend(("-m", model))
     args.extend((
@@ -169,11 +185,12 @@ async def _run_jsonl(
     system: str | None,
     history: list[dict] | None,
     tier: str | None,
+    source_model: str | None,
     token_stats: dict | None,
 ) -> AsyncIterator[str]:
     from app.config import settings
 
-    args, workdir = await _argv(tier)
+    args, workdir = await _argv(tier, source_model)
     logger.debug("Starting Codex CLI: %s", args[0])
     proc = await asyncio.create_subprocess_exec(
         *args,
@@ -255,11 +272,12 @@ async def run_once(
     token_stats: dict | None = None,
     tier: str | None = None,
 ) -> str:
-    del model, max_tokens
+    del max_tokens
     parts = [
         chunk
         async for chunk in _run_jsonl(
-            prompt, system=system, history=None, tier=tier, token_stats=token_stats
+            prompt, system=system, history=None, tier=tier,
+            source_model=model, token_stats=token_stats
         )
     ]
     return "".join(parts)
@@ -273,8 +291,8 @@ async def run_stream(
     history: list[dict] | None = None,
     tier: str | None = None,
 ) -> AsyncIterator[str]:
-    del model
     async for chunk in _run_jsonl(
-        prompt, system=system, history=history, tier=tier, token_stats=None
+        prompt, system=system, history=history, tier=tier,
+        source_model=model, token_stats=None
     ):
         yield chunk

@@ -66,6 +66,9 @@ type SettingsData = {
   embedding_model?: string;
   ai_mode?: string;
   codex_model?: string;
+  codex_model_low?: string;
+  codex_model_mid?: string;
+  codex_model_high?: string;
   api_protocol?: string;
   api_base_url?: string;
   api_model?: string;
@@ -217,7 +220,9 @@ export default function SettingsPage() {
   /* Backend settings */
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [aiMode, setAiMode] = useState<"claude_code" | "codex_cli" | "api">("claude_code");
-  const [codexModel, setCodexModel] = useState("");
+  const [codexModelLow, setCodexModelLow] = useState("gpt-5.6-luna");
+  const [codexModelMid, setCodexModelMid] = useState("gpt-5.6-terra");
+  const [codexModelHigh, setCodexModelHigh] = useState("gpt-5.6-sol");
   const [apiProtocol, setApiProtocol] = useState<"openai" | "anthropic">("openai");
   const [apiBaseUrl, setApiBaseUrl] = useState("");
   const [apiModel, setApiModel] = useState("");
@@ -267,7 +272,9 @@ export default function SettingsPage() {
       .then((data) => {
         setSettings(data);
         if (data.ai_mode === "api" || data.ai_mode === "claude_code" || data.ai_mode === "codex_cli") setAiMode(data.ai_mode);
-        if (typeof data.codex_model === "string") setCodexModel(data.codex_model);
+        if (typeof data.codex_model_low === "string") setCodexModelLow(data.codex_model_low);
+        if (typeof data.codex_model_mid === "string") setCodexModelMid(data.codex_model_mid);
+        if (typeof data.codex_model_high === "string") setCodexModelHigh(data.codex_model_high);
         if (data.api_protocol === "openai" || data.api_protocol === "anthropic") setApiProtocol(data.api_protocol);
         if (typeof data.api_base_url === "string") setApiBaseUrl(data.api_base_url);
         if (typeof data.api_model === "string") setApiModel(data.api_model);
@@ -327,7 +334,9 @@ export default function SettingsPage() {
           draft_word_target_min: wordMin,
           draft_word_target_max: wordMax,
           ai_mode: aiMode,
-          codex_model: codexModel,
+          codex_model_low: codexModelLow,
+          codex_model_mid: codexModelMid,
+          codex_model_high: codexModelHigh,
           api_protocol: apiProtocol,
           api_base_url: apiBaseUrl,
           api_model: apiModel,
@@ -350,7 +359,9 @@ export default function SettingsPage() {
       if (typeof updated.draft_small_cluster_threshold === "number") setDraftSmallThreshold(updated.draft_small_cluster_threshold);
       if (updated.chat_model) setChatModel(updated.chat_model);
       if (updated.api_protocol === "openai" || updated.api_protocol === "anthropic") setApiProtocol(updated.api_protocol);
-      if (typeof updated.codex_model === "string") setCodexModel(updated.codex_model);
+      if (typeof updated.codex_model_low === "string") setCodexModelLow(updated.codex_model_low);
+      if (typeof updated.codex_model_mid === "string") setCodexModelMid(updated.codex_model_mid);
+      if (typeof updated.codex_model_high === "string") setCodexModelHigh(updated.codex_model_high);
       if (typeof updated.api_base_url === "string") setApiBaseUrl(updated.api_base_url);
       if (typeof updated.api_model === "string") setApiModel(updated.api_model);
       setApiAdvanced(Boolean(updated.api_advanced));
@@ -581,16 +592,26 @@ export default function SettingsPage() {
                 <li>2. 執行 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>codex login</code>，在瀏覽器登入 ChatGPT</li>
                 <li>3. 回來儲存設定，再按「測試連線」</li>
               </ol>
-              <label className="block mt-4">
-                <span className="text-[12px] font-medium" style={{ color: "var(--ink-2)" }}>Codex 模型（選填）</span>
-                <input
-                  value={codexModel}
-                  onChange={(e) => setCodexModel(e.target.value)}
-                  placeholder="留空，跟隨 Codex CLI 預設"
-                  className="mt-1.5 w-full rounded-lg px-3 py-2 text-[13px] font-mono"
-                  style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
-                />
-              </label>
+              <div className="mt-4 space-y-2.5">
+                {([
+                  { label: "高頻整理", note: "筆記分析、命名、連結驗證", value: codexModelLow, set: setCodexModelLow },
+                  { label: "對話推理", note: "RAG 問答", value: codexModelMid, set: setCodexModelMid },
+                  { label: "深度寫作", note: "長文、跨域洞見、風格潤稿", value: codexModelHigh, set: setCodexModelHigh },
+                ] as const).map((item) => (
+                  <label key={item.label} className="grid grid-cols-[92px_1fr] items-center gap-3">
+                    <span className="text-[11.5px]" style={{ color: "var(--ink-2)" }}>
+                      <strong className="block" style={{ color: "var(--ink)" }}>{item.label}</strong>
+                      {item.note}
+                    </span>
+                    <input
+                      value={item.value}
+                      onChange={(e) => item.set(e.target.value)}
+                      className="w-full rounded-lg px-3 py-2 text-[12.5px] font-mono"
+                      style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
+                    />
+                  </label>
+                ))}
+              </div>
             </div>
           )}
           {aiMode === "api" && (

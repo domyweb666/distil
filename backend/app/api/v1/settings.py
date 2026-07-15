@@ -34,6 +34,9 @@ class SettingsPayload(BaseModel):
     chat_model: str | None = None
     ai_mode: str = "claude_code"  # "claude_code" | "codex_cli" | "api"
     codex_model: str | None = None
+    codex_model_low: str | None = None
+    codex_model_mid: str | None = None
+    codex_model_high: str | None = None
     api_protocol: str | None = None  # "openai" | "anthropic"
     api_base_url: str | None = None
     api_model: str | None = None
@@ -71,6 +74,9 @@ class SettingsResponse(BaseModel):
     embedding_model: str = ""
     ai_mode: str = "claude_code"  # "claude_code" | "codex_cli" | "api"
     codex_model: str = ""
+    codex_model_low: str = ""
+    codex_model_mid: str = ""
+    codex_model_high: str = ""
     api_protocol: str = "openai"
     api_base_url: str = ""
     api_model: str = ""
@@ -113,6 +119,9 @@ async def get_settings():
         embedding_model="text-embedding-3-small",
         ai_mode=cfg.get("ai_mode", "claude_code"),
         codex_model=settings.codex_model,
+        codex_model_low=settings.codex_model_low,
+        codex_model_mid=settings.codex_model_mid,
+        codex_model_high=settings.codex_model_high,
         api_protocol=settings.api_protocol,
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
@@ -190,6 +199,17 @@ async def update_settings(payload: SettingsPayload):
             cfg["codex_model"] = v
         else:
             cfg.pop("codex_model", None)
+    for _key, _val in (
+        ("codex_model_low", payload.codex_model_low),
+        ("codex_model_mid", payload.codex_model_mid),
+        ("codex_model_high", payload.codex_model_high),
+    ):
+        if _val is not None:
+            _v = _val.strip()
+            if _v:
+                cfg[_key] = _v
+            else:
+                cfg.pop(_key, None)
     if payload.api_protocol in ("openai", "anthropic"):
         cfg["api_protocol"] = payload.api_protocol
     if payload.api_base_url is not None:
@@ -255,6 +275,9 @@ async def update_settings(payload: SettingsPayload):
         embedding_model="text-embedding-3-small",
         ai_mode=cfg.get("ai_mode", "claude_code"),
         codex_model=settings.codex_model,
+        codex_model_low=settings.codex_model_low,
+        codex_model_mid=settings.codex_model_mid,
+        codex_model_high=settings.codex_model_high,
         api_protocol=settings.api_protocol,
         api_base_url=settings.api_base_url,
         api_model=settings.api_model,
@@ -320,7 +343,7 @@ async def test_connection():
     if mode == "api":
         model_used = _settings.api_model_for_tier(None)
     elif mode == "codex_cli":
-        model_used = _settings.codex_model
+        model_used = _settings.codex_model_for_tier("mid")
     else:
         model_used = ""
     try:

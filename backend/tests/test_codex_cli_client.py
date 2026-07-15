@@ -121,7 +121,7 @@ async def test_jsonl_process_returns_message_and_usage(monkeypatch, tmp_path):
     ]
     process = _FakeProcess(events)
 
-    async def fake_argv(tier):
+    async def fake_argv(tier, source_model):
         return ["codex", "exec"], tmp_path
 
     async def fake_create(*args, **kwargs):
@@ -134,6 +134,32 @@ async def test_jsonl_process_returns_message_and_usage(monkeypatch, tmp_path):
     assert out == "OK"
     assert stats == {"api_in": 9, "api_out": 2}
     assert "只回 OK" in process.stdin.data.decode("utf-8")
+
+
+@pytest.mark.parametrize(("explicit", "source", "expected"), [
+    ("low", "claude-sonnet-4-6", "low"),
+    (None, "claude-haiku-4-5-20251001", "low"),
+    (None, "claude-sonnet-4-6", "high"),
+    (None, "claude-opus-4-1", "high"),
+    (None, None, "mid"),
+])
+def test_workload_tier_preserves_claude_intent(explicit, source, expected):
+    assert codex._workload_tier(explicit, source) == expected
+
+
+def test_default_codex_models_match_workload_tiers(monkeypatch):
+    import app.config as config
+
+    defaults = {
+        "codex_model": "",
+        "codex_model_low": "gpt-5.6-luna",
+        "codex_model_mid": "gpt-5.6-terra",
+        "codex_model_high": "gpt-5.6-sol",
+    }
+    monkeypatch.setattr(config, "get_setting", lambda key, default="": defaults.get(key, default))
+    assert config.settings.codex_model_for_tier("low") == "gpt-5.6-luna"
+    assert config.settings.codex_model_for_tier("mid") == "gpt-5.6-terra"
+    assert config.settings.codex_model_for_tier("high") == "gpt-5.6-sol"
 
 
 @pytest.mark.asyncio

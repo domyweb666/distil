@@ -82,6 +82,13 @@ _DEFAULT_ANALYZER_MODEL = "claude-haiku-4-5-20251001"
 _DEFAULT_CONNECTOR_MODEL = "claude-haiku-4-5-20251001"
 _DEFAULT_DRAFT_MODEL = "claude-sonnet-4-6"
 
+# Codex / ChatGPT subscription equivalents.  Keep these separate from the
+# Anthropic IDs: callers still describe the workload with tier, then the active
+# provider resolves its own model family.
+_DEFAULT_CODEX_MODEL_LOW = "gpt-5.6-luna"
+_DEFAULT_CODEX_MODEL_MID = "gpt-5.6-terra"
+_DEFAULT_CODEX_MODEL_HIGH = "gpt-5.6-sol"
+
 # 若設定檔仍為已下架 ID，改寫為上列預設（不需使用者手動刪 config）
 _LEGACY_MODEL_MARKERS = (
     "claude-3-opus",
@@ -455,8 +462,33 @@ class Settings:
 
     @property
     def codex_model(self) -> str:
-        """Codex CLI 模型；留空時跟隨 ChatGPT 帳號與 CLI 的預設模型。"""
+        """Codex 全域模型覆寫；留空時依 low/mid/high 分級。"""
         return (get_setting("codex_model", "") or "").strip()
+
+    @property
+    def codex_model_low(self) -> str:
+        """高頻固定任務：筆記抽取、分類、連結驗證、命名。"""
+        return (get_setting("codex_model_low", _DEFAULT_CODEX_MODEL_LOW) or _DEFAULT_CODEX_MODEL_LOW).strip()
+
+    @property
+    def codex_model_mid(self) -> str:
+        """日常推理與 RAG 對話。"""
+        return (get_setting("codex_model_mid", _DEFAULT_CODEX_MODEL_MID) or _DEFAULT_CODEX_MODEL_MID).strip()
+
+    @property
+    def codex_model_high(self) -> str:
+        """長文、跨域分析、風格潤稿與其他品質優先任務。"""
+        return (get_setting("codex_model_high", _DEFAULT_CODEX_MODEL_HIGH) or _DEFAULT_CODEX_MODEL_HIGH).strip()
+
+    def codex_model_for_tier(self, tier: str | None) -> str:
+        """依 workload tier 選 Codex 模型；codex_model 可強制全域覆寫。"""
+        if self.codex_model:
+            return self.codex_model
+        return {
+            "low": self.codex_model_low,
+            "mid": self.codex_model_mid,
+            "high": self.codex_model_high,
+        }.get(tier or "mid", self.codex_model_mid)
 
     @property
     def api_protocol(self) -> str:
