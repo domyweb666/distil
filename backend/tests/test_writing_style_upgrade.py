@@ -26,7 +26,29 @@ def test_profile_text_includes_richer_voice_fields():
     assert "推演節奏" in text
     assert "不像作者" in text
     assert "逐字模仿錨點" in text
-    assert "使用者固定規則" in text
+    # user_rules 不再攤進畫像——它由 build_polish_prompt 獨立成最高優先區塊
+    assert "使用者固定規則" not in text
+
+
+def test_effective_user_rules_prefers_column_and_falls_back_to_legacy_profile():
+    assert service.effective_user_rules(["  規則A "], {"user_rules": ["舊規則"]}) == ["規則A"]
+    assert service.effective_user_rules(None, {"user_rules": ["舊規則", " "]}) == ["舊規則"]
+    assert service.effective_user_rules([], {"tone": "直接"}) == []
+    assert service.effective_user_rules(None, None) == []
+
+
+def test_user_rules_rendered_as_top_priority_block_in_prompts():
+    from app.services.ai.writing_style_prompts import build_polish_prompt, build_voice_review_prompt
+
+    polish = build_polish_prompt("畫像", "草稿", user_rules=["不用破折號", "結尾不硬下金句"])
+    assert "使用者硬性規則" in polish
+    assert "- 不用破折號" in polish
+    assert "- 結尾不硬下金句" in polish
+    review = build_voice_review_prompt("畫像", "舊文", "草稿", "候選", user_rules=["不用破折號"])
+    assert "使用者硬性規則" in review
+
+    # 沒有規則時不留空區塊標題
+    assert "使用者硬性規則" not in build_polish_prompt("畫像", "草稿")
 
 
 def test_content_protection_reports_specific_changes():
@@ -53,10 +75,47 @@ def test_content_protection_reports_specific_changes():
     assert "清單數量不一致" in joined
 
 
+def test_content_protection_tolerates_number_formatting_differences():
+    original = "研究指出有 42% 的人如此，樣本共 1,200 人，機率 3.5 成。"
+    reformatted = "研究指出有４２％的人如此，樣本共 1,200 人，機率 3.5 成。"
+    issues = service.validate_polished_draft(original, reformatted + "補足最短長度用的尾巴文字。")
+    assert not any("數字或百分比" in issue for issue in issues)
+
+    spaced = original.replace("42%", "42 %")
+    issues = service.validate_polished_draft(original, spaced + "補足最短長度用的尾巴文字。")
+    assert not any("數字或百分比" in issue for issue in issues)
+
+    # 真的改動數值仍要抓到
+    issues = service.validate_polished_draft(original, original.replace("42%", "43%"))
+    assert any("數字或百分比" in issue for issue in issues)
+
+
 def test_apply_style_schema_defaults_to_faithful():
     assert ApplyStyleIn(style_id="style-1").mode == "faithful"
     assert ApplyStyleIn(style_id="style-1", mode="strong").mode == "strong"
     assert WritingStyleUpdate(user_rules=["不用破折號"]).user_rules == ["不用破折號"]
+
+
+def test_legacy_rules_migration_moves_rules_and_cleans_fake_profile():
+    from app.api.v1.writing_styles import _migrate_legacy_rules
+    from app.models.writing_style import WritingStyle
+
+    # 舊 bug：只存規則、沒訓練的風格帶著 {"user_rules": [...]} 假畫像
+    fake = WritingStyle(style_profile={"user_rules": ["不用破折號"]}, user_rules=None)
+    _migrate_legacy_rules(fake)
+    assert fake.user_rules == ["不用破折號"]
+    assert fake.style_profile is None
+
+    # 已訓練的舊資料：規則搬到欄位，畫像其餘內容保留
+    trained = WritingStyle(style_profile={"tone": "直接", "user_rules": ["舊規"]}, user_rules=None)
+    _migrate_legacy_rules(trained)
+    assert trained.user_rules == ["舊規"]
+    assert trained.style_profile == {"tone": "直接"}
+
+    # 新欄位已有值時不被舊畫像覆蓋
+    both = WritingStyle(style_profile={"tone": "直接", "user_rules": ["舊規"]}, user_rules=["新規"])
+    _migrate_legacy_rules(both)
+    assert both.user_rules == ["新規"]
 
 
 @pytest.mark.asyncio
@@ -77,6 +136,24 @@ async def test_strong_mode_runs_rewrite_then_voice_review(monkeypatch):
     assert len(calls) == 2
     assert "第一次改寫" in calls[1]
     assert "真實舊文節錄" in calls[0]
+
+
+@pytest.mark.asyncio
+async def test_strong_mode_falls_back_to_first_rewrite_when_review_breaks_protection(monkeypatch):
+    original = "原稿有 42% 的資料，這段內容需要足夠長度，讓內容保護機制能正確判斷候選稿是否改動了受保護項目。" * 2
+    outputs = [original, original.replace("42%", "99%")]  # 第一次改寫 OK、聲音校對弄壞數字
+    calls: list[str] = []
+
+    async def fake_run(prompt, **kwargs):
+        calls.append(prompt)
+        return outputs.pop(0)
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    result = await service.polish_draft({"tone": "直接"}, original, mode="strong")
+
+    # 退回第一次改寫，不燒第三次重試呼叫
+    assert result == original
+    assert len(calls) == 2
 
 
 @pytest.mark.asyncio

@@ -736,7 +736,7 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
 
     忠實模式呼叫一次；強風格模式再做一次聲音校對。前端以長 timeout + loading 呈現。
     """
-    from app.services.ai.writing_style_service import polish_draft
+    from app.services.ai.writing_style_service import effective_user_rules, polish_draft
 
     result = await db.execute(select(Draft).where(Draft.id == draft_id))
     draft = result.scalar_one_or_none()
@@ -751,7 +751,10 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
     style = style_result.scalar_one_or_none()
     if not style:
         raise HTTPException(status_code=404, detail="Writing style not found")
-    if not style.style_profile:
+    # 舊 bug 會讓「只存了固定規則、沒訓練過」的風格帶著 {"user_rules": [...]} 假畫像，
+    # 所以不能只看 truthy——要看畫像有沒有實質內容
+    profile = style.style_profile if isinstance(style.style_profile, dict) else {}
+    if not any(key != "user_rules" and value for key, value in profile.items()):
         raise HTTPException(status_code=400, detail="此風格尚未訓練，請先在風格頁完成訓練")
 
     # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
@@ -761,6 +764,7 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
         body,
         sample_text=style.sample_text or "",
         mode=payload.mode,
+        user_rules=effective_user_rules(style.user_rules, style.style_profile),
     )
     if not styled_body:
         raise HTTPException(

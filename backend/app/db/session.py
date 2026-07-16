@@ -99,6 +99,8 @@ async def init_db():
         # 0006 只進了 alembic 軌、沒進這裡；啟動流程不跑 alembic，沒手動升級過的 DB
         # 會讓草稿生成寫 label 時 UndefinedColumn。補上兜底（schema 真相是 init_db）。
         ("draft_versions", "label", "VARCHAR(120)"),
+        # 使用者固定規則從 style_profile JSON 搬出來獨立存放（重新訓練不再會洗掉）
+        ("writing_styles", "user_rules", "JSON"),
     ]
     for table, column, col_type in new_columns:
         try:

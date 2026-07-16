@@ -9,6 +9,7 @@ class WritingStyleOut(BaseModel):
     sample_text: str | None = None
     sample_char_count: int = 0
     style_profile: dict | None = None
+    user_rules: list[str] | None = None
     readiness: float = 0.0
     readiness_note: str | None = None
     status: str = "draft"

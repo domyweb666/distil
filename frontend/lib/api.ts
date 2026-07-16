@@ -276,12 +276,14 @@ export const api = {
       `${API_BASE}/api/v1/drafts/${id}/export/${fmt}`,
     related: (id: string) =>
       fetchAPI<{ related: RelatedDraft[] }>(`/api/v1/drafts/${id}/related`),
-    /** 用指定風格重寫草稿；strong 會多做一次聲音校對。 */
+    /** 用指定風格重寫草稿；strong 會多做一次聲音校對。
+     *  timeout 要蓋過後端最壞情況（writing_style_call_timeout_seconds=240s/次：
+     *  忠實最多 2 次呼叫、強風格最多 3 次），否則前端先斷線、後端還在跑並覆寫草稿。 */
     applyStyle: (id: string, styleId: string, mode: "faithful" | "strong" = "faithful") =>
       fetchAPI<Draft>(`/api/v1/drafts/${id}/apply-style`, {
         method: "POST",
         body: JSON.stringify({ style_id: styleId, mode }),
-        timeoutMs: mode === "strong" ? 360_000 : 180_000,
+        timeoutMs: mode === "strong" ? 750_000 : 500_000,
       }),
     /** 快速改寫選取的一段文字，回傳純文字結果（前端替換選取範圍） */
     transform: (text: string, action: string) =>
@@ -596,7 +598,6 @@ export type StyleProfile = {
   person_and_stance?: string;
   unlike_author?: string[];
   verbatim_anchors?: string[];
-  user_rules?: string[];
   confidence?: number;
   missing?: string;
 };
@@ -607,6 +608,8 @@ export type WritingStyle = {
   sample_text: string | null;
   sample_char_count: number;
   style_profile: StyleProfile | null;
+  /** 使用者明訂的固定規則（獨立於畫像，重新訓練不會被洗掉） */
+  user_rules: string[] | null;
   /** 綜合進度 0–100 */
   readiness: number;
   /** Claude 對「還缺什麼」的一句話 */

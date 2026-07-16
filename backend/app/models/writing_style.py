@@ -22,6 +22,8 @@ class WritingStyle(Base):
     sample_char_count: Mapped[int] = mapped_column(Integer, default=0)
     # Claude 萃取的結構化風格畫像 dict（tone / sentence_style / vocabulary / ...）
     style_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # 使用者明訂的固定規則（獨立於 style_profile：重新訓練、整批換樣本都不會動到）
+    user_rules: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # 綜合進度 0–100
     readiness: Mapped[float] = mapped_column(Float, default=0.0)
     # Claude 對「樣本還缺什麼」的一句話提示

@@ -398,6 +398,14 @@ class Settings:
         """單次送進 LLM 的字數上限（樣本萃取截斷用、草稿潤飾超過則拒絕），防 token 暴衝。"""
         return _int_setting("writing_style_max_chars", 20_000, lo=2000, hi=60_000)
 
+    @property
+    def writing_style_call_timeout_seconds(self) -> float:
+        """風格潤飾單次 LLM 呼叫逾時。潤飾是同步 API、前端在等回應，不能沿用全域
+        claude_call_timeout_seconds（1800s）——否則前端早已 timeout 報錯、後端還在跑
+        並默默覆寫草稿。前端 applyStyle 的 timeout 依此推算：忠實最壞 2 次呼叫、
+        強風格最壞 3 次（改寫＋校對＋保護性重試）。改這裡記得同步 frontend/lib/api.ts。"""
+        return _float_setting("writing_style_call_timeout_seconds", 240, lo=30.0)
+
     # ── Cross-domain insight 旋鈕 ───────────────────────────
     # 跨叢集抽象連結的配對與筆記抽樣參數。詳見 docs/tuning.md。
 

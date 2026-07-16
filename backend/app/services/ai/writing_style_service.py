@@ -34,8 +34,19 @@ def compute_readiness(sample_char_count: int, confidence: float) -> float:
     return round(0.5 * quantity + 0.5 * conf, 1)
 
 
+def effective_user_rules(user_rules: list | None, style_profile: dict | None) -> list[str]:
+    """取使用者固定規則：新欄位優先，舊資料（塞在 style_profile 裡）兜底。"""
+    for source in (user_rules, (style_profile or {}).get("user_rules") if isinstance(style_profile, dict) else None):
+        if isinstance(source, list):
+            cleaned = [str(rule).strip() for rule in source if str(rule).strip()]
+            if cleaned:
+                return cleaned
+    return []
+
+
 def profile_to_text(profile: dict) -> str:
-    """把風格畫像攤平成改寫 prompt 可讀文字。"""
+    """把風格畫像攤平成改寫 prompt 可讀文字。使用者固定規則不在這裡——
+    它有更高優先級，由 build_polish_prompt 獨立成硬性規則區塊。"""
     if not profile:
         return "（尚無風格畫像）"
     labels = {
@@ -50,7 +61,6 @@ def profile_to_text(profile: dict) -> str:
         "person_and_stance": "人稱與立場",
         "unlike_author": "不像作者的寫法（避免）",
         "verbatim_anchors": "逐字模仿錨點",
-        "user_rules": "使用者固定規則",
     }
     lines: list[str] = []
     for key, label in labels.items():
@@ -120,6 +130,8 @@ async def extract_style_profile(
             model=settings.writing_style_model,
             max_tokens=3000,
             token_stats=token_stats,
+            # 訓練是同步 API、前端 timeout 120s；後端先放棄才能把 502 回給使用者
+            timeout_seconds=100.0,
         )
     except Exception as exc:
         logger.error("風格萃取 LLM 呼叫失敗: %s", exc)
@@ -131,15 +143,30 @@ async def extract_style_profile(
     return profile
 
 
+# 全形數字／百分比／分隔符轉半形，比對前先套用，避免「42%→42 %／４２％」這種
+# 純格式差異被判成資訊改動（誤殺會讓使用者白等一次重試甚至整次失敗）
+_NUMBER_NORMALIZE = str.maketrans("０１２３４５６７８９％，．", "0123456789%,.")
+
+
+def _normalize_number(token: str) -> str:
+    return re.sub(r"\s+", "", token).translate(_NUMBER_NORMALIZE)
+
+
 def _protected_items(text: str) -> dict[str, Counter[str]]:
     patterns = {
         "網址": r"https?://[^\s<>)]+",
         "書名": r"《[^》\n]+》",
         "行內程式碼": r"(?<!`)`[^`\n]+`(?!`)",
         "註腳": r"\[(?:\^)?\d+\]",
-        "數字或百分比": r"(?<![\w\[])\d+(?:[,.]\d+)*(?:\s*%)?",
+        # lookbehind 不用 \w：\w 含中文，會讓「有42%」這種緊貼漢字的數字漏計，
+        # 模型加減一個空格就造成計數不一致的誤殺
+        "數字或百分比": r"(?<![0-9０-９A-Za-z_\[])\d+(?:[,.，．]\d+)*(?:\s*[%％])?",
     }
-    return {name: Counter(re.findall(pattern, text)) for name, pattern in patterns.items()}
+    items = {name: Counter(re.findall(pattern, text)) for name, pattern in patterns.items()}
+    items["數字或百分比"] = Counter(
+        _normalize_number(token) for token in items["數字或百分比"].elements()
+    )
+    return items
 
 
 def _heading_levels(text: str) -> list[int]:
@@ -197,6 +224,7 @@ async def polish_draft(
     draft_content: str,
     sample_text: str = "",
     mode: str = "faithful",
+    user_rules: list[str] | None = None,
     token_stats: dict | None = None,
 ) -> str | None:
     """以忠實或強風格模式改寫；保護檢查兩次失敗就回 None。"""
@@ -217,33 +245,47 @@ async def polish_draft(
             model=settings.writing_style_model,
             max_tokens=max_out,
             token_stats=token_stats,
+            # 潤飾是同步 API、前端在等；不能吃全域 1800s 預設，否則前端早已斷線、
+            # 後端還在跑並默默覆寫草稿（frontend/lib/api.ts 的 timeout 依此推算）
+            timeout_seconds=settings.writing_style_call_timeout_seconds,
         )
         return _clean_markdown_output(result)
 
-    candidate = ""
+    first = ""
     try:
-        candidate = await call(build_polish_prompt(profile_text, content, examples, mode))
+        first = await call(build_polish_prompt(profile_text, content, examples, mode, user_rules=user_rules))
     except Exception as exc:
         logger.error("風格潤飾第一次呼叫失敗: %s", exc)
 
-    if mode == "strong" and candidate:
+    # 強風格：聲音校對優先；它若弄壞保護項目，退回第一次改寫，別白燒一次重試
+    candidates = []
+    if mode == "strong" and first:
         try:
             reviewed = await call(
-                build_voice_review_prompt(profile_text, examples, content, candidate)
+                build_voice_review_prompt(profile_text, examples, content, first, user_rules=user_rules)
             )
             if reviewed:
-                candidate = reviewed
+                candidates.append(reviewed)
         except Exception as exc:
             logger.error("強風格聲音校對失敗，改驗證第一次改寫: %s", exc)
+    if first:
+        candidates.append(first)
 
-    issues = validate_polished_draft(content, candidate)
-    if not issues:
-        return candidate
+    issues = ["輸出為空"]
+    for index, candidate in enumerate(candidates):
+        issues = validate_polished_draft(content, candidate)
+        if not issues:
+            if index > 0:
+                logger.warning("聲音校對輸出未通過內容保護，退回第一次改寫")
+            return candidate
 
     logger.warning("風格潤飾未通過內容保護，重試一次：%s", "；".join(issues))
     try:
         retried = await call(
-            build_polish_prompt(profile_text, content, examples, mode, retry_issues=issues)
+            build_polish_prompt(
+                profile_text, content, examples, mode,
+                retry_issues=issues, user_rules=user_rules,
+            )
         )
     except Exception as exc:
         logger.error("風格潤飾保護性重試失敗: %s", exc)

@@ -26,18 +26,41 @@ def _now() -> str:
     return datetime.utcnow().isoformat()
 
 
+def _migrate_legacy_rules(style: WritingStyle) -> None:
+    """把舊資料塞在 style_profile 裡的 user_rules 搬到獨立欄位。
+
+    順手清掉「只剩 user_rules 的假畫像」：舊版把規則寫進 profile，會讓從沒訓練過的
+    風格看起來已訓練（style_profile 變 truthy）。讀取時就地修正；之後任何一次
+    commit 會把修正持久化，純讀取時修正只活在回應中，無副作用。
+    """
+    profile = style.style_profile if isinstance(style.style_profile, dict) else None
+    if profile is None or "user_rules" not in profile:
+        return
+    legacy = profile.get("user_rules")
+    if not style.user_rules and isinstance(legacy, list):
+        cleaned = [str(rule).strip() for rule in legacy if str(rule).strip()]
+        if cleaned:
+            style.user_rules = cleaned
+    rest = {key: value for key, value in profile.items() if key != "user_rules"}
+    style.style_profile = rest or None
+
+
 async def _get_or_404(db: AsyncSession, style_id: str) -> WritingStyle:
     result = await db.execute(select(WritingStyle).where(WritingStyle.id == style_id))
     style = result.scalar_one_or_none()
     if not style:
         raise HTTPException(status_code=404, detail="Writing style not found")
+    _migrate_legacy_rules(style)
     return style
 
 
 @router.get("", response_model=list[WritingStyleOut])
 async def list_styles(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(WritingStyle).order_by(WritingStyle.created_at.desc()))
-    return list(result.scalars().all())
+    styles = list(result.scalars().all())
+    for style in styles:
+        _migrate_legacy_rules(style)
+    return styles
 
 
 @router.post("", response_model=WritingStyleOut)
@@ -77,9 +100,8 @@ async def update_style(style_id: str, payload: WritingStyleUpdate, db: AsyncSess
         style.readiness = 0.0
         style.readiness_note = None
     if payload.user_rules is not None:
-        profile = dict(style.style_profile) if isinstance(style.style_profile, dict) else {}
-        profile["user_rules"] = [rule.strip() for rule in payload.user_rules if rule.strip()]
-        style.style_profile = profile
+        # 獨立欄位，不碰 style_profile：未訓練的風格不會因此被誤標成已訓練
+        style.user_rules = [rule.strip() for rule in payload.user_rules if rule.strip()]
     style.updated_at = _now()
     await db.commit()
     await db.refresh(style)
@@ -116,11 +138,8 @@ async def train_style(style_id: str, db: AsyncSession = Depends(get_db)):
     if not profile:
         raise HTTPException(status_code=502, detail="風格萃取失敗，請稍後再試")
 
-    # 固定規則由使用者決定，不讓重新訓練時被模型產生的空陣列洗掉。
-    old_profile = style.style_profile if isinstance(style.style_profile, dict) else {}
-    old_rules = old_profile.get("user_rules")
-    if old_rules:
-        profile["user_rules"] = old_rules
+    # 固定規則存獨立欄位（user_rules），畫像裡不留模型臆測的規則。
+    profile.pop("user_rules", None)
 
     confidence = profile.get("confidence", 0)
     try:

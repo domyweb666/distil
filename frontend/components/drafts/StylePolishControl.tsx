@@ -10,7 +10,8 @@ const LAST_MODE_KEY = "distil.lastStyleMode";
 export type StylePolishMode = "faithful" | "strong";
 
 /** 依草稿字數估潤飾秒數：潤飾是整篇重寫，輸出越長、LLM 生成越久，所以隨字數線性成長。
- *  取保守偏高值，讓進度條不會太早卡在 95%。上限貼近後端 180 秒 timeout。 */
+ *  取保守偏高值，讓進度條不會太早卡在 95%。這只是 ETA 顯示用的估值，
+ *  實際斷線時限在 api.ts 的 applyStyle timeout（依後端單次呼叫上限推算）。 */
 export function estimatePolishSeconds(content: string | null | undefined): number {
   const chars = (content ?? "").trim().length;
   return Math.min(160, Math.max(20, Math.round(chars / 22) + 12));

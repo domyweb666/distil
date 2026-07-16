@@ -74,7 +74,7 @@ export default function WritingStylesPage() {
     if (selected && loadedIdRef.current !== selected.id) {
       setNameInput(selected.name ?? "");
       setSampleInput(selected.sample_text ?? "");
-      setRulesInput((selected.style_profile?.user_rules ?? []).join("\n"));
+      setRulesInput((selected.user_rules ?? []).join("\n"));
       loadedIdRef.current = selected.id;
     }
   }, [selected]);
@@ -229,7 +229,10 @@ export default function WritingStylesPage() {
                   <textarea
                     value={rulesInput}
                     onChange={(e) => setRulesInput(e.target.value)}
-                    onBlur={() => saveRules(rulesInput)}
+                    // 只在內容真的變了才存，避免點進點出就發 PATCH
+                    onBlur={() => {
+                      if (selected && rulesInput.trim() !== (selected.user_rules ?? []).join("\n")) saveRules(rulesInput);
+                    }}
                     placeholder={"每行一條，例如：\n不用破折號\n不要用「值得注意的是」\n結尾不要硬下金句"}
                     className="w-full bg-transparent outline-none resize-y leading-relaxed"
                     style={{ minHeight: 88, fontSize: 13, color: "var(--ink-2)" }}
