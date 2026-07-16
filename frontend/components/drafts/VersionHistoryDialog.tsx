@@ -7,9 +7,9 @@ import { formatAgo } from "@/lib/time";
 
 const TYPE_LABEL: Record<string, string> = {
   ai_generated: "AI 生成",
-  user_edit: "手動編輯",
-  before_style_polish: "風格潤飾前",
-  before_restore: "還原前",
+  user_edit: "編輯存檔",
+  before_style_polish: "潤飾前備份",
+  before_restore: "還原前備份",
 };
 
 /** 潤飾前的快照是「原稿備份」，不是潤飾成品——標籤必須寫成「套用○○前」，
@@ -84,7 +84,7 @@ export function VersionHistoryDialog({
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
           <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--accent)" }}>history</span>
           <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>版本歷史</div>
-          <div className="text-[11px] ml-auto" style={{ color: "var(--ink-4)" }}>還原到任一版</div>
+          <div className="text-[11px] ml-auto" style={{ color: "var(--ink-4)" }}>還原前會自動備份，可放心試</div>
           <button
             onClick={onClose}
             className="ml-1 w-7 h-7 flex items-center justify-center rounded-md hover:bg-black/5"
@@ -108,7 +108,7 @@ export function VersionHistoryDialog({
             <div className="text-[12.5px] py-8 text-center leading-relaxed" style={{ color: "var(--ink-3)" }}>
               還沒有版本紀錄。
               <br />
-              風格潤飾、手動儲存後就會在這裡留下可還原的快照。
+              AI 生成、編輯、潤飾、還原時都會自動留下可還原的快照。
             </div>
           ) : (
             <div className="flex flex-col gap-2">

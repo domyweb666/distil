@@ -1024,6 +1024,8 @@ async def restore_version(draft_id: str, version_id: str, db: AsyncSession = Dep
     # 還原
     draft.title = version.title
     draft.content = version.content
+    # 還原也是一次內容變更，不更新的話列表排序與「更新時間」會停在舊時間
+    draft.updated_at = datetime.utcnow().isoformat()
     await db.commit()
     await db.refresh(draft)
 
