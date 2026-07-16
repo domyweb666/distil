@@ -202,6 +202,29 @@ def test_content_protection_ignores_added_numbers():
     assert not service.validate_polished_draft(original, rewritten)
 
 
+def test_extraction_prompt_uses_long_rhythm_anchors():
+    """對齊 my voice：錨點是 20-80 字的節奏原句，語氣零件直接抄原文用字。"""
+    from app.services.ai.writing_style_prompts import STYLE_EXTRACTION_PROMPT
+
+    assert "每段 20-80 字" in STYLE_EXTRACTION_PROMPT
+    assert "直接抄原文用字" in STYLE_EXTRACTION_PROMPT
+    assert "分散取自樣本的不同位置" in STYLE_EXTRACTION_PROMPT
+
+
+def test_anti_ai_rules_prefer_full_skill_file_with_fallback(tmp_path, monkeypatch):
+    from app.services.ai import writing_style_prompts as prompts
+
+    # 指到存在的檔案 → 用完整版
+    full = tmp_path / "anti.md"
+    full.write_text("# 完整版守則\n測試內容", encoding="utf-8")
+    monkeypatch.setenv("DISTIL_ANTI_AI_PATH", str(full))
+    assert "完整版守則" in prompts.anti_ai_voice_rules()
+
+    # 指到不存在的路徑 → 退回內建縮減版
+    monkeypatch.setenv("DISTIL_ANTI_AI_PATH", str(tmp_path / "missing.md"))
+    assert prompts.anti_ai_voice_rules() == prompts.ANTI_AI_VOICE_RULES
+
+
 def test_strong_mode_prompt_allows_restructure_and_arbitrates_conflicts():
     from app.services.ai.writing_style_prompts import build_polish_prompt, build_voice_review_prompt
 

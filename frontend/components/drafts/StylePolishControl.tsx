@@ -127,9 +127,9 @@ export function StylePolishControl({
           disabled={!canRun}
           className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5 whitespace-nowrap"
           style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
-          title={current ? `${mode === "strong" ? "強風格二次校對" : "忠實改寫"}：${current.name}` : "先選一個風格"}
+          title={current ? `用「${current.name}」${mode === "strong" ? "大幅改寫＋聲音校對" : "保守調整說法與節奏"}` : "先選一個風格"}
         >
-          {applying ? `潤飾中…約 ${remainSec}s` : mode === "strong" ? "強風格潤飾" : "風格潤飾"}
+          {applying ? `潤飾中…約 ${remainSec}s` : mode === "strong" ? "強風格改寫" : "保守改寫"}
         </button>
       </div>
 
@@ -189,24 +189,26 @@ export function StylePolishControl({
                 );
               })}
               <div className="hairline-t mx-3 mt-1 pt-2 pb-2">
-                <div className="mb-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>改寫強度</div>
+                {/* 「強風格」是改寫強度不是風格名——描述直接寫在選項裡，
+                    用語對齊 my voice（保守改寫／強風格），避免跟上面的風格清單混淆 */}
+                <div className="mb-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>改多大（兩種都會換成上面選的風格）</div>
                 <div className="grid grid-cols-2 gap-1">
                   {([
-                    ["faithful", "忠實", "一次改寫，保留原段落"],
-                    ["strong", "強風格", "再做一次聲音校對"],
-                  ] as const).map(([value, label, title]) => (
+                    ["faithful", "保守改寫", "段落不動，只調說法與節奏"],
+                    ["strong", "強風格", "可重排段落，帶舊文再校一次"],
+                  ] as const).map(([value, label, desc]) => (
                     <button
                       key={value}
                       onClick={() => selectMode(value)}
-                      className="rounded-md px-2 py-1.5 text-[11.5px]"
+                      className="rounded-md px-2 py-1.5 text-left"
                       style={{
                         color: mode === value ? "var(--accent)" : "var(--ink-3)",
                         background: mode === value ? "var(--accent-soft)" : "var(--canvas-dim)",
                         border: `1px solid ${mode === value ? "var(--accent)" : "var(--line-2)"}`,
                       }}
-                      title={title}
                     >
-                      {label}
+                      <div className="text-[11.5px] font-medium">{label}</div>
+                      <div className="text-[9.5px] leading-tight mt-0.5" style={{ color: "var(--ink-4)" }}>{desc}</div>
                     </button>
                   ))}
                 </div>
