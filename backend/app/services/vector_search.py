@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 async def find_similar_notes(
     db: AsyncSession,
     embedding: list[float],
-    exclude_id: str,
+    exclude_id: str | None = None,
     threshold: float = 0.55,
     top_k: int = 10,
 ) -> list[dict]:
@@ -33,13 +33,14 @@ async def find_similar_notes(
             Note.summary,
             Note.embedding.cosine_distance(embedding).label("distance")
         )
-        .where(Note.id != exclude_id)
         .where(Note.embedding.isnot(None))
         .where(Note.embedding.cosine_distance(embedding) <= max_distance)
         .order_by(Note.embedding.cosine_distance(embedding))
         .limit(top_k)
     )
-    
+    if exclude_id:
+        query = query.where(Note.id != exclude_id)
+
     result = await db.execute(query)
     rows = result.fetchall()
 

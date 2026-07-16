@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
+import uuid
 from collections import defaultdict
+from datetime import datetime
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +27,11 @@ MAX_SEARCH_QUERIES = 6
 MAX_CANDIDATE_NOTES = 30
 MAX_NOTES_PER_ANGLE = 12
 MAX_NOTES_IN_ARTICLE = 20
+# 外部材料進 prompt 的上限。輸入框收 30k 字，但只有前 MAX_SOURCE_CHARS 字會餵給
+# 角度分析與文章生成（前端有同步標註，別讓截斷變成靜默行為）。
+# 搜尋短語展開只需要題意，取更短的前段就夠（省 token）。
+MAX_SOURCE_CHARS = 10_000
+MAX_SOURCE_CHARS_FOR_QUERIES = 5_000
 
 
 SEARCH_QUERY_PROMPT = """\
@@ -160,12 +168,13 @@ def _parse_angles(raw: str | None, allowed_note_ids: set[str]) -> list[dict]:
 async def _expand_search_queries(topic: str, source_text: str, token_stats: dict) -> list[str]:
     prompt = SEARCH_QUERY_PROMPT.format(
         topic=_clean_text(topic, 1000),
-        source_text=_clean_text(source_text, 5000) or "（無）",
+        source_text=_clean_text(source_text, MAX_SOURCE_CHARS_FOR_QUERIES) or "（無）",
     )
+    # 拆搜尋短語是純機械任務，api 模式走 low 檔就夠（Claude Code 模式忽略 tier）
     raw = await run_once(
         prompt,
         model=None,
-        tier="high",
+        tier="low",
         max_tokens=900,
         token_stats=token_stats,
     )
@@ -176,13 +185,15 @@ async def _retrieve_notes(db: AsyncSession, queries: list[str]) -> list[dict]:
     scores: dict[str, float] = defaultdict(float)
     hits: dict[str, int] = defaultdict(int)
 
-    for query in queries:
-        embedding = await generate_embedding(query)
+    # embedding 是外部 API 呼叫、佔掉檢索的大半延遲，先一次並行取完；
+    # DB 查詢共用同一個 AsyncSession，不能並行，維持逐一執行（本地 SQLite 很快）。
+    embeddings = await asyncio.gather(*(generate_embedding(query) for query in queries))
+
+    for query, embedding in zip(queries, embeddings):
         if embedding:
             similar = await find_similar_notes(
                 db,
                 embedding=embedding,
-                exclude_id="00000000-0000-0000-0000-000000000000",
                 threshold=0.35,
                 top_k=10,
             )
@@ -191,6 +202,8 @@ async def _retrieve_notes(db: AsyncSession, queries: list[str]) -> list[dict]:
                 scores[note_id] = max(scores[note_id], float(item.get("similarity") or 0.0))
                 hits[note_id] += 1
 
+        # 關鍵字補位只掃 title/summary：raw_content 的 %整句% 全表掃描幾乎不會命中，
+        # 筆記多的時候每個 query 都是一次全表掃，純付出沒回報
         keyword = query.strip()[:100]
         if keyword:
             result = await db.execute(
@@ -199,7 +212,6 @@ async def _retrieve_notes(db: AsyncSession, queries: list[str]) -> list[dict]:
                 .where(or_(
                     Note.title.ilike(f"%{keyword}%"),
                     Note.summary.ilike(f"%{keyword}%"),
-                    Note.raw_content.ilike(f"%{keyword}%"),
                 ))
                 .limit(10)
             )
@@ -259,7 +271,7 @@ async def explore_topic(
     raw = await run_once(
         ANGLE_PROMPT.format(
             topic=_clean_text(topic, 1000),
-            source_text=_clean_text(source_text, 5000) or "（無）",
+            source_text=_clean_text(source_text, MAX_SOURCE_CHARS) or "（無）",
             notes_text=notes_text,
         ),
         model=None,
@@ -327,7 +339,7 @@ async def generate_topic_article(
         angle_title=_clean_text(angle_title, 500),
         angle_thesis=_clean_text(angle_thesis, 1500),
         instructions=_clean_text(instructions, 1500) or "（無）",
-        source_text=_clean_text(source_text, 6000) or "（無）",
+        source_text=_clean_text(source_text, MAX_SOURCE_CHARS) or "（無）",
         notes_text=notes_text,
         word_min=settings.draft_word_target_min,
         word_max=settings.draft_word_target_max,
@@ -344,6 +356,163 @@ async def generate_topic_article(
         return None
     title, content = _extract_title_and_body(raw)
     return {"title": title, "content": content}
+
+
+# ──────────────────────────────────────────────
+# 背景生成 job（與其他 draft pipeline 一致：asyncio task + SSE 通知）
+# ──────────────────────────────────────────────
+#
+# API 端點入列即回，長時間的 LLM 呼叫在背景跑完後：
+#   成功 → 廣播 article_ready（沿用既有 toast/banner），附 job_id 讓寫作頁對得上號
+#   失敗 → 廣播 topic_draft_failed，附人話錯誤訊息
+# job 註冊表純記憶體、重啟歸零 — 只為讓前端輪詢兜底（SSE 斷線時），不是持久統計。
+
+_JOBS: dict[str, dict] = {}
+_MAX_JOBS = 50
+
+
+def create_generation_job(label: str) -> str:
+    job_id = uuid.uuid4().hex
+    _JOBS[job_id] = {
+        "status": "running",
+        "label": label,
+        "draft_id": None,
+        "title": None,
+        "error": None,
+        "created_at": datetime.utcnow().isoformat(),
+    }
+    # 只留最近 _MAX_JOBS 筆，避免長期執行下無限成長
+    while len(_JOBS) > _MAX_JOBS:
+        _JOBS.pop(next(iter(_JOBS)))
+    return job_id
+
+
+def get_generation_job(job_id: str) -> dict | None:
+    job = _JOBS.get(job_id)
+    return dict(job) if job else None
+
+
+async def _persist_topic_draft(
+    *,
+    generated: dict,
+    topic: str,
+    source_text: str,
+    angle_title: str,
+    angle_thesis: str,
+    notes: list[dict],
+) -> tuple[str, str]:
+    """把生成結果寫成 Draft + DraftVersion，回傳 (draft_id, title)。"""
+    from app.db.session import AsyncSessionLocal
+    from app.models.draft import Draft
+    from app.models.draft_version import DraftVersion
+
+    now = datetime.utcnow().isoformat()
+    content = generated["content"] + "\n\n" + build_source_section(notes)
+    async with AsyncSessionLocal() as db:
+        draft = Draft(
+            cluster_id=None,
+            title=generated["title"],
+            content=content,
+            draft_type="article",
+            status="generated",
+            meta={
+                "origin": "topic_writer",
+                "topic": topic,
+                "source_text": source_text[:10_000],
+                "angle_title": angle_title,
+                "angle_thesis": angle_thesis,
+                "note_ids": [note["id"] for note in notes],
+            },
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(draft)
+        await db.flush()
+        db.add(DraftVersion(
+            draft_id=draft.id,
+            title=draft.title,
+            content=draft.content,
+            version_type="ai_generated",
+        ))
+        await db.commit()
+        return str(draft.id), draft.title
+
+
+async def run_generation_job(
+    job_id: str,
+    *,
+    topic: str,
+    source_text: str,
+    angle_title: str,
+    angle_thesis: str,
+    instructions: str,
+    notes: list[dict],
+) -> None:
+    """背景生成一篇主題文章。所有例外在此收斂成 job 狀態 + SSE 事件，不往外拋。"""
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+    from app.services.notifications import notification_manager
+    from app.services.token_tracker import token_tracker
+    from app.workers import queue_manager
+
+    marker = f"topic-writer:{job_id}"
+    queue_manager.mark_topic_generating(marker, angle_title or topic)
+    error_message: str | None = None
+    try:
+        stats: dict = {}
+        generated = await generate_topic_article(
+            topic=topic,
+            source_text=source_text,
+            angle_title=angle_title,
+            angle_thesis=angle_thesis,
+            instructions=instructions,
+            notes=notes,
+            token_stats=stats,
+        )
+        if stats:
+            token_tracker.record("draft", stats)
+        if not generated or not (generated.get("content") or "").strip():
+            error_message = "文章生成失敗：AI 沒有回傳內容，請稍後再試"
+        else:
+            draft_id, title = await _persist_topic_draft(
+                generated=generated,
+                topic=topic,
+                source_text=source_text,
+                angle_title=angle_title,
+                angle_thesis=angle_thesis,
+                notes=notes,
+            )
+            job = _JOBS.get(job_id)
+            if job is not None:
+                job.update(status="done", draft_id=draft_id, title=title)
+            queue_manager.bump_generated_session(1)
+            await notification_manager.broadcast({
+                "type": "article_ready",
+                "draft_id": draft_id,
+                "draft_type": "article",
+                "title": title,
+                "note_count": len(notes),
+                "origin": "topic_writer",
+                "job_id": job_id,
+            })
+            return
+    except ClaudeUsageLimitError:
+        error_message = "AI 額度已達上限，草稿沒有生成。請等額度重置後再試一次。"
+    except TimeoutError:
+        error_message = "生成超過時限而中止，草稿沒有生成。請稍後再試一次。"
+    except Exception as exc:  # noqa: BLE001 — 背景 task 不往外拋，全部收斂成 job 錯誤
+        logger.error("Topic writing job %s failed: %s", job_id, exc)
+        error_message = f"文章生成失敗：{exc}"
+    finally:
+        queue_manager.clear_topic_generating(marker)
+
+    job = _JOBS.get(job_id)
+    if job is not None:
+        job.update(status="failed", error=error_message)
+    await notification_manager.broadcast({
+        "type": "topic_draft_failed",
+        "job_id": job_id,
+        "message": error_message,
+    })
 
 
 def build_source_section(notes: list[dict]) -> str:

@@ -28,6 +28,7 @@ export function useNotifications() {
 
     const messages: Record<string, string> = {
       article_ready: `草稿已就緒：「${event.title || "新草稿"}」`,
+      topic_draft_failed: (event.message as string) || "主題寫作生成失敗",
       new_connection: "發現新的筆記連結",
       processing_complete: "筆記分析完成",
       error: "處理時發生錯誤",

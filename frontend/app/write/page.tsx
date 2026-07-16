@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -9,6 +9,11 @@ import {
   type TopicWritingExploreResult,
   type TopicWritingNote,
 } from "@/lib/api";
+
+// 後端 MAX_NOTES_IN_ARTICLE / MAX_SOURCE_CHARS 的前端鏡像：超過就先在這裡擋，
+// 不讓使用者按下生成才吃 422 或被靜默截斷
+const MAX_ARTICLE_NOTES = 20;
+const MAX_SOURCE_CHARS = 10_000;
 
 function Step({ number, label, active, done }: {
   number: number;
@@ -34,16 +39,18 @@ function Step({ number, label, active, done }: {
   );
 }
 
-function NoteCard({ note, selected, onToggle }: {
+function NoteCard({ note, selected, disabled, onToggle }: {
   note: TopicWritingNote;
   selected: boolean;
+  disabled: boolean;
   onToggle: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onToggle}
-      className="w-full text-left rounded-xl p-3.5 transition-colors"
+      disabled={disabled}
+      className="w-full text-left rounded-xl p-3.5 transition-colors disabled:opacity-45"
       style={{
         background: selected ? "var(--accent-soft)" : "var(--canvas)",
         border: `1px solid ${selected ? "var(--accent)" : "var(--line)"}`,
@@ -81,6 +88,8 @@ export default function TopicWritingPage() {
   const [selectedAngle, setSelectedAngle] = useState<TopicWritingAngle | null>(null);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
   const [thesis, setThesis] = useState("");
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [genError, setGenError] = useState<string | null>(null);
 
   const exploreMutation = useMutation({
     mutationFn: () => api.topicWriting.explore({ topic: topic.trim(), source_text: sourceText.trim() }),
@@ -92,6 +101,7 @@ export default function TopicWritingPage() {
     },
   });
 
+  // 入列即回：拿到 job_id 後靠 SSE + 輪詢等結果，HTTP 請求不再等整篇文章寫完
   const generateMutation = useMutation({
     mutationFn: () => api.topicWriting.generate({
       topic: topic.trim(),
@@ -101,8 +111,51 @@ export default function TopicWritingPage() {
       note_ids: Array.from(selectedNoteIds),
       instructions: instructions.trim(),
     }),
-    onSuccess: (data) => router.push(`/drafts#${data.draft_id}`),
+    onSuccess: (data) => {
+      setGenError(null);
+      setJobId(data.job_id);
+    },
   });
+
+  // 主要通知路徑：全域 SSE 扇出的 window 事件（AppShell 唯一連線）
+  useEffect(() => {
+    if (!jobId) return;
+    const onSse = (e: Event) => {
+      const data = (e as CustomEvent).detail as Record<string, unknown> & { type: string };
+      if (data.job_id !== jobId) return;
+      if (data.type === "article_ready" && data.draft_id) {
+        router.push(`/drafts#${data.draft_id}`);
+      } else if (data.type === "topic_draft_failed") {
+        setGenError(String(data.message || "文章生成失敗，請稍後再試"));
+        setJobId(null);
+      }
+    };
+    window.addEventListener("ainote:sse", onSse);
+    return () => window.removeEventListener("ainote:sse", onSse);
+  }, [jobId, router]);
+
+  // 兜底路徑：SSE 斷線時每 15 秒輪詢一次 job 狀態
+  useEffect(() => {
+    if (!jobId) return;
+    const timer = setInterval(async () => {
+      try {
+        const job = await api.topicWriting.jobStatus(jobId);
+        if (job.status === "done" && job.draft_id) {
+          router.push(`/drafts#${job.draft_id}`);
+        } else if (job.status === "failed") {
+          setGenError(job.error || "文章生成失敗，請稍後再試");
+          setJobId(null);
+        }
+      } catch (err) {
+        // 404 = 後端重啟、job 註冊表歸零；再輪詢也不會有結果
+        if (err instanceof Error && err.message.includes("找不到這個生成任務")) {
+          setGenError("後端已重啟，生成狀態遺失。請到草稿頁確認文章是否已生成。");
+          setJobId(null);
+        }
+      }
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [jobId, router]);
 
   const selectedNotes = useMemo(
     () => result?.notes.filter((note) => selectedNoteIds.has(note.id)) ?? [],
@@ -119,7 +172,7 @@ export default function TopicWritingPage() {
     setSelectedNoteIds((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else if (next.size < MAX_ARTICLE_NOTES) next.add(id);
       return next;
     });
   };
@@ -129,7 +182,14 @@ export default function TopicWritingPage() {
     setSelectedAngle(null);
     setSelectedNoteIds(new Set());
     setThesis("");
+    setInstructions("");
+    setGenError(null);
+    // 已入列的 job 不取消（後端會寫完並以全域 toast 通知），只停掉本頁追蹤，
+    // 避免使用者換題目寫到一半被舊 job 完成強制跳轉
+    setJobId(null);
   };
+
+  const isGenerating = generateMutation.isPending || jobId !== null;
 
   const phase = !result ? 1 : selectedAngle ? 3 : 2;
 
@@ -191,10 +251,16 @@ export default function TopicWritingPage() {
               value={sourceText}
               onChange={(event) => setSourceText(event.target.value)}
               rows={7}
+              maxLength={30_000}
               placeholder="可以貼新聞、文章片段、事件背景，或你剛看到的一段話……"
               className="w-full rounded-xl px-4 py-3 resize-y outline-none text-[13.5px]"
               style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.75 }}
             />
+            {sourceText.length > MAX_SOURCE_CHARS && (
+              <p className="mt-1.5 font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
+                目前 {sourceText.length.toLocaleString()} 字，AI 只會使用前 {MAX_SOURCE_CHARS.toLocaleString()} 字。
+              </p>
+            )}
 
             {exploreMutation.error && (
               <p className="mt-3 text-[12px]" style={{ color: "oklch(0.52 0.18 25)" }}>
@@ -304,32 +370,46 @@ export default function TopicWritingPage() {
                 </div>
               )}
 
-              {generateMutation.error && (
+              {(genError || generateMutation.error) && (
                 <p className="mt-3 text-[11.5px]" style={{ color: "oklch(0.52 0.18 25)" }}>
-                  {(generateMutation.error as Error).message}
+                  {genError || (generateMutation.error as Error).message}
                 </p>
               )}
               <button
-                disabled={!thesis.trim() || selectedNoteIds.size === 0 || generateMutation.isPending}
+                disabled={!thesis.trim() || selectedNoteIds.size === 0 || isGenerating}
                 onClick={() => generateMutation.mutate()}
                 className="w-full mt-5 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-medium disabled:opacity-40"
                 style={{ background: "var(--ink)", color: "var(--paper)" }}
               >
-                <span className={`material-symbols-outlined ${generateMutation.isPending ? "animate-spin" : ""}`} style={{ fontSize: 16 }}>
-                  {generateMutation.isPending ? "progress_activity" : "edit_note"}
+                <span className={`material-symbols-outlined ${isGenerating ? "animate-spin" : ""}`} style={{ fontSize: 16 }}>
+                  {isGenerating ? "progress_activity" : "edit_note"}
                 </span>
-                {generateMutation.isPending ? "正在寫成文章……" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
+                {isGenerating ? "正在寫成文章……" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
               </button>
+              {isGenerating && (
+                <p className="mt-2.5 text-[11px]" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>
+                  長文可能需要幾分鐘。寫完會自動帶你到草稿；先去做別的事也行，完成時會跳通知。
+                </p>
+              )}
             </div>
 
             <div>
               <div className="mb-3">
                 <h3 className="font-serif text-[20px]" style={{ color: "var(--ink)" }}>這篇文章的素材</h3>
-                <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-4)" }}>點擊卡片可加入或排除。已選 {selectedNotes.length} 則。</p>
+                <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-4)" }}>
+                  點擊卡片可加入或排除。已選 {selectedNotes.length} / {MAX_ARTICLE_NOTES} 則。
+                  {selectedNotes.length >= MAX_ARTICLE_NOTES && "（已達上限，先移除再加入其他筆記）"}
+                </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {result.notes.map((note) => (
-                  <NoteCard key={note.id} note={note} selected={selectedNoteIds.has(note.id)} onToggle={() => toggleNote(note.id)} />
+                  <NoteCard
+                    key={note.id}
+                    note={note}
+                    selected={selectedNoteIds.has(note.id)}
+                    disabled={!selectedNoteIds.has(note.id) && selectedNoteIds.size >= MAX_ARTICLE_NOTES}
+                    onToggle={() => toggleNote(note.id)}
+                  />
                 ))}
               </div>
             </div>

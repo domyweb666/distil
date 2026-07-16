@@ -309,9 +309,14 @@ export const api = {
       fetchAPI<TopicWritingExploreResult>("/api/v1/topic-writing/explore", {
         method: "POST", body: JSON.stringify(body), timeoutMs: 180_000,
       }),
+    // 入列即回（背景生成 + SSE 通知），不再讓 HTTP 請求等整篇文章寫完
     generate: (body: TopicWritingGenerateInput) =>
       fetchAPI<TopicWritingGenerateResult>("/api/v1/topic-writing/generate", {
-        method: "POST", body: JSON.stringify(body), timeoutMs: 300_000,
+        method: "POST", body: JSON.stringify(body), timeoutMs: 30_000,
+      }),
+    jobStatus: (jobId: string) =>
+      fetchAPI<TopicWritingJobStatus>(`/api/v1/topic-writing/jobs/${jobId}`, {
+        timeoutMs: 15_000,
       }),
   },
   writingStyles: {
@@ -446,9 +451,17 @@ export type TopicWritingGenerateInput = TopicWritingExploreInput & {
 };
 
 export type TopicWritingGenerateResult = {
-  draft_id: string;
-  title: string;
+  job_id: string;
   note_count: number;
+};
+
+export type TopicWritingJobStatus = {
+  status: "running" | "done" | "failed";
+  label: string;
+  draft_id: string | null;
+  title: string | null;
+  error: string | null;
+  created_at: string;
 };
 
 export type ImportDroppedItem = { name: string; reason: string; label: string; detail: string };
