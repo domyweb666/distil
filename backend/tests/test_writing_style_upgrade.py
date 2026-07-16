@@ -90,9 +90,10 @@ def test_content_protection_tolerates_number_formatting_differences():
     assert any("數字或百分比" in issue for issue in issues)
 
 
-def test_apply_style_schema_defaults_to_faithful():
-    assert ApplyStyleIn(style_id="style-1").mode == "faithful"
-    assert ApplyStyleIn(style_id="style-1", mode="strong").mode == "strong"
+def test_apply_style_schema_defaults_to_strong():
+    """UI 只提供強風格（2026-07-17 拍板），API 預設值必須跟著是 strong。"""
+    assert ApplyStyleIn(style_id="style-1").mode == "strong"
+    assert ApplyStyleIn(style_id="style-1", mode="faithful").mode == "faithful"
     assert WritingStyleUpdate(user_rules=["不用破折號"]).user_rules == ["不用破折號"]
 
 

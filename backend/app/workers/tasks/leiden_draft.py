@@ -877,12 +877,15 @@ async def run_auto_generation(
     compilation_limit: int = 1,
     should_abort=None,
 ) -> dict:
-    """自動生成主流程（三階段，文章優先）。
+    """自動生成主流程（三型並行，按「各自就緒」推進；2026-07-17 拆掉全域閘門）。
 
-    Phase A：對『素材未被覆蓋』的成熟配對只生文章（chain=False），讓文章連續冒出來、節奏快。
-    Phase B：文章全部追平後，才對『有文章但缺分析』的配對補生 gap/contradiction/insight
-             （idempotent，可續生：上輪失敗的分析下輪會補上，不再永久漏掉）。
-    Phase C：文章與分析都追平後，對『子題文章達門檻且缺綜述/已過期』的領域補領域綜述。
+    每輪配額＝article_limit 篇文章＋analysis_limit 篇分析＋compilation_limit 篇綜述，
+    三型同輪混跑，共用 draft_generation_concurrency 並發上限：
+    Phase A：對『素材未被覆蓋』的成熟配對生文章（chain=False）。
+    Phase B：對『自己已有文章但缺分析』的配對補 gap/contradiction/insight——
+             按配對就緒即跑，不再等全部文章追平（過去 221 配對要等四十幾輪才見分析）。
+    Phase C：對『自己已完工（文章齊、真實分析齊）且缺綜述/已過期』的領域合綜述——
+             按領域就緒即跑；還在長文章或補分析的領域先排除，避免合了馬上過期重燒。
     分析的缺漏判定同樣走覆蓋率（covers_note_ids），Leiden 重建後不會因編號漂移
     把舊分析認成新配對的、也不會重複補生。
 
@@ -945,11 +948,13 @@ async def run_auto_generation(
     articles_made = sum((r or {}).get("articles", 0) for r in a_results if r)
     pairs_done = sum(1 for r in a_results if r and r.get("generated"))
 
-    # ── Phase B：文章追平後才補分析（可續生）──
+    # ── Phase B：按配對就緒補分析（可續生；不等其他配對的文章）──
+    # 候選迴圈本來就會跳過「自己還缺文章」的配對（含本輪剛生的，快照未反映、留到下輪），
+    # 所以拆掉全域「文章全部追平」閘門後，順序保證仍然成立。
     analyses_made = 0
     compilations_made = 0
     cands: list[tuple[int, int, set[str]]] = []
-    if len(need_article) - pairs_done <= 0 and not _aborted():
+    if not _aborted():
         for d, s, total, cov in cov_rows:
             if _pair_pending(total, cov, _marker(d, s), art_metaless, min_notes):
                 continue  # 還缺文章的配對不補分析（剛生的這輪 marker/meta 尚未反映，留到下輪）
@@ -990,21 +995,20 @@ async def run_auto_generation(
             if res:
                 analyses_made += len(res.get("generated", []))
 
-    # ── Phase C：文章與分析都追平後，補領域綜述（設計文件 P2）──
-    # 每輪最多 compilation_limit 篇；來源沒變的領域 up_to_date 便宜跳過、不燒 token，
-    # 所以穩定狀態下這段每輪只做一次唯讀掃描。文章還在追平時不合（合了馬上過期）。
-    # 閘門用「本輪 Phase B 沒有實際產出分析」判穩態，而非「cands 為空」：
-    # 無跨領域 peer 的配對 insight 永遠生不出來、會讓 cands 永遠非空，
-    # 過去 `not cands` 因此永久為 False、領域綜述一次都不會自動跑（2026-07-11 修）。
-    # analyses_made 只在真的落庫時累加（見 _generate_cross_domain_insight_for_pair 回傳 bool），
-    # 所以「有真實分析待補」時 >0 會讓路、待補清空後才補綜述。
-    if (compilation_limit > 0 and analyses_made == 0 and not usage_limited["hit"]
-            and not _aborted() and len(need_article) - pairs_done <= 0):
+    # ── Phase C：按領域就緒補綜述（設計文件 P2）──
+    # 每輪最多 compilation_limit 篇；來源沒變的領域 up_to_date 便宜跳過、不燒 token。
+    # 「就緒」＝該領域自己沒有待生的文章、也沒有真實待補的 gap/contradiction——
+    # 還在長的領域先排除，避免合了馬上過期重燒（全域「等全部追平」的閘門已拆）。
+    # 排除判定刻意不看 insight：無跨領域 peer 的配對 insight 永遠生不出來，
+    # 看了會讓那些領域永久卡住、綜述一次都不會自動跑（2026-07-11 同型教訓）。
+    pending_domains = {d for d, s in need_article}
+    pending_domains |= {d for d, s, missing in cands if missing & {"gap", "contradiction"}}
+    if compilation_limit > 0 and not usage_limited["hit"] and not _aborted():
         from app.workers.tasks.domain_synthesis import (
             generate_compilation_for_domain, pick_next_domain,
         )
         for _ in range(compilation_limit):
-            d_idx = await pick_next_domain()
+            d_idx = await pick_next_domain(exclude=pending_domains)
             if d_idx is None:
                 break
             res = await _guarded(

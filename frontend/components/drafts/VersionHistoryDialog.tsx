@@ -10,13 +10,13 @@ const TYPE_LABEL: Record<string, string> = {
   user_edit: "編輯存檔",
   before_style_polish: "潤飾前備份",
   before_restore: "還原前備份",
+  style_polished: "風格改寫成品",
 };
 
-/** 潤飾前的快照是「原稿備份」，不是潤飾成品——標籤必須寫成「套用○○前」，
- *  不然使用者會把它當成潤飾結果按還原，反而把成品蓋掉（2026-07-16 真實踩坑）。
- *  舊資料沒存 label 時退回泛稱。 */
+/** 潤飾「成品」直接以風格名命名（如「多米風格」）；「潤飾前備份」是原稿，
+ *  兩者分開存、分開命名，成品不會再被誤認或誤還原（2026-07-16 真實踩坑）。 */
 function badgeLabel(v: DraftVersionItem): string {
-  if (v.version_type === "before_style_polish" && v.label) return `套用「${v.label}」前`;
+  if (v.version_type === "style_polished" && v.label) return v.label;
   return TYPE_LABEL[v.version_type] ?? v.version_type;
 }
 
@@ -124,7 +124,13 @@ export function VersionHistoryDialog({
                       <span
                         className="chip shrink-0"
                         style={{ fontSize: 10.5, background: "var(--accent-soft)", color: "var(--accent)" }}
-                        title={v.version_type === "before_style_polish" && v.label ? `用「${v.label}」潤飾前的原文` : undefined}
+                        title={
+                          v.version_type === "style_polished" && v.label
+                            ? `用「${v.label}」改寫後的成品`
+                            : v.version_type === "before_style_polish" && v.label
+                              ? `用「${v.label}」改寫前的原文`
+                              : undefined
+                        }
                       >
                         {badgeLabel(v)}
                       </span>

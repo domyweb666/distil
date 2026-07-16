@@ -148,6 +148,20 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 
 ---
 
+### 自動生成排程：三型並行、各自就緒就跑（2026-07-17 拆掉全域閘門）
+
+`run_auto_generation` 每輪配額＝`draft_article_batch` 篇文章＋`draft_analysis_batch` 篇分析
+＋1 篇領域綜述，三型同輪混跑、共用 `draft_generation_concurrency` 並發上限：
+
+- 文章：素材未被覆蓋的成熟配對
+- 分析（缺漏/矛盾/連結）：**自己**已有文章的配對就補，不等其他配對追平
+- 領域綜述：**自己**完工（文章齊＋真實 gap/contradiction 齊）的領域就合；
+  還在長的領域進 `pick_next_domain(exclude=...)` 排除名單，避免早合馬上過期重燒。
+  排除判定刻意不看 insight（無跨領域 peer 的配對永遠生不出 insight，看了會永久卡住）
+
+舊版是全域三階段（分析要等 221 個配對的文章「全部」追平才開始），
+資源配比想調就動兩個 batch 旋鈕。smoke test 在 `tests/test_auto_generation_interleave.py`。
+
 ## 2.6 生成「開了卻不出文章」排查（2026-07-07 現場定案）
 
 症狀：自動生成開著、狀態顯示 running，但 done 長時間不動、無文章冒出。真因是**多重疊加**，排查 SOP 與旋鈕：
@@ -306,7 +320,9 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 `readiness = 0.5 × min(100, 樣本字數 / target_chars × 100) + 0.5 × Claude 回報的 confidence`。
 兩者都是 0–100，取加權平均。Claude 的 confidence 反映「特徵夠不夠鮮明、可否被模仿」，樣本量分反映「量夠不夠」。
 
-**endpoint 型態**（2026-07-17 改版）：訓練（`POST /writing-styles/{id}/train`）仍是同步等待 LLM；潤飾（`POST /drafts/{id}/apply-style`）改為入列即回（202）＋背景 asyncio task＋SSE 通知（`style_polish_done` / `style_polish_failed`），前端可用 `GET /drafts/apply-style/jobs/{job_id}` 輪詢兜底（純記憶體註冊表、重啟歸零）。同一篇草稿潤飾中再按會回 409。潤飾期間使用者若編輯過草稿，結果不套用（避免蓋掉新修改）。刻意不走 worker 狀態機，只用獨立 asyncio task（仿 topic_writer）。潤飾前會把原文存進 `draft_versions`（`version_type=before_style_polish`，label 前端顯示為「套用○○前」），可從版本歷史還原。
+**endpoint 型態**（2026-07-17 改版）：訓練（`POST /writing-styles/{id}/train`）仍是同步等待 LLM；潤飾（`POST /drafts/{id}/apply-style`）改為入列即回（202）＋背景 asyncio task＋SSE 通知（`style_polish_done` / `style_polish_failed`），前端可用 `GET /drafts/apply-style/jobs/{job_id}` 輪詢兜底（純記憶體註冊表、重啟歸零）。同一篇草稿潤飾中再按會回 409。潤飾期間使用者若編輯過草稿，結果不套用（避免蓋掉新修改）。刻意不走 worker 狀態機，只用獨立 asyncio task（仿 topic_writer）。
+
+**模式與版本**（2026-07-17 拍板）：UI 只提供強風格（`mode=strong`，改寫＋聲音校對兩段），`faithful` 僅保留為 API 相容選項、schema 預設已改 strong。潤飾成功會存兩版：`before_style_polish`（潤飾前原稿，徽章「潤飾前備份」）與 `style_polished`（成品，徽章直接顯示風格名），成品從此不再只活在下一個動作的備份裡。
 
 **固定規則與內容保護**（2026-07-16 改版）：使用者親訂的固定規則存 `writing_styles.user_rules` 獨立欄位（不在 `style_profile` 裡，重新訓練、整批換樣本都不會洗掉；舊資料讀取時自動搬遷），並在改寫與校對 prompt 中以「使用者硬性規則」區塊置頂，優先於畫像。內容保護（`validate_polished_draft`）比對網址/書名/數字/註腳/標題層級/清單數，數字比對前先正規化（全形轉半形、去空白），純格式差異不觸發重試；2026-07-17 起保護改單向——原文的保護項目不能遺失，但改寫新增的數字（「三個」→「3 個」）不罰，雙向相等會把正常改寫誤殺、逼模型愈改愈小。另外「輸出與原文完全相同」視為失敗（模型原樣吐回＝沒改寫，會觸發重試而不是默默寫回）。強風格的聲音校對若弄壞保護項目，先退回第一次改寫，不多燒重試呼叫。
 

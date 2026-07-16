@@ -215,7 +215,7 @@ async def test_run_auto_generation_phase_c_compiles_when_caught_up(monkeypatch):
 
     picked = {"n": 0}
 
-    async def fake_pick():
+    async def fake_pick(exclude=None):
         picked["n"] += 1
         return 7 if picked["n"] == 1 else None
 

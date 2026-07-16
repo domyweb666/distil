@@ -260,11 +260,17 @@ async def generate_compilation_for_domain(domain_idx: int, dry_run: bool = False
         _INFLIGHT_COMPILATIONS.discard(domain_idx)
 
 
-async def pick_next_domain() -> int | None:
-    """挑最值得合成的領域：達門檻且（沒綜述 or 已過期）者中，子題文章最多的。"""
+async def pick_next_domain(exclude: set[int] | None = None) -> int | None:
+    """挑最值得合成的領域：達門檻且（沒綜述 or 已過期）者中，子題文章最多的。
+
+    `exclude`：還沒完工的領域（文章或真實分析待生）——自動排程傳入，
+    避免對還在長的領域早合綜述、來源一變馬上過期又要重燒。
+    """
     status = await compilation_status()
+    skip = exclude or set()
     cands = [s for s in status
-             if s["eligible"] and (not s["compilation_draft_id"] or s["is_stale"])]
+             if s["domain_idx"] not in skip
+             and s["eligible"] and (not s["compilation_draft_id"] or s["is_stale"])]
     if not cands:
         return None
     return max(cands, key=lambda s: s["article_count"])["domain_idx"]

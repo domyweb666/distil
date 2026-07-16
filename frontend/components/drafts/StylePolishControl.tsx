@@ -6,8 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 const LAST_STYLE_KEY = "distil.lastStyleId";
-const LAST_MODE_KEY = "distil.lastStyleMode";
-export type StylePolishMode = "faithful" | "strong";
 
 /** 依草稿字數估潤飾秒數：潤飾是整篇重寫，輸出越長、LLM 生成越久，所以隨字數線性成長。
  *  取保守偏高值，讓進度條不會太早卡在 95%。這只是 ETA 顯示用的估值，
@@ -17,8 +15,8 @@ export function estimatePolishSeconds(content: string | null | undefined): numbe
   return Math.min(160, Math.max(20, Math.round(chars / 22) + 12));
 }
 
-/** 工具列上的「風格潤飾」控制：左側顯示當前風格（可下拉切換），右側按鈕直接用當前風格重寫。
- *  取代舊的「先開 dialog 才選風格」流程——多風格時隨時看得到、換得掉當前風格。 */
+/** 工具列上的「風格改寫」控制：左側顯示當前風格（可下拉切換），右側按鈕直接用當前風格重寫。
+ *  只有強風格一種力度（2026-07-17 使用者拍板拿掉保守改寫）：大幅改寫＋帶舊文聲音校對。 */
 export function StylePolishControl({
   applying,
   hasContent,
@@ -29,15 +27,14 @@ export function StylePolishControl({
   hasContent: boolean;
   /** 預估潤飾秒數，進度條照這個時間漸近推進（由草稿字數估） */
   etaSeconds?: number;
-  onApply: (styleId: string, mode: StylePolishMode) => void;
+  onApply: (styleId: string) => void;
 }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
-  const [mode, setMode] = useState<StylePolishMode>("faithful");
   const [menuOpen, setMenuOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [remainSec, setRemainSec] = useState(0);
   const initedRef = useRef(false);
-  const effectiveEta = mode === "strong" ? etaSeconds * 2 : etaSeconds;
+  const effectiveEta = etaSeconds * 2; // 強風格固定兩段（改寫＋聲音校對）
 
   const { data: styles } = useQuery({
     queryKey: ["writing-styles"],
@@ -52,10 +49,8 @@ export function StylePolishControl({
   useEffect(() => {
     if (!styles || initedRef.current) return;
     const stored = typeof window !== "undefined" ? window.localStorage.getItem(LAST_STYLE_KEY) : null;
-    const storedMode = typeof window !== "undefined" ? window.localStorage.getItem(LAST_MODE_KEY) : null;
     const pick = usable.find((s) => s.id === stored)?.id ?? usable[0]?.id ?? null;
     setCurrentId(pick);
-    if (storedMode === "strong" || storedMode === "faithful") setMode(storedMode);
     initedRef.current = true;
   }, [styles, usable]);
 
@@ -81,11 +76,6 @@ export function StylePolishControl({
     }, 300);
     return () => window.clearInterval(id);
   }, [applying, effectiveEta]);
-
-  const selectMode = (next: StylePolishMode) => {
-    setMode(next);
-    try { window.localStorage.setItem(LAST_MODE_KEY, next); } catch { /* 忽略 */ }
-  };
 
   const selectStyle = (id: string) => {
     setCurrentId(id);
@@ -123,13 +113,13 @@ export function StylePolishControl({
 
         {/* 直接用當前風格重寫 */}
         <button
-          onClick={() => current && onApply(current.id, mode)}
+          onClick={() => current && onApply(current.id)}
           disabled={!canRun}
           className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5 whitespace-nowrap"
+          title={current ? `用「${current.name}」大幅改寫＋聲音校對，原稿與成品都會存進版本歷史` : "先選一個風格"}
           style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
-          title={current ? `用「${current.name}」${mode === "strong" ? "大幅改寫＋聲音校對" : "保守調整說法與節奏"}` : "先選一個風格"}
         >
-          {applying ? `潤飾中…約 ${remainSec}s` : mode === "strong" ? "強風格改寫" : "保守改寫"}
+          {applying ? `改寫中…約 ${remainSec}s` : "改寫成我的風格"}
         </button>
       </div>
 
@@ -188,31 +178,6 @@ export function StylePolishControl({
                   </button>
                 );
               })}
-              <div className="hairline-t mx-3 mt-1 pt-2 pb-2">
-                {/* 「強風格」是改寫強度不是風格名——描述直接寫在選項裡，
-                    用語對齊 my voice（保守改寫／強風格），避免跟上面的風格清單混淆 */}
-                <div className="mb-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>改多大（兩種都會換成上面選的風格）</div>
-                <div className="grid grid-cols-2 gap-1">
-                  {([
-                    ["faithful", "保守改寫", "段落不動，只調說法與節奏"],
-                    ["strong", "強風格", "可重排段落，帶舊文再校一次"],
-                  ] as const).map(([value, label, desc]) => (
-                    <button
-                      key={value}
-                      onClick={() => selectMode(value)}
-                      className="rounded-md px-2 py-1.5 text-left"
-                      style={{
-                        color: mode === value ? "var(--accent)" : "var(--ink-3)",
-                        background: mode === value ? "var(--accent-soft)" : "var(--canvas-dim)",
-                        border: `1px solid ${mode === value ? "var(--accent)" : "var(--line-2)"}`,
-                      }}
-                    >
-                      <div className="text-[11.5px] font-medium">{label}</div>
-                      <div className="text-[9.5px] leading-tight mt-0.5" style={{ color: "var(--ink-4)" }}>{desc}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
               <div className="hairline-t mt-1 pt-1">
                 <Link
                   href="/writing-styles"

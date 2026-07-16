@@ -809,10 +809,12 @@ async def _run_style_polish_job(
                 if (draft.content or "") != original_content:
                     error_message = "草稿在潤飾期間被編輯過，為避免蓋掉你的修改，這次結果未套用，請再潤一次"
                 else:
-                    version_label = f"{style_name}（強風格）" if mode == "strong" else style_name
-                    await _save_version(db, draft, version_type="before_style_polish", label=version_label)
+                    # 潤飾前備份 + 潤飾成品各存一版：成品以風格名命名，之後不管怎麼
+                    # 還原、再潤飾，每一次的成品都找得回來（不再只活在下個動作的備份裡）
+                    await _save_version(db, draft, version_type="before_style_polish", label=style_name)
                     draft.content = styled
                     draft.updated_at = datetime.utcnow().isoformat()
+                    await _save_version(db, draft, version_type="style_polished", label=style_name)
                     await db.commit()
                     done_payload = {
                         "type": "style_polish_done",

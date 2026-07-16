@@ -1092,16 +1092,15 @@ export default function DraftsPage() {
   const styling = !!styleJob && styleJob.draftId === activeDraft?.id;
 
   const { mutate: applyStyle } = useMutation({
-    mutationFn: ({ styleId, mode }: { styleId: string; mode: "faithful" | "strong" }) =>
-      api.drafts.applyStyle(activeDraft!.id, styleId, mode),
-    onSuccess: (data, { mode }) => {
-      const eta = estimatePolishSeconds(activeDetail?.content) * (mode === "strong" ? 2 : 1);
-      const label = mode === "strong" ? "強風格改寫與聲音校對" : "風格重寫";
+    mutationFn: (styleId: string) =>
+      api.drafts.applyStyle(activeDraft!.id, styleId, "strong"),
+    onSuccess: (data) => {
+      const eta = estimatePolishSeconds(activeDetail?.content) * 2;
       setStyleJob({ jobId: data.job_id, draftId: data.draft_id });
-      showToast(`已開始${label}（預計約 ${eta} 秒），完成會通知；期間先不要編輯這篇`, undefined, 10000);
+      showToast(`已開始改寫與聲音校對（預計約 ${eta} 秒），完成會通知；期間先不要編輯這篇`, undefined, 10000);
     },
     onError: (e) => {
-      showToast(e instanceof Error ? e.message : "風格潤飾失敗");
+      showToast(e instanceof Error ? e.message : "風格改寫失敗");
     },
   });
 
@@ -1441,7 +1440,7 @@ export default function DraftsPage() {
                 applying={styling}
                 hasContent={!!(activeDetail?.content ?? "").trim()}
                 etaSeconds={estimatePolishSeconds(activeDetail?.content)}
-                onApply={(styleId, mode) => applyStyle({ styleId, mode })}
+                onApply={(styleId) => applyStyle(styleId)}
               />
 
               {/* 版本歷史 */}

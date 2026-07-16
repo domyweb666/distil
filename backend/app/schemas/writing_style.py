@@ -40,4 +40,5 @@ class AddSampleIn(BaseModel):
 
 class ApplyStyleIn(BaseModel):
     style_id: str
-    mode: Literal["faithful", "strong"] = "faithful"
+    # UI 已只提供強風格（2026-07-17 使用者拍板）；faithful 保留為 API 相容選項
+    mode: Literal["faithful", "strong"] = "strong"
