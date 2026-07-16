@@ -121,18 +121,19 @@ def test_legacy_rules_migration_moves_rules_and_cleans_fake_profile():
 @pytest.mark.asyncio
 async def test_strong_mode_runs_rewrite_then_voice_review(monkeypatch):
     original = "這是一段足夠長的原始內容，用來確認強風格模式確實先改寫，再進行第二次聲音校對，而且不會遺失原稿資訊。" * 2
+    rewritten = original + "改寫後的收尾句。"  # 有改寫、保護項目完好
     calls: list[str] = []
 
     async def fake_run(prompt, **kwargs):
         calls.append(prompt)
-        return original
+        return rewritten
 
     monkeypatch.setattr(service, "run_once", fake_run)
     result = await service.polish_draft(
         {"tone": "直接"}, original, sample_text="這是真實舊文。" * 1000, mode="strong"
     )
 
-    assert result == original
+    assert result == rewritten
     assert len(calls) == 2
     assert "第一次改寫" in calls[1]
     assert "真實舊文節錄" in calls[0]
@@ -141,7 +142,8 @@ async def test_strong_mode_runs_rewrite_then_voice_review(monkeypatch):
 @pytest.mark.asyncio
 async def test_strong_mode_falls_back_to_first_rewrite_when_review_breaks_protection(monkeypatch):
     original = "原稿有 42% 的資料，這段內容需要足夠長度，讓內容保護機制能正確判斷候選稿是否改動了受保護項目。" * 2
-    outputs = [original, original.replace("42%", "99%")]  # 第一次改寫 OK、聲音校對弄壞數字
+    rewritten = original + "改寫後的收尾句。"
+    outputs = [rewritten, rewritten.replace("42%", "99%")]  # 第一次改寫 OK、聲音校對弄壞數字
     calls: list[str] = []
 
     async def fake_run(prompt, **kwargs):
@@ -152,14 +154,15 @@ async def test_strong_mode_falls_back_to_first_rewrite_when_review_breaks_protec
     result = await service.polish_draft({"tone": "直接"}, original, mode="strong")
 
     # 退回第一次改寫，不燒第三次重試呼叫
-    assert result == original
+    assert result == rewritten
     assert len(calls) == 2
 
 
 @pytest.mark.asyncio
 async def test_validation_failure_retries_once_then_accepts(monkeypatch):
     original = "## 標題\n\n這份資料有 42% 的結果，而且這一段需要保留足夠長度，不能被模型任意截斷或改掉重要數字。" * 2
-    outputs = [original.replace("42%", "43%"), original]
+    rewritten = original + "改寫後的收尾句。"
+    outputs = [original.replace("42%", "43%"), rewritten]
     calls: list[str] = []
 
     async def fake_run(prompt, **kwargs):
@@ -169,9 +172,49 @@ async def test_validation_failure_retries_once_then_accepts(monkeypatch):
     monkeypatch.setattr(service, "run_once", fake_run)
     result = await service.polish_draft({"tone": "直接"}, original)
 
-    assert result == original
+    assert result == rewritten
     assert len(calls) == 2
     assert "上次輸出未通過內容保護" in calls[1]
+
+
+@pytest.mark.asyncio
+async def test_identical_output_counts_as_failure(monkeypatch):
+    """模型原樣吐回＝沒改寫：不能當成功寫回（2026-07-16「沒變化」踩坑防線）。"""
+    original = "這段內容夠長，用來確認模型把原文一字不動吐回來時，會觸發重試而不是被當成潤飾成功。" * 2
+    calls: list[str] = []
+
+    async def fake_run(prompt, **kwargs):
+        calls.append(prompt)
+        return original
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    result = await service.polish_draft({"tone": "直接"}, original)
+
+    assert result is None
+    assert len(calls) == 2
+    assert "輸出與原文完全相同" in calls[1]
+
+
+def test_content_protection_ignores_added_numbers():
+    """單向保護：原文的數字不能丟，但改寫多出來的數字（三個→3 個）不罰。"""
+    original = "研究指出有 42% 的人如此，其中三個案例特別明顯，內容長度需要足夠通過截短檢查。"
+    rewritten = "研究指出有 42% 的人如此，其中 3 個案例特別明顯，內容長度需要足夠通過截短檢查。"
+    assert not service.validate_polished_draft(original, rewritten)
+
+
+def test_strong_mode_prompt_allows_restructure_and_arbitrates_conflicts():
+    from app.services.ai.writing_style_prompts import build_polish_prompt, build_voice_review_prompt
+
+    strong = build_polish_prompt("畫像", "草稿", mode="strong")
+    assert "重新切分或合併" in strong
+    assert "調整句子先後" in strong
+    assert "思考推進方式" in strong
+    # 衝突裁決：作者舊文證明的破折號等習慣，優先於通用反 AI 規則
+    assert "以作者舊文證據與本人親訂規則優先" in strong
+
+    review = build_voice_review_prompt("畫像", "舊文", "草稿", "候選")
+    assert "不要只添加招牌詞" in review
+    assert "段落切分若已貼近作者節奏就保留" in review
 
 
 @pytest.mark.asyncio

@@ -300,15 +300,15 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 | `writing_style_model` | `claude-sonnet-4-6` | — | 萃取畫像與潤飾草稿的模型（見上表）。 |
 | `writing_style_target_chars` | `3000` | ≥ 500 | 視為「樣本量已足夠」的目標字數。進度的「樣本量分」以此為分母。 |
 | `writing_style_max_chars` | `20000` | 2000–60000 | 單次送進 LLM 的字數上限：樣本萃取超過則截斷、草稿潤飾超過則拒絕（不截使用者內容），防 token 暴衝。 |
-| `writing_style_call_timeout_seconds` | `240` | ≥ 30 | 潤飾單次 LLM 呼叫逾時（2026-07-16 新增）。潤飾是同步 API、前端在等回應，不能沿用全域 `claude_call_timeout_seconds`（1800s）——否則前端早已 timeout 報錯、後端還在跑並默默覆寫草稿。調高記得同步 `frontend/lib/api.ts` 的 `applyStyle` timeout（忠實 = 最壞 2 次呼叫、強風格 = 最壞 3 次：改寫＋聲音校對＋保護性重試，前端值要 > 次數 × 本值）。訓練那條（樣本萃取）另外硬編 100s，對齊前端 train 的 120s。 |
+| `writing_style_call_timeout_seconds` | `240` | ≥ 30 | 潤飾單次 LLM 呼叫逾時（2026-07-16 新增；2026-07-17 修正：`run_once` 在 claude_code 模式先前無聲忽略此參數、實際吃全域 1800s，已修）。潤飾已改背景 job + SSE，前端不再長等，此值只決定單次呼叫最多耗多久（忠實最壞 2 次、強風格最壞 3 次）。訓練那條（樣本萃取）另外硬編 100s，對齊前端 train 的 120s。 |
 
 **進度公式**（`writing_style_service.compute_readiness`）：
 `readiness = 0.5 × min(100, 樣本字數 / target_chars × 100) + 0.5 × Claude 回報的 confidence`。
 兩者都是 0–100，取加權平均。Claude 的 confidence 反映「特徵夠不夠鮮明、可否被模仿」，樣本量分反映「量夠不夠」。
 
-**同步 endpoint**：訓練（`POST /writing-styles/{id}/train`）與潤飾（`POST /drafts/{id}/apply-style`）都是同步等待 LLM，前端用長 timeout + loading。刻意不走背景 worker，避免碰 worker 狀態機。潤飾前會把原文存進 `draft_versions`（`version_type=before_style_polish`），可從版本歷史還原。
+**endpoint 型態**（2026-07-17 改版）：訓練（`POST /writing-styles/{id}/train`）仍是同步等待 LLM；潤飾（`POST /drafts/{id}/apply-style`）改為入列即回（202）＋背景 asyncio task＋SSE 通知（`style_polish_done` / `style_polish_failed`），前端可用 `GET /drafts/apply-style/jobs/{job_id}` 輪詢兜底（純記憶體註冊表、重啟歸零）。同一篇草稿潤飾中再按會回 409。潤飾期間使用者若編輯過草稿，結果不套用（避免蓋掉新修改）。刻意不走 worker 狀態機，只用獨立 asyncio task（仿 topic_writer）。潤飾前會把原文存進 `draft_versions`（`version_type=before_style_polish`，label 前端顯示為「套用○○前」），可從版本歷史還原。
 
-**固定規則與內容保護**（2026-07-16 改版）：使用者親訂的固定規則存 `writing_styles.user_rules` 獨立欄位（不在 `style_profile` 裡，重新訓練、整批換樣本都不會洗掉；舊資料讀取時自動搬遷），並在改寫與校對 prompt 中以「使用者硬性規則」區塊置頂，優先於畫像。內容保護（`validate_polished_draft`）比對網址/書名/數字/註腳/標題層級/清單數，數字比對前先正規化（全形轉半形、去空白），純格式差異不觸發重試；強風格的聲音校對若弄壞保護項目，先退回第一次改寫，不多燒重試呼叫。
+**固定規則與內容保護**（2026-07-16 改版）：使用者親訂的固定規則存 `writing_styles.user_rules` 獨立欄位（不在 `style_profile` 裡，重新訓練、整批換樣本都不會洗掉；舊資料讀取時自動搬遷），並在改寫與校對 prompt 中以「使用者硬性規則」區塊置頂，優先於畫像。內容保護（`validate_polished_draft`）比對網址/書名/數字/註腳/標題層級/清單數，數字比對前先正規化（全形轉半形、去空白），純格式差異不觸發重試；2026-07-17 起保護改單向——原文的保護項目不能遺失，但改寫新增的數字（「三個」→「3 個」）不罰，雙向相等會把正常改寫誤殺、逼模型愈改愈小。另外「輸出與原文完全相同」視為失敗（模型原樣吐回＝沒改寫，會觸發重試而不是默默寫回）。強風格的聲音校對若弄壞保護項目，先退回第一次改寫，不多燒重試呼叫。
 
 - **缺口聚合**（`GET /superclusters/{id}/gaps`）純讀現有 gap/contradiction draft，無旋鈕、不觸發生成。
 - **覆蓋盤點**走 on-demand（仿 learning-path），結果存 `superclusters.coverage_report`（JSON）。⚠️ supercluster rebuild 會重建領域、id 變動，coverage_report 隨之失效，屬預期行為——rebuild 後需重新觸發盤點。

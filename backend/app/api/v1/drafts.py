@@ -730,20 +730,135 @@ async def update_draft(draft_id: str, payload: DraftUpdate, db: AsyncSession = D
     return await _draft_to_out(draft, db)
 
 
-@router.post("/{draft_id}/apply-style", response_model=DraftOut)
+# ── 風格潤飾背景 job ─────────────────────────────────────
+# 早期版本在 request 內同步潤飾：強風格 2-3 次 LLM 呼叫動輒數分鐘，前端逾時斷線後
+# 後端還在跑並默默覆寫草稿，使用者以為「沒變化」（2026-07-16 真實踩坑）。
+# 改為入列即回 + SSE 通知（style_polish_done / style_polish_failed），
+# 前端另可用 /apply-style/jobs/{job_id} 輪詢兜底。註冊表純記憶體、重啟歸零。
+
+_STYLE_JOBS: dict[str, dict] = {}
+_MAX_STYLE_JOBS = 50
+
+
+def _create_style_job(draft_id: str, style_name: str, mode: str) -> str:
+    import uuid
+
+    job_id = uuid.uuid4().hex
+    _STYLE_JOBS[job_id] = {
+        "status": "running",
+        "draft_id": draft_id,
+        "style_name": style_name,
+        "mode": mode,
+        "error": None,
+        "created_at": datetime.utcnow().isoformat(),
+    }
+    while len(_STYLE_JOBS) > _MAX_STYLE_JOBS:
+        _STYLE_JOBS.pop(next(iter(_STYLE_JOBS)))
+    return job_id
+
+
+def _style_job_running_for(draft_id: str) -> bool:
+    return any(
+        job["draft_id"] == draft_id and job["status"] == "running"
+        for job in _STYLE_JOBS.values()
+    )
+
+
+async def _run_style_polish_job(
+    job_id: str, draft_id: str, style_id: str, mode: str
+) -> None:
+    """背景潤飾一篇草稿。所有例外收斂成 job 狀態 + SSE 事件，不往外拋。"""
+    from app.db.session import AsyncSessionLocal
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+    from app.services.ai.writing_style_service import effective_user_rules, polish_draft
+    from app.services.notifications import notification_manager
+
+    error_message: str | None = None
+    done_payload: dict | None = None
+    try:
+        # 讀資料就關 session：LLM 要跑數分鐘，不佔著連線
+        async with AsyncSessionLocal() as db:
+            draft = (await db.execute(select(Draft).where(Draft.id == draft_id))).scalar_one_or_none()
+            style = (await db.execute(select(WritingStyle).where(WritingStyle.id == style_id))).scalar_one_or_none()
+            if not draft or not style:
+                raise RuntimeError("草稿或風格已被刪除")
+            original_content = draft.content or ""
+            style_name = style.name or style_id[:8]
+            style_profile = style.style_profile
+            sample_text = style.sample_text or ""
+            user_rules = effective_user_rules(style.user_rules, style.style_profile)
+
+        # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
+        body, sources_block = _split_sources(original_content)
+        styled_body = await polish_draft(
+            style_profile,
+            body,
+            sample_text=sample_text,
+            mode=mode,
+            user_rules=user_rules,
+        )
+        if not styled_body:
+            error_message = "風格潤飾未通過內容保護或模型呼叫失敗，已保留原文"
+        else:
+            styled = f"{styled_body}\n\n{sources_block}" if sources_block else styled_body
+            async with AsyncSessionLocal() as db:
+                draft = (await db.execute(select(Draft).where(Draft.id == draft_id))).scalar_one_or_none()
+                if not draft:
+                    raise RuntimeError("草稿在潤飾期間被刪除")
+                # 潤飾期間使用者若編輯過，不能拿舊底稿的改寫結果蓋掉新修改
+                if (draft.content or "") != original_content:
+                    error_message = "草稿在潤飾期間被編輯過，為避免蓋掉你的修改，這次結果未套用，請再潤一次"
+                else:
+                    version_label = f"{style_name}（強風格）" if mode == "strong" else style_name
+                    await _save_version(db, draft, version_type="before_style_polish", label=version_label)
+                    draft.content = styled
+                    draft.updated_at = datetime.utcnow().isoformat()
+                    await db.commit()
+                    done_payload = {
+                        "type": "style_polish_done",
+                        "job_id": job_id,
+                        "draft_id": draft_id,
+                        "title": draft.title,
+                        "style_name": style_name,
+                        "mode": mode,
+                    }
+                    logger.info("風格潤飾完成：draft=%s style=%s", draft_id[:8], style_name)
+    except ClaudeUsageLimitError as exc:
+        error_message = str(exc) or "AI 額度已達上限，請等額度重置後再試一次"
+    except Exception as exc:  # noqa: BLE001 — 背景 task 例外沒人接，必須自己收斂
+        logger.error("風格潤飾背景 job 失敗：draft=%s: %s", draft_id[:8], exc, exc_info=True)
+        error_message = f"風格潤飾失敗：{exc}"
+
+    job = _STYLE_JOBS.get(job_id)
+    if done_payload:
+        if job is not None:
+            job.update(status="done")
+        await notification_manager.broadcast(done_payload)
+    else:
+        if job is not None:
+            job.update(status="failed", error=error_message)
+        await notification_manager.broadcast({
+            "type": "style_polish_failed",
+            "job_id": job_id,
+            "draft_id": draft_id,
+            "message": error_message or "風格潤飾失敗",
+        })
+
+
+@router.post("/{draft_id}/apply-style", status_code=202)
 async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = Depends(get_db)):
     """用指定風格重寫草稿內文：只換聲音、不動資訊。舊內容存進版本歷史可還原。
 
-    忠實模式呼叫一次；強風格模式再做一次聲音校對。前端以長 timeout + loading 呈現。
+    入列即回：潤飾在背景跑，完成後以 SSE 通知，前端可用 job_id 輪詢兜底。
     """
-    from app.services.ai.writing_style_service import effective_user_rules, polish_draft
-
     result = await db.execute(select(Draft).where(Draft.id == draft_id))
     draft = result.scalar_one_or_none()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
     if not (draft.content or "").strip():
         raise HTTPException(status_code=400, detail="草稿沒有內容可潤飾")
+    if _style_job_running_for(draft_id):
+        raise HTTPException(status_code=409, detail="這篇草稿已經在潤飾中，等它完成再試")
 
     style_result = await db.execute(
         select(WritingStyle).where(WritingStyle.id == payload.style_id)
@@ -757,31 +872,20 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
     if not any(key != "user_rules" and value for key, value in profile.items()):
         raise HTTPException(status_code=400, detail="此風格尚未訓練，請先在風格頁完成訓練")
 
-    # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
-    body, sources_block = _split_sources(draft.content)
-    styled_body = await polish_draft(
-        style.style_profile,
-        body,
-        sample_text=style.sample_text or "",
-        mode=payload.mode,
-        user_rules=effective_user_rules(style.user_rules, style.style_profile),
+    job_id = _create_style_job(draft_id, style.name or style.id[:8], payload.mode)
+    asyncio.create_task(
+        _run_style_polish_job(job_id, draft_id, payload.style_id, payload.mode),
+        name=f"style-polish-{job_id}",
     )
-    if not styled_body:
-        raise HTTPException(
-            status_code=502,
-            detail="風格潤飾未通過內容保護或模型呼叫失敗，已保留原文",
-        )
-    styled = f"{styled_body}\n\n{sources_block}" if sources_block else styled_body
+    return {"job_id": job_id, "draft_id": draft_id}
 
-    # 先存當前版本再覆寫，隨時可一鍵還原；label 記下這次用的風格名，前端徽章顯示
-    version_label = f"{style.name}（強風格）" if payload.mode == "strong" else style.name
-    await _save_version(db, draft, version_type="before_style_polish", label=version_label)
-    draft.content = styled
-    draft.updated_at = datetime.utcnow().isoformat()
-    await db.commit()
-    await db.refresh(draft)
-    logger.info("風格潤飾完成：draft=%s style=%s", draft_id[:8], (style.name or style.id[:8]))
-    return await _draft_to_out(draft, db)
+
+@router.get("/apply-style/jobs/{job_id}")
+async def style_job_status(job_id: str):
+    job = _STYLE_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="找不到這個潤飾任務（後端可能已重啟）")
+    return dict(job)
 
 
 # ── 選取段落的快速改寫（草稿頁「快速動作」）────────────────────────

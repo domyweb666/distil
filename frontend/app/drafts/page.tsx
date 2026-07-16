@@ -1086,42 +1086,98 @@ export default function DraftsPage() {
     }
   }, [applyUpdatedDraft, showToast]);
 
-  // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
-  const { mutate: applyStyle, isPending: styling } = useMutation({
+  // 風格潤飾：入列即回（202），後端背景跑；完成/失敗靠 SSE 通知，輪詢兜底。
+  // 早期同步版本會讓前端等好幾分鐘、逾時斷線後後端默默覆寫（使用者以為沒變化）。
+  const [styleJob, setStyleJob] = useState<{ jobId: string; draftId: string } | null>(null);
+  const styling = !!styleJob && styleJob.draftId === activeDraft?.id;
+
+  const { mutate: applyStyle } = useMutation({
     mutationFn: ({ styleId, mode }: { styleId: string; mode: "faithful" | "strong" }) =>
       api.drafts.applyStyle(activeDraft!.id, styleId, mode),
-    onMutate: ({ mode }) => {
+    onSuccess: (data, { mode }) => {
       const eta = estimatePolishSeconds(activeDetail?.content) * (mode === "strong" ? 2 : 1);
       const label = mode === "strong" ? "強風格改寫與聲音校對" : "風格重寫";
-      showToast(`正在${label}，預計約 ${eta} 秒⋯`, undefined, eta * 1000 + 5000);
-    },
-    onSuccess: async (updated) => {
-      const isActive = applyUpdatedDraft(updated);
-      // 潤飾期間已切到別篇：不搶編輯器，只提示已存好，回到那篇即是新內容
-      if (!isActive) {
-        showToast(`「${updated.title ?? "另一篇草稿"}」的風格潤飾已完成並儲存，可從「版本」還原`);
-        return;
-      }
-      // 撈出剛剛存的「風格潤飾前」快照，讓 toast 直接給一鍵還原
-      let undoId: string | null = null;
-      try {
-        const versions = await api.drafts.versions.list(updated.id);
-        undoId = versions.find((v) => v.version_type === "before_style_polish")?.id ?? null;
-      } catch { /* 撈不到版本就退化成純提示，仍可從「版本」還原 */ }
-      if (undoId) {
-        showToast(
-          "已用風格重寫整篇",
-          { label: "↩ 還原原文", run: () => undoToVersion(updated.id, undoId!) },
-          12000
-        );
-      } else {
-        showToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
-      }
+      setStyleJob({ jobId: data.job_id, draftId: data.draft_id });
+      showToast(`已開始${label}（預計約 ${eta} 秒），完成會通知；期間先不要編輯這篇`, undefined, 10000);
     },
     onError: (e) => {
       showToast(e instanceof Error ? e.message : "風格潤飾失敗");
     },
   });
+
+  // 潤飾完成：撈最新草稿刷新編輯器，並給一鍵還原
+  const finishStyleJob = useCallback(async (draftId: string) => {
+    setStyleJob(null);
+    let updated: Draft;
+    try {
+      updated = await api.drafts.get(draftId);
+    } catch {
+      qc.invalidateQueries({ queryKey: ["drafts"] });
+      showToast("風格潤飾已完成並儲存，重新整理後可見");
+      return;
+    }
+    const isActive = applyUpdatedDraft(updated);
+    // 潤飾期間已切到別篇：不搶編輯器，只提示已存好，回到那篇即是新內容
+    if (!isActive) {
+      showToast(`「${updated.title ?? "另一篇草稿"}」的風格潤飾已完成並儲存，可從「版本」還原`);
+      return;
+    }
+    // 撈出剛剛存的「潤飾前」快照，讓 toast 直接給一鍵還原
+    let undoId: string | null = null;
+    try {
+      const versions = await api.drafts.versions.list(updated.id);
+      undoId = versions.find((v) => v.version_type === "before_style_polish")?.id ?? null;
+    } catch { /* 撈不到版本就退化成純提示，仍可從「版本」還原 */ }
+    if (undoId) {
+      showToast(
+        "已用風格重寫整篇",
+        { label: "↩ 還原原文", run: () => undoToVersion(updated.id, undoId!) },
+        12000
+      );
+    } else {
+      showToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
+    }
+  }, [applyUpdatedDraft, qc, showToast, undoToVersion]);
+
+  // 主要通知路徑：全域 SSE 扇出的 window 事件（AppShell 唯一連線）
+  useEffect(() => {
+    if (!styleJob) return;
+    const onSse = (e: Event) => {
+      const data = (e as CustomEvent).detail as Record<string, unknown> & { type: string };
+      if (data.job_id !== styleJob.jobId) return;
+      if (data.type === "style_polish_done") {
+        void finishStyleJob(styleJob.draftId);
+      } else if (data.type === "style_polish_failed") {
+        setStyleJob(null);
+        showToast(String(data.message || "風格潤飾失敗"));
+      }
+    };
+    window.addEventListener("ainote:sse", onSse);
+    return () => window.removeEventListener("ainote:sse", onSse);
+  }, [styleJob, finishStyleJob, showToast]);
+
+  // 兜底路徑：SSE 斷線時每 15 秒輪詢一次 job 狀態
+  useEffect(() => {
+    if (!styleJob) return;
+    const timer = setInterval(async () => {
+      try {
+        const job = await api.drafts.styleJobStatus(styleJob.jobId);
+        if (job.status === "done") {
+          void finishStyleJob(styleJob.draftId);
+        } else if (job.status === "failed") {
+          setStyleJob(null);
+          showToast(job.error || "風格潤飾失敗");
+        }
+      } catch (err) {
+        // 404 = 後端重啟、job 註冊表歸零；再輪詢也不會有結果
+        if (err instanceof Error && err.message.includes("找不到這個潤飾任務")) {
+          setStyleJob(null);
+          showToast("後端已重啟，潤飾狀態遺失。可從「版本」確認這篇有沒有套用成功");
+        }
+      }
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [styleJob, finishStyleJob, showToast]);
 
   // 快速動作：對編輯器選取的段落做 AI 改寫，結果直接替換選取範圍
   const [quickActionRunning, setQuickActionRunning] = useState<string | null>(null);

@@ -12,10 +12,11 @@ const TYPE_LABEL: Record<string, string> = {
   before_restore: "還原前",
 };
 
-/** 潤飾前的快照直接秀套用的風格名（如「多米風格」），一眼看出這版是用哪個風格潤的；
+/** 潤飾前的快照是「原稿備份」，不是潤飾成品——標籤必須寫成「套用○○前」，
+ *  不然使用者會把它當成潤飾結果按還原，反而把成品蓋掉（2026-07-16 真實踩坑）。
  *  舊資料沒存 label 時退回泛稱。 */
 function badgeLabel(v: DraftVersionItem): string {
-  if (v.version_type === "before_style_polish" && v.label) return v.label;
+  if (v.version_type === "before_style_polish" && v.label) return `套用「${v.label}」前`;
   return TYPE_LABEL[v.version_type] ?? v.version_type;
 }
 

@@ -187,19 +187,17 @@ def validate_polished_draft(original: str, candidate: str) -> list[str]:
     minimum = max(40, int(len(original) * 0.5))
     if len(candidate) < minimum:
         issues.append(f"輸出異常截短：{len(candidate)} 字，至少應有 {minimum} 字")
+    if re.sub(r"\s+", "", candidate) == re.sub(r"\s+", "", original):
+        issues.append("輸出與原文完全相同，等於沒有改寫")
 
+    # 只驗「原文的保護項目不能遺失」，不罰新增：改寫把「三個」寫成「3 個」
+    # 會多出一個數字 token，雙向相等會把這種正常改寫誤殺，逼模型愈改愈小
     original_items = _protected_items(original)
     candidate_items = _protected_items(candidate)
     for label, expected in original_items.items():
-        if expected != candidate_items[label]:
-            missing = list((expected - candidate_items[label]).elements())
-            added = list((candidate_items[label] - expected).elements())
-            detail = []
-            if missing:
-                detail.append("遺失 " + "、".join(missing[:5]))
-            if added:
-                detail.append("新增或改動 " + "、".join(added[:5]))
-            issues.append(f"{label}不一致：{'；'.join(detail)}")
+        missing = list((expected - candidate_items[label]).elements())
+        if missing:
+            issues.append(f"{label}不一致：遺失 " + "、".join(missing[:5]))
 
     expected_headings = _heading_levels(original)
     actual_headings = _heading_levels(candidate)

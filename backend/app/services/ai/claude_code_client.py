@@ -149,7 +149,13 @@ async def run_once(
     # 不用 asyncio.wait_for——後者把 query() 丟到另一個 task 再取消，會破壞 claude-agent-sdk
     # (anyio) 的 cancel scope / task group，當場 deadlock（2026-07-06 卡死真因，見 lessons）。
     # 逾時就放棄本次 → 上層 try/except 跳過該篇、下輪重試，卡住的 claude.exe 不再凍結整批。
-    timeout = _settings.claude_call_timeout_seconds
+    # 呼叫端傳了 timeout_seconds（如風格潤飾的 240s）就用它，否則吃全域預設；
+    # 之前這個參數在 claude_code 模式被無聲忽略，潤飾單次呼叫最壞會跑到全域的 1800s。
+    timeout = (
+        timeout_seconds
+        if timeout_seconds and timeout_seconds > 0
+        else _settings.claude_call_timeout_seconds
+    )
     for attempt in range(_INIT_TIMEOUT_RETRIES + 1):
         parts: list[str] = []
         try:

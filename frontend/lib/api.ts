@@ -277,14 +277,19 @@ export const api = {
     related: (id: string) =>
       fetchAPI<{ related: RelatedDraft[] }>(`/api/v1/drafts/${id}/related`),
     /** 用指定風格重寫草稿；strong 會多做一次聲音校對。
-     *  timeout 要蓋過後端最壞情況（writing_style_call_timeout_seconds=240s/次：
-     *  忠實最多 2 次呼叫、強風格最多 3 次），否則前端先斷線、後端還在跑並覆寫草稿。 */
+     *  入列即回（202）：潤飾在後端背景跑，完成後靠 SSE（style_polish_done /
+     *  style_polish_failed）通知，另可用 styleJobStatus 輪詢兜底。 */
     applyStyle: (id: string, styleId: string, mode: "faithful" | "strong" = "faithful") =>
-      fetchAPI<Draft>(`/api/v1/drafts/${id}/apply-style`, {
+      fetchAPI<{ job_id: string; draft_id: string }>(`/api/v1/drafts/${id}/apply-style`, {
         method: "POST",
         body: JSON.stringify({ style_id: styleId, mode }),
-        timeoutMs: mode === "strong" ? 750_000 : 500_000,
+        timeoutMs: 30_000,
       }),
+    /** SSE 斷線時的兜底：查背景潤飾 job 狀態 */
+    styleJobStatus: (jobId: string) =>
+      fetchAPI<{ status: "running" | "done" | "failed"; draft_id: string; style_name: string; mode: string; error: string | null }>(
+        `/api/v1/drafts/apply-style/jobs/${jobId}`
+      ),
     /** 快速改寫選取的一段文字，回傳純文字結果（前端替換選取範圍） */
     transform: (text: string, action: string) =>
       fetchAPI<{ result: string }>(`/api/v1/drafts/transform`, {
