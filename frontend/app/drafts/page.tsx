@@ -1088,10 +1088,12 @@ export default function DraftsPage() {
 
   // 風格潤飾：用選定風格重寫整篇；舊內容由後端存進版本歷史可還原
   const { mutate: applyStyle, isPending: styling } = useMutation({
-    mutationFn: (styleId: string) => api.drafts.applyStyle(activeDraft!.id, styleId),
-    onMutate: () => {
-      const eta = estimatePolishSeconds(activeDetail?.content);
-      showToast(`正在用風格重寫整篇，預計約 ${eta} 秒⋯`, undefined, eta * 1000 + 5000);
+    mutationFn: ({ styleId, mode }: { styleId: string; mode: "faithful" | "strong" }) =>
+      api.drafts.applyStyle(activeDraft!.id, styleId, mode),
+    onMutate: ({ mode }) => {
+      const eta = estimatePolishSeconds(activeDetail?.content) * (mode === "strong" ? 2 : 1);
+      const label = mode === "strong" ? "強風格改寫與聲音校對" : "風格重寫";
+      showToast(`正在${label}，預計約 ${eta} 秒⋯`, undefined, eta * 1000 + 5000);
     },
     onSuccess: async (updated) => {
       const isActive = applyUpdatedDraft(updated);
@@ -1383,7 +1385,7 @@ export default function DraftsPage() {
                 applying={styling}
                 hasContent={!!(activeDetail?.content ?? "").trim()}
                 etaSeconds={estimatePolishSeconds(activeDetail?.content)}
-                onApply={(styleId) => applyStyle(styleId)}
+                onApply={(styleId, mode) => applyStyle({ styleId, mode })}
               />
 
               {/* 版本歷史 */}

@@ -276,12 +276,12 @@ export const api = {
       `${API_BASE}/api/v1/drafts/${id}/export/${fmt}`,
     related: (id: string) =>
       fetchAPI<{ related: RelatedDraft[] }>(`/api/v1/drafts/${id}/related`),
-    /** 用指定風格重寫草稿內文（Sonnet 潤飾整篇，長 timeout） */
-    applyStyle: (id: string, styleId: string) =>
+    /** 用指定風格重寫草稿；strong 會多做一次聲音校對。 */
+    applyStyle: (id: string, styleId: string, mode: "faithful" | "strong" = "faithful") =>
       fetchAPI<Draft>(`/api/v1/drafts/${id}/apply-style`, {
         method: "POST",
-        body: JSON.stringify({ style_id: styleId }),
-        timeoutMs: 180_000,
+        body: JSON.stringify({ style_id: styleId, mode }),
+        timeoutMs: mode === "strong" ? 360_000 : 180_000,
       }),
     /** 快速改寫選取的一段文字，回傳純文字結果（前端替換選取範圍） */
     transform: (text: string, action: string) =>
@@ -319,7 +319,7 @@ export const api = {
     get: (id: string) => fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}`),
     create: (body: { name?: string | null; sample_text?: string | null }) =>
       fetchAPI<WritingStyle>("/api/v1/writing-styles", { method: "POST", body: JSON.stringify(body) }),
-    update: (id: string, body: { name?: string | null; sample_text?: string | null }) =>
+    update: (id: string, body: { name?: string | null; sample_text?: string | null; user_rules?: string[] }) =>
       fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     addSample: (id: string, text: string) =>
       fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}/samples`, { method: "POST", body: JSON.stringify({ text }) }),
@@ -574,12 +574,16 @@ export type DraftVersionDetail = DraftVersionItem & { content: string | null };
 export type StyleProfile = {
   tone?: string;
   sentence_style?: string;
+  reasoning_cadence?: string;
   vocabulary?: string[];
   punctuation_habits?: string;
   opening_habits?: string;
   ending_habits?: string;
   signature_moves?: string[];
   person_and_stance?: string;
+  unlike_author?: string[];
+  verbatim_anchors?: string[];
+  user_rules?: string[];
   confidence?: number;
   missing?: string;
 };

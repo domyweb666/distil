@@ -734,7 +734,7 @@ async def update_draft(draft_id: str, payload: DraftUpdate, db: AsyncSession = D
 async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = Depends(get_db)):
     """用指定風格重寫草稿內文：只換聲音、不動資訊。舊內容存進版本歷史可還原。
 
-    同步等待 LLM（Sonnet 潤飾整篇可能 20–60 秒），前端以長 timeout + loading 呈現。
+    忠實模式呼叫一次；強風格模式再做一次聲音校對。前端以長 timeout + loading 呈現。
     """
     from app.services.ai.writing_style_service import polish_draft
 
@@ -756,13 +756,22 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
 
     # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
     body, sources_block = _split_sources(draft.content)
-    styled_body = await polish_draft(style.style_profile, body)
+    styled_body = await polish_draft(
+        style.style_profile,
+        body,
+        sample_text=style.sample_text or "",
+        mode=payload.mode,
+    )
     if not styled_body:
-        raise HTTPException(status_code=502, detail="風格潤飾失敗（內容可能過長或 LLM 錯誤），已保留原文")
+        raise HTTPException(
+            status_code=502,
+            detail="風格潤飾未通過內容保護或模型呼叫失敗，已保留原文",
+        )
     styled = f"{styled_body}\n\n{sources_block}" if sources_block else styled_body
 
     # 先存當前版本再覆寫，隨時可一鍵還原；label 記下這次用的風格名，前端徽章顯示
-    await _save_version(db, draft, version_type="before_style_polish", label=style.name)
+    version_label = f"{style.name}（強風格）" if payload.mode == "strong" else style.name
+    await _save_version(db, draft, version_type="before_style_polish", label=version_label)
     draft.content = styled
     draft.updated_at = datetime.utcnow().isoformat()
     await db.commit()

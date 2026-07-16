@@ -6,6 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 const LAST_STYLE_KEY = "distil.lastStyleId";
+const LAST_MODE_KEY = "distil.lastStyleMode";
+export type StylePolishMode = "faithful" | "strong";
 
 /** 依草稿字數估潤飾秒數：潤飾是整篇重寫，輸出越長、LLM 生成越久，所以隨字數線性成長。
  *  取保守偏高值，讓進度條不會太早卡在 95%。上限貼近後端 180 秒 timeout。 */
@@ -26,13 +28,15 @@ export function StylePolishControl({
   hasContent: boolean;
   /** 預估潤飾秒數，進度條照這個時間漸近推進（由草稿字數估） */
   etaSeconds?: number;
-  onApply: (styleId: string) => void;
+  onApply: (styleId: string, mode: StylePolishMode) => void;
 }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [mode, setMode] = useState<StylePolishMode>("faithful");
   const [menuOpen, setMenuOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [remainSec, setRemainSec] = useState(0);
   const initedRef = useRef(false);
+  const effectiveEta = mode === "strong" ? etaSeconds * 2 : etaSeconds;
 
   const { data: styles } = useQuery({
     queryKey: ["writing-styles"],
@@ -47,8 +51,10 @@ export function StylePolishControl({
   useEffect(() => {
     if (!styles || initedRef.current) return;
     const stored = typeof window !== "undefined" ? window.localStorage.getItem(LAST_STYLE_KEY) : null;
+    const storedMode = typeof window !== "undefined" ? window.localStorage.getItem(LAST_MODE_KEY) : null;
     const pick = usable.find((s) => s.id === stored)?.id ?? usable[0]?.id ?? null;
     setCurrentId(pick);
+    if (storedMode === "strong" || storedMode === "faithful") setMode(storedMode);
     initedRef.current = true;
   }, [styles, usable]);
 
@@ -63,9 +69,9 @@ export function StylePolishControl({
   // 潤飾是單次阻塞 LLM 呼叫、後端不回進度；用「依字數估的時間」漸近逼近 95%，不謊報完成
   useEffect(() => {
     if (!applying) { setProgress(0); setRemainSec(0); return; }
-    const EST_MS = Math.max(8, etaSeconds) * 1000;
+    const EST_MS = Math.max(8, effectiveEta) * 1000;
     setProgress(6);
-    setRemainSec(etaSeconds);
+    setRemainSec(effectiveEta);
     const startedAt = performance.now();
     const id = window.setInterval(() => {
       const elapsed = performance.now() - startedAt;
@@ -73,7 +79,12 @@ export function StylePolishControl({
       setRemainSec(Math.max(0, Math.ceil((EST_MS - elapsed) / 1000)));
     }, 300);
     return () => window.clearInterval(id);
-  }, [applying, etaSeconds]);
+  }, [applying, effectiveEta]);
+
+  const selectMode = (next: StylePolishMode) => {
+    setMode(next);
+    try { window.localStorage.setItem(LAST_MODE_KEY, next); } catch { /* 忽略 */ }
+  };
 
   const selectStyle = (id: string) => {
     setCurrentId(id);
@@ -111,13 +122,13 @@ export function StylePolishControl({
 
         {/* 直接用當前風格重寫 */}
         <button
-          onClick={() => current && onApply(current.id)}
+          onClick={() => current && onApply(current.id, mode)}
           disabled={!canRun}
           className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5 whitespace-nowrap"
           style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
-          title={current ? `用「${current.name}」重寫整篇` : "先選一個風格"}
+          title={current ? `${mode === "strong" ? "強風格二次校對" : "忠實改寫"}：${current.name}` : "先選一個風格"}
         >
-          {applying ? `潤飾中…約 ${remainSec}s` : "風格潤飾"}
+          {applying ? `潤飾中…約 ${remainSec}s` : mode === "strong" ? "強風格潤飾" : "風格潤飾"}
         </button>
       </div>
 
@@ -176,6 +187,29 @@ export function StylePolishControl({
                   </button>
                 );
               })}
+              <div className="hairline-t mx-3 mt-1 pt-2 pb-2">
+                <div className="mb-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>改寫強度</div>
+                <div className="grid grid-cols-2 gap-1">
+                  {([
+                    ["faithful", "忠實", "一次改寫，保留原段落"],
+                    ["strong", "強風格", "再做一次聲音校對"],
+                  ] as const).map(([value, label, title]) => (
+                    <button
+                      key={value}
+                      onClick={() => selectMode(value)}
+                      className="rounded-md px-2 py-1.5 text-[11.5px]"
+                      style={{
+                        color: mode === value ? "var(--accent)" : "var(--ink-3)",
+                        background: mode === value ? "var(--accent-soft)" : "var(--canvas-dim)",
+                        border: `1px solid ${mode === value ? "var(--accent)" : "var(--line-2)"}`,
+                      }}
+                      title={title}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="hairline-t mt-1 pt-1">
                 <Link
                   href="/writing-styles"

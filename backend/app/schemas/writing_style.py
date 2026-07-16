@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -27,6 +29,7 @@ class WritingStyleUpdate(BaseModel):
     """更新風格：命名，或整批覆寫樣本文字。"""
     name: str | None = None
     sample_text: str | None = None
+    user_rules: list[str] | None = None
 
 
 class AddSampleIn(BaseModel):
@@ -36,3 +39,4 @@ class AddSampleIn(BaseModel):
 
 class ApplyStyleIn(BaseModel):
     style_id: str
+    mode: Literal["faithful", "strong"] = "faithful"

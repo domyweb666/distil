@@ -76,6 +76,10 @@ async def update_style(style_id: str, payload: WritingStyleUpdate, db: AsyncSess
         style.style_profile = None
         style.readiness = 0.0
         style.readiness_note = None
+    if payload.user_rules is not None:
+        profile = dict(style.style_profile) if isinstance(style.style_profile, dict) else {}
+        profile["user_rules"] = [rule.strip() for rule in payload.user_rules if rule.strip()]
+        style.style_profile = profile
     style.updated_at = _now()
     await db.commit()
     await db.refresh(style)
@@ -111,6 +115,12 @@ async def train_style(style_id: str, db: AsyncSession = Depends(get_db)):
     profile = await extract_style_profile(sample, token_stats=token_stats)
     if not profile:
         raise HTTPException(status_code=502, detail="風格萃取失敗，請稍後再試")
+
+    # 固定規則由使用者決定，不讓重新訓練時被模型產生的空陣列洗掉。
+    old_profile = style.style_profile if isinstance(style.style_profile, dict) else {}
+    old_rules = old_profile.get("user_rules")
+    if old_rules:
+        profile["user_rules"] = old_rules
 
     confidence = profile.get("confidence", 0)
     try:

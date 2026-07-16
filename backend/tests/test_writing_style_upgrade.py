@@ -1,0 +1,109 @@
+"""寫作風格升級 smoke tests：取樣、內容保護、強風格二次校對。"""
+
+import pytest
+
+from app.schemas.writing_style import ApplyStyleIn, WritingStyleUpdate
+from app.services.ai import writing_style_service as service
+
+
+def test_voice_sampling_covers_multiple_documents_and_middle():
+    doc_a = "A開頭" + "甲" * 160 + "A中段" + "乙" * 160 + "A結尾"
+    doc_b = "B開頭" + "丙" * 160 + "B中段" + "丁" * 160 + "B結尾"
+    sampled = service.sample_voice_excerpts(f"{doc_a}\n\n---\n\n{doc_b}", 300)
+
+    assert len(sampled) <= 300
+    assert "A開頭" in sampled and "A中段" in sampled and "A結尾" in sampled
+    assert "B開頭" in sampled and "B中段" in sampled and "B結尾" in sampled
+
+
+def test_profile_text_includes_richer_voice_fields():
+    text = service.profile_to_text({
+        "reasoning_cadence": "先下判斷，再舉例反問",
+        "unlike_author": ["空泛總結"],
+        "verbatim_anchors": ["問題就在這裡"],
+        "user_rules": ["不用破折號"],
+    })
+    assert "推演節奏" in text
+    assert "不像作者" in text
+    assert "逐字模仿錨點" in text
+    assert "使用者固定規則" in text
+
+
+def test_content_protection_reports_specific_changes():
+    original = """## 一個標題
+
+這本《測試書》有 42% 的案例，詳見 https://example.com/a 與註腳 [1]。
+
+- 第一項
+- 第二項
+"""
+    broken = """### 一個標題
+
+這本《另一本書》有 43% 的案例，詳見 https://example.com/b。
+
+- 第一項
+"""
+    issues = service.validate_polished_draft(original, broken)
+    joined = "\n".join(issues)
+    assert "書名不一致" in joined
+    assert "數字或百分比不一致" in joined
+    assert "網址不一致" in joined
+    assert "註腳不一致" in joined
+    assert "標題層級不一致" in joined
+    assert "清單數量不一致" in joined
+
+
+def test_apply_style_schema_defaults_to_faithful():
+    assert ApplyStyleIn(style_id="style-1").mode == "faithful"
+    assert ApplyStyleIn(style_id="style-1", mode="strong").mode == "strong"
+    assert WritingStyleUpdate(user_rules=["不用破折號"]).user_rules == ["不用破折號"]
+
+
+@pytest.mark.asyncio
+async def test_strong_mode_runs_rewrite_then_voice_review(monkeypatch):
+    original = "這是一段足夠長的原始內容，用來確認強風格模式確實先改寫，再進行第二次聲音校對，而且不會遺失原稿資訊。" * 2
+    calls: list[str] = []
+
+    async def fake_run(prompt, **kwargs):
+        calls.append(prompt)
+        return original
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    result = await service.polish_draft(
+        {"tone": "直接"}, original, sample_text="這是真實舊文。" * 1000, mode="strong"
+    )
+
+    assert result == original
+    assert len(calls) == 2
+    assert "第一次改寫" in calls[1]
+    assert "真實舊文節錄" in calls[0]
+
+
+@pytest.mark.asyncio
+async def test_validation_failure_retries_once_then_accepts(monkeypatch):
+    original = "## 標題\n\n這份資料有 42% 的結果，而且這一段需要保留足夠長度，不能被模型任意截斷或改掉重要數字。" * 2
+    outputs = [original.replace("42%", "43%"), original]
+    calls: list[str] = []
+
+    async def fake_run(prompt, **kwargs):
+        calls.append(prompt)
+        return outputs.pop(0)
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    result = await service.polish_draft({"tone": "直接"}, original)
+
+    assert result == original
+    assert len(calls) == 2
+    assert "上次輸出未通過內容保護" in calls[1]
+
+
+@pytest.mark.asyncio
+async def test_second_validation_failure_preserves_original(monkeypatch):
+    original = "原稿保留數字 42%，而且內容長度足夠讓保護機制判斷模型是否意外改動了重要資料。" * 3
+
+    async def fake_run(prompt, **kwargs):
+        return original.replace("42%", "99%")
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    result = await service.polish_draft({"tone": "直接"}, original)
+    assert result is None

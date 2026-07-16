@@ -65,14 +65,16 @@ export default function WritingStylesPage() {
     if (!selectedId && styles && styles.length > 0) setSelectedId(styles[0].id);
   }, [styles, selectedId]);
 
-  // 本地編輯緩衝：name / sample
+  // 本地編輯緩衝：name / sample / 使用者固定規則
   const [nameInput, setNameInput] = useState("");
   const [sampleInput, setSampleInput] = useState("");
+  const [rulesInput, setRulesInput] = useState("");
   const loadedIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (selected && loadedIdRef.current !== selected.id) {
       setNameInput(selected.name ?? "");
       setSampleInput(selected.sample_text ?? "");
+      setRulesInput((selected.style_profile?.user_rules ?? []).join("\n"));
       loadedIdRef.current = selected.id;
     }
   }, [selected]);
@@ -97,12 +99,23 @@ export default function WritingStylesPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["writing-styles"] }),
   });
 
+  const { mutate: saveRules } = useMutation({
+    mutationFn: (value: string) => api.writingStyles.update(selected!.id, {
+      user_rules: value.split("\n").map((rule) => rule.trim()).filter(Boolean),
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["writing-styles"] });
+      flash("固定規則已儲存");
+    },
+  });
+
   // 儲存樣本 + 訓練（train 讀後端已存樣本，所以先存再訓練）
   const { mutate: saveAndTrain, isPending: training } = useMutation({
     mutationFn: async () => {
       await api.writingStyles.update(selected!.id, {
         name: nameInput.trim() || null,
         sample_text: sampleInput,
+        user_rules: rulesInput.split("\n").map((rule) => rule.trim()).filter(Boolean),
       });
       return api.writingStyles.train(selected!.id);
     },
@@ -208,6 +221,24 @@ export default function WritingStylesPage() {
                   </div>
                 </div>
 
+                {/* 使用者明訂的規則不交給 AI 猜，改寫時優先套用 */}
+                <div className="paper rounded-2xl px-6 py-5">
+                  <label className="font-mono text-[10.5px] uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ink-3)" }}>
+                    固定規則
+                  </label>
+                  <textarea
+                    value={rulesInput}
+                    onChange={(e) => setRulesInput(e.target.value)}
+                    onBlur={() => saveRules(rulesInput)}
+                    placeholder={"每行一條，例如：\n不用破折號\n不要用「值得注意的是」\n結尾不要硬下金句"}
+                    className="w-full bg-transparent outline-none resize-y leading-relaxed"
+                    style={{ minHeight: 88, fontSize: 13, color: "var(--ink-2)" }}
+                  />
+                  <div className="text-[11px] mt-1" style={{ color: "var(--ink-4)" }}>
+                    這些規則由你決定，重新訓練風格也會保留。
+                  </div>
+                </div>
+
                 {/* 進度 */}
                 <div className="paper rounded-2xl px-6 py-5">
                   <div className="flex items-center gap-2 mb-2">
@@ -278,6 +309,7 @@ export default function WritingStylesPage() {
                     <div className="space-y-2.5 text-[13px]" style={{ color: "var(--ink-2)" }}>
                       {profile.tone && <ProfileRow label="語氣" value={profile.tone} />}
                       {profile.sentence_style && <ProfileRow label="句式" value={profile.sentence_style} />}
+                      {profile.reasoning_cadence && <ProfileRow label="推演節奏" value={profile.reasoning_cadence} />}
                       {profile.opening_habits && <ProfileRow label="開頭" value={profile.opening_habits} />}
                       {profile.ending_habits && <ProfileRow label="收尾" value={profile.ending_habits} />}
                       {profile.punctuation_habits && <ProfileRow label="標點" value={profile.punctuation_habits} />}
@@ -297,6 +329,12 @@ export default function WritingStylesPage() {
                           <div className="shrink-0 w-16 font-mono text-[11px] pt-0.5" style={{ color: "var(--ink-4)" }}>招牌手法</div>
                           <div className="flex-1 leading-relaxed">{profile.signature_moves.join("、")}</div>
                         </div>
+                      )}
+                      {profile.unlike_author && profile.unlike_author.length > 0 && (
+                        <ProfileRow label="避免寫法" value={profile.unlike_author.join("、")} />
+                      )}
+                      {profile.verbatim_anchors && profile.verbatim_anchors.length > 0 && (
+                        <ProfileRow label="逐字錨點" value={profile.verbatim_anchors.join("、")} />
                       )}
                     </div>
                   </div>
