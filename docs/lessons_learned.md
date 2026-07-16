@@ -63,6 +63,16 @@
 
 ## 🔴 Windows / 啟動 / 進程
 
+### `--reload` 熱重載會被 SSE 長連線 + 背景長任務卡死 → 整個後端無回應（2026-07-16）
+
+- **現象**：改了 backend 檔案後，port 8000 TCP 連得上但所有 HTTP 請求逾時（連 `/docs` 都不回）。log 停在 `WatchFiles detected changes... Reloading...` → `Shutting down` → `Waiting for connections to close.` 之後就沒下文。
+- **根因**：uvicorn graceful shutdown 要等「所有連線關閉 + 背景工作結束」，但這個 app 有兩種永遠等不完的東西：
+  1. `/api/v1/notifications/stream` 的 SSE 連線——前端 EventSource 掛著就永不關閉
+  2. 啟動維護型長任務（例如 Leiden 重建 3000+ 筆、或進行中的 claude.exe 呼叫）
+  舊 worker 關不掉 → 新 worker 起不來 → 服務假死。若這時再手殺 worker，reloader 不會自動重生（uvicorn 只在檔案變更時 respawn）。
+- **正確做法**：改 backend code 後如果服務沒回來，不要等——直接整棵樹重啟（先 `Get-CimInstance Win32_Process` 認清 run_dev 的父子鏈再殺，別誤殺桌面版的 claude.exe），或改檔前先關掉前端分頁減少 SSE 連線。
+- **參考**：2026-07-16 主題寫作優化時踩到；診斷過程順帶確認 claude.exe 子進程的父子關係判讀法（見 `lesson_waitfor_anyio_deadlock` 記憶）。
+
 ### `uvicorn --reload` 在 Windows 上強制 SelectorEventLoop，Claude SDK 無法 spawn 子進程
 
 - **現象**：批量分析全部失敗，log 出現 `CLIConnectionError: Failed to start Claude Code:`（冒號後空字串）。打開完整 traceback 看到 `cause=NotImplementedError`，最深一行是 `asyncio/base_events.py:498` 的 `_make_subprocess_transport`。
