@@ -604,6 +604,9 @@ settings = Settings()
 def claude_code_available() -> bool:
     """Return True if the claude CLI is in PATH (required by Agent SDK)."""
     import shutil
+    from app.desktop_env import augment_path_for_gui
+    # macOS：使用者可能開著 Distil 才去裝 claude，偵測前重掃 PATH 免重開 app
+    augment_path_for_gui()
     return shutil.which("claude") is not None
 
 

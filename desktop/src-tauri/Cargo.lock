@@ -596,6 +596,7 @@ dependencies = [
 name = "distil-desktop"
 version = "1.0.0"
 dependencies = [
+ "libc",
  "tauri",
  "tauri-build",
 ]

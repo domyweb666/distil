@@ -33,28 +33,9 @@ if sys.platform == "win32":
 import uvicorn  # noqa: E402 — must come after the patch
 
 
-def _augment_path_macos() -> None:
-    """macOS 從 Finder/Dock 啟動的 GUI app 只繼承系統最小 PATH（/usr/bin:/bin:...），
-    不讀 .zshrc，所以 shutil.which("claude") 與 Agent SDK spawn claude 都會撲空、
-    首頁一直卡「AI 未設定」。這裡把 claude 常見安裝位置補進 PATH，只加存在且尚未在
-    PATH 的目錄，早於 app.main import，讓偵測與呼叫一次修好。
-
-    Windows 不需要（npm 全域目錄本來就在使用者 PATH，GUI 進程會繼承）。
-    """
-    if sys.platform != "darwin":
-        return
-    home = Path.home()
-    candidates = [
-        home / ".local" / "bin",       # 官方 native 安裝器（curl … install.sh）
-        home / ".claude" / "local",     # claude 自帶 local 安裝
-        Path("/opt/homebrew/bin"),      # Apple Silicon Homebrew / npm 全域
-        Path("/usr/local/bin"),         # Intel Homebrew / npm 全域
-    ]
-    current = os.environ.get("PATH", "")
-    existing = current.split(os.pathsep)
-    prepend = [str(p) for p in candidates if p.is_dir() and str(p) not in existing]
-    if prepend:
-        os.environ["PATH"] = os.pathsep.join(prepend + existing) if current else os.pathsep.join(prepend)
+# macOS PATH 補齊搬到 app/desktop_env.py：偵測端點每次重掃時要用同一份邏輯。
+# desktop_env 只 import os/sys/pathlib，早於 AINOTE_STATIC_DIR 設定 import 也安全。
+from app.desktop_env import augment_path_for_gui  # noqa: E402
 
 
 def _resolve_static_dir() -> str | None:
@@ -80,7 +61,7 @@ def _pick_port(preferred: int) -> int:
 
 
 def main() -> None:
-    _augment_path_macos()
+    augment_path_for_gui()
 
     static_dir = _resolve_static_dir()
     if static_dir:

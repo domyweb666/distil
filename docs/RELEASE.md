@@ -84,7 +84,9 @@ xattr -cr /Applications/Distil.app
 **Mac 版裝好又登入，首頁仍卡「AI 未設定」，重開機也沒用（v1.0.1 修）。** macOS 從 Finder/Dock 啟動的 GUI app 只繼承系統最小 PATH（`/usr/bin:/bin:...`），**不讀 `.zshrc`**。使用者官方 native 安裝器把 `claude` 裝在 `~/.local/bin`、又照指示把 export PATH 寫進 `.zshrc`——終端機裡一切正常，但 Distil 的後端進程拿不到那段 PATH，`shutil.which("claude")` 永遠撲空，黃卡永遠在。重開 app／重開機都無效（問題不在快取）。Windows 沒踩到是因為 npm 全域目錄本來就在使用者 PATH、GUI 會繼承。
 
 - 臨時驗證／繞過（舊版）：從終端機啟動 app 就會繼承 shell PATH——`/Applications/Distil.app/Contents/MacOS/Distil`
-- 根治：`backend/run_desktop.py` 的 `_augment_path_macos()`，darwin-only 在啟動時把 `~/.local/bin`、`~/.claude/local`、`/opt/homebrew/bin`、`/usr/local/bin` 補進 `os.environ["PATH"]`（只加存在且不在 PATH 的），早於 `app.main` import，一次修好偵測與 Agent SDK spawn。測試在 `backend/tests/test_desktop_path_augment.py`。
+- 根治：`backend/app/desktop_env.py` 的 `augment_path_for_gui()`（原本在 run_desktop.py，v1.1.1 搬家＋擴充），darwin-only 把 claude/node 常見安裝位置補進 `os.environ["PATH"]`：`~/.local/bin`、`~/.claude/local`、Homebrew 兩處、`~/.npm-global/bin`、pnpm、volta、bun，以及 nvm / fnm 的每一版 node bin（新版在前——Mac 用 nvm 裝 node 的人最多，這條漏掉就是黃卡）。啟動時跑一次，且 `claude_code_available()` / codex `resolve_command()` / `GET /env` 每次偵測前重掃——使用者開著 Distil 才裝 claude 也不用重開 app。測試在 `backend/tests/test_desktop_path_augment.py`。
+
+**Mac 關視窗／Cmd+Q 後，claude 進程殘留在背景繼續燒額度（v1.1.1 修）。** 舊版 `kill_backend` 在非 Windows 只 `child.kill()`——殺得掉 python 本體，殺不掉它底下正在跑的 claude 子進程（變孤兒繼續跑到天荒地老）；而且 mac 使用者慣用的 Cmd+Q 走 `RunEvent::Exit`，不保證觸發 `WindowEvent::Destroyed`，連 python 都可能整個留下。修法在 `desktop/src-tauri/src/main.rs`：spawn 後端時 `process_group(0)` 自成進程組，關閉時 `killpg` 先 SIGTERM（給 uvicorn/SQLite 3 秒收尾）再 SIGKILL 整組；並在 `.run()` callback 接 `RunEvent::Exit` 兜底（`kill_backend` 內已 `take()`，重複呼叫安全）。Windows 原本的 `taskkill /T /F` 不變。注意：unix 分支在 Windows 本機 `cargo check` 不會編到，改這段要靠 CI 的 mac runner 驗。
 
 ---
 

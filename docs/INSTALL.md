@@ -26,7 +26,13 @@ AI 分析的部分用你自己的帳號跑，所以安裝分兩段：先裝 Dist
 ### Mac
 
 1. 下載 `Distil_x.x.x_aarch64.dmg`，打開後把 Distil 拖進「應用程式」
-2. 第一次開啟**不要點兩下**：到應用程式資料夾，對 Distil 按右鍵 →「打開」→ 再點一次「打開」。之後就可以正常點兩下了
+2. 第一次開啟會跳出「"Distil" 已損毀，無法打開」。檔案沒壞——安裝檔沒有花錢買 Apple 的簽章，系統一律用這句話攔下（右鍵→打開這招在新版 macOS 已經沒用）。打開「終端機」，貼上這行按 Enter，之後就可以正常點兩下了：
+
+   ```bash
+   xattr -cr /Applications/Distil.app
+   ```
+
+   還是開不了的話：點兩下讓它被拒一次，再到「系統設定 → 隱私權與安全性」拉到最下面，按「仍要打開」
 3. 目前只支援 Apple Silicon（M1 以後的 Mac）。2020 年以前的 Intel Mac 裝不起來
 
 第一次開啟要等 10 到 30 秒（防毒軟體會掃描一輪），之後會快很多。
@@ -42,6 +48,8 @@ Distil 透過 Claude Code 呼叫你的 Claude 訂閱。打開終端機（Windows
 <https://claude.com/claude-code>
 
 裝完在終端機輸入 `claude`，第一次會開瀏覽器要你登入 Claude 帳號。登入成功後輸入 `claude --version` 有跳出版本號就完成了。
+
+先開著 Distil 才裝 Claude Code 也沒關係，裝完不用重開，Distil 過一下會自己偵測到。
 
 ### 填 OpenAI API key
 
@@ -69,4 +77,4 @@ Distil 透過 Claude Code 呼叫你的 Claude 訂閱。打開終端機（Windows
 
 **筆記一直停在「未處理」** — 左側狀態燈通常會告訴你原因。最常見的是 Claude Code 沒登入（終端機跑一次 `claude` 確認）或 OpenAI key 沒填。
 
-**視窗關了但想確認程式有沒有真的關掉** — 關閉視窗時後端會一起關閉。Windows 可以開工作管理員搜尋 ainote，沒有東西就是關乾淨了。
+**視窗關了但想確認程式有沒有真的關掉** — 關閉視窗（Mac 上含 Cmd+Q）時後端會一起關閉。Windows 開工作管理員、Mac 開活動監視器搜尋 ainote，沒有東西就是關乾淨了。

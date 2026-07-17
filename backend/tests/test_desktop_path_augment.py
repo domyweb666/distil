@@ -1,9 +1,9 @@
 """
-Smoke test：macOS GUI 啟動時的 PATH 補齊（run_desktop._augment_path_macos）。
+Smoke test：macOS GUI 啟動時的 PATH 補齊（app.desktop_env.augment_path_for_gui）。
 
 背景：Finder/Dock 啟動的 app 只繼承系統最小 PATH、不讀 .zshrc，
 導致 shutil.which("claude") 找不到、首頁一直卡「AI 未設定」。
-這裡只測純邏輯：monkeypatch 掉 platform / home / PATH，不碰真檔案系統。
+這裡只測純邏輯：monkeypatch 掉 platform / home / PATH，用 tmp_path 當假檔案系統。
 """
 import os
 import sys
@@ -11,14 +11,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import run_desktop
+from app import desktop_env
 
 
 def _run_on_fake_macos(monkeypatch, home: Path, path_value: str):
-    monkeypatch.setattr(run_desktop.sys, "platform", "darwin")
-    monkeypatch.setattr(run_desktop.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(desktop_env.sys, "platform", "darwin")
+    monkeypatch.setattr(desktop_env.Path, "home", classmethod(lambda cls: home))
     monkeypatch.setenv("PATH", path_value)
-    run_desktop._augment_path_macos()
+    desktop_env.augment_path_for_gui()
     return os.environ["PATH"].split(os.pathsep)
 
 
@@ -52,12 +52,68 @@ def test_no_duplicate_when_already_in_path(monkeypatch, tmp_path):
     assert parts.count(str(local_bin)) == 1    # 已在 PATH 就不重複塞
 
 
+def test_nvm_versions_newest_first(monkeypatch, tmp_path):
+    # nvm：claude 可能裝在任一版 node 底下 → 全部補進來，新版排前面
+    for ver in ("v18.20.3", "v22.4.0", "v20.11.1"):
+        (tmp_path / ".nvm" / "versions" / "node" / ver / "bin").mkdir(parents=True)
+
+    parts = _run_on_fake_macos(monkeypatch, tmp_path, SYS_PATH)
+
+    nvm_root = tmp_path / ".nvm" / "versions" / "node"
+    expected = [str(nvm_root / v / "bin") for v in ("v22.4.0", "v20.11.1", "v18.20.3")]
+    got = [p for p in parts if str(nvm_root) in p]
+    assert got == expected
+
+
+def test_node_manager_dirs_added(monkeypatch, tmp_path):
+    pnpm = tmp_path / "Library" / "pnpm"
+    volta = tmp_path / ".volta" / "bin"
+    fnm = tmp_path / "Library" / "Application Support" / "fnm" / "node-versions" / "v20.0.0" / "installation" / "bin"
+    for d in (pnpm, volta, fnm):
+        d.mkdir(parents=True)
+
+    parts = _run_on_fake_macos(monkeypatch, tmp_path, SYS_PATH)
+
+    assert str(pnpm) in parts
+    assert str(volta) in parts
+    assert str(fnm) in parts
+
+
+def test_idempotent_rescan(monkeypatch, tmp_path):
+    # 偵測端點每次呼叫都會重掃：跑兩次 PATH 不得長出重複項
+    (tmp_path / ".local" / "bin").mkdir(parents=True)
+    parts_first = _run_on_fake_macos(monkeypatch, tmp_path, SYS_PATH)
+
+    desktop_env.augment_path_for_gui()
+    parts_second = os.environ["PATH"].split(os.pathsep)
+
+    assert parts_first == parts_second
+
+
+def test_install_after_launch_detected_on_rescan(monkeypatch, tmp_path):
+    # 使用者開著 app 才裝 claude：第一次掃沒有、裝完重掃就要補進來（免重開 app）
+    parts = _run_on_fake_macos(monkeypatch, tmp_path, SYS_PATH)
+    local_bin = tmp_path / ".local" / "bin"
+    assert str(local_bin) not in parts
+
+    local_bin.mkdir(parents=True)
+    desktop_env.augment_path_for_gui()
+
+    assert str(local_bin) in os.environ["PATH"].split(os.pathsep)
+
+
 def test_noop_off_darwin(monkeypatch, tmp_path):
     (tmp_path / ".local" / "bin").mkdir(parents=True)
-    monkeypatch.setattr(run_desktop.sys, "platform", "win32")
-    monkeypatch.setattr(run_desktop.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(desktop_env.sys, "platform", "win32")
+    monkeypatch.setattr(desktop_env.Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setenv("PATH", SYS_PATH)
 
-    run_desktop._augment_path_macos()
+    desktop_env.augment_path_for_gui()
 
     assert os.environ["PATH"] == SYS_PATH  # 非 macOS 完全不動
+
+
+def test_run_desktop_delegates_to_desktop_env():
+    # run_desktop 入口用的必須是同一份邏輯（改一處兩處都生效）
+    import run_desktop
+    assert run_desktop.augment_path_for_gui is desktop_env.augment_path_for_gui
