@@ -492,6 +492,97 @@ input:focus-visible {
   background: var(--accent-soft);
 }
 
+/* ── Chat prose（問知識庫 AI 回答的 markdown 渲染）──────────────────────── */
+.chat-prose {
+  font-family: "Noto Sans TC", "Inter", ui-sans-serif, system-ui, sans-serif;
+  word-break: break-word;
+}
+.chat-prose > :first-child { margin-top: 0 !important; }
+.chat-prose > :last-child { margin-bottom: 0 !important; }
+.chat-prose p { margin: 0.45em 0; }
+.chat-prose h1,
+.chat-prose h2,
+.chat-prose h3,
+.chat-prose h4 {
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+  margin: 1.1em 0 0.4em;
+}
+.chat-prose h1 { font-size: 1.12em; }
+.chat-prose h2 { font-size: 1.06em; }
+.chat-prose h3,
+.chat-prose h4 { font-size: 1em; }
+.chat-prose ul,
+.chat-prose ol { padding-left: 1.4em; margin: 0.45em 0; }
+.chat-prose li { margin: 0.2em 0; }
+.chat-prose blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 0.8em;
+  color: var(--ink-3);
+  margin: 0.6em 0;
+}
+.chat-prose strong { font-weight: 700; color: var(--ink); }
+.chat-prose hr { border: none; border-top: 1px solid var(--line); margin: 0.9em 0; }
+.chat-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.chat-prose code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.85em;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.08em 0.35em;
+}
+.chat-prose pre {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.7em 0.9em;
+  overflow-x: auto;
+  margin: 0.6em 0;
+}
+.chat-prose pre code { background: none; border: none; padding: 0; }
+/* 表格：泡泡寬度有限，過寬時表格自己橫向捲動 */
+.chat-prose table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0.7em 0;
+  font-size: 0.93em;
+  line-height: 1.6;
+}
+.chat-prose th,
+.chat-prose td {
+  border: 1px solid var(--line);
+  padding: 0.4em 0.7em;
+  text-align: left;
+  vertical-align: top;
+}
+.chat-prose th {
+  background: var(--paper);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* [[筆記 N]] 引用標記 → 可點擊開啟該筆記 */
+.chat-prose .chat-note-ref {
+  display: inline-block;
+  font-size: 0.8em;
+  line-height: 1.5;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 0 0.55em;
+  margin: 0 0.15em;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter 0.12s;
+}
+.chat-prose .chat-note-ref:hover { filter: brightness(0.93); }
+
 /* ── TipTap editor ─────────────────────────────────────────────────────────── */
 .tiptap-editor .tiptap {
   outline: none;

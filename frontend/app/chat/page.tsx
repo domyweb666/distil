@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { chatMarkdownToHtml } from "@/lib/chatMarkdown";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -466,12 +467,27 @@ function ChatPageInner() {
                         color: msg.role === "user" ? "var(--paper)" : "var(--ink-2)",
                         fontSize: 14,
                         lineHeight: 1.8,
-                        whiteSpace: "pre-wrap",
+                        // AI 回答走 markdown 渲染（表格/標題/粗體）；使用者訊息與錯誤訊息維持純文字
+                        whiteSpace: msg.role === "assistant" && !msg.error ? "normal" : "pre-wrap",
                         borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "4px 16px 16px 16px",
                         border: msg.error ? "1px solid oklch(0.55 0.18 25)" : "none",
                       }}
                     >
-                      {msg.content}
+                      {msg.role === "assistant" && !msg.error ? (
+                        <div
+                          className="chat-prose"
+                          dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(msg.content) }}
+                          onClick={(e) => {
+                            const ref = (e.target as HTMLElement).closest(".chat-note-ref");
+                            if (!ref) return;
+                            const idx = parseInt(ref.getAttribute("data-note-idx") ?? "", 10);
+                            const note = msg.referencedNotes?.[idx - 1];
+                            if (note?.id) openNote(note.id);
+                          }}
+                        />
+                      ) : (
+                        msg.content
+                      )}
                       {msg.streaming && (
                         <span
                           className="inline-block w-1.5 h-[1em] ml-0.5 align-middle rounded-sm"
