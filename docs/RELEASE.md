@@ -86,6 +86,14 @@ xattr -cr /Applications/Distil.app
 - 臨時驗證／繞過（舊版）：從終端機啟動 app 就會繼承 shell PATH——`/Applications/Distil.app/Contents/MacOS/Distil`
 - 根治：`backend/app/desktop_env.py` 的 `augment_path_for_gui()`（原本在 run_desktop.py，v1.1.1 搬家＋擴充），darwin-only 把 claude/node 常見安裝位置補進 `os.environ["PATH"]`：`~/.local/bin`、`~/.claude/local`、Homebrew 兩處、`~/.npm-global/bin`、pnpm、volta、bun，以及 nvm / fnm 的每一版 node bin（新版在前——Mac 用 nvm 裝 node 的人最多，這條漏掉就是黃卡）。啟動時跑一次，且 `claude_code_available()` / codex `resolve_command()` / `GET /env` 每次偵測前重掃——使用者開著 Distil 才裝 claude 也不用重開 app。測試在 `backend/tests/test_desktop_path_augment.py`。
 
+**Windows 開著 Distil 才裝 Claude Code，偵測不到、要重開 app（v1.1.1 修）。** Windows GUI 進程的 PATH 是啟動當下的快照；npm / claude 安裝器改的是 registry，跑到一半的進程拿不到。修法在 `app/desktop_env.py` 的 win32 分支：每次偵測前重讀 HKCU + HKLM 的 PATH（展開 `%VAR%`），加上 `%APPDATA%\npm`（claude.cmd 所在）等已知目錄，**append 不 prepend**（別 shadow system32）。INSTALL.md 寫的「裝完不用重開」兩平台都成立了。
+
+**系統殘留的舊 OPENAI_API_KEY 無聲蓋掉設定頁貼的新 key（v1.1.1 修）。** `get_setting` 舊行為是環境變數優先——使用者在設定頁換了 key，embedding 還是拿舊 env var 去打、401 到天荒地老，UI 完全看不出原因（2026-07 自己踩過一次）。已翻轉為 config.json 非空值優先、環境變數只當 fallback（新裝機 / dev 沒 config 時照舊可用）。測試在 `tests/test_config_setting_precedence.py`。
+
+**雙開兩個 Distil＝兩個後端搶同一顆 SQLite、雙倍燒額度（v1.1.1 修）。** 首次啟動等防毒掃描 10–30 秒，使用者不耐煩再點一次圖示，就會有兩個後端各自選埠、同時跑 worker 處理同一批 pending 筆記。修法：`tauri-plugin-single-instance`（main.rs 第一個註冊的 plugin），第二個實例不啟動、改聚焦既有視窗。
+
+**凍結 exe 沒有 dev 的 `-X utf8`（v1.1.1 修）。** dev 一律 `-X utf8` 起（run_dev.py 強制），但 PyInstaller 產物預設用 locale 編碼——中文 Windows 是 cp950，SDK / 第三方套件裡沒標 encoding 的 `open()` 與 stdio 都是地雷。修法：spec 的 EXE 加 `[("X utf8", None, "OPTION")]`，把 `-X utf8` 燒進 exe（PyInstaller ≥ 5.8 支援）。
+
 **Mac 關視窗／Cmd+Q 後，claude 進程殘留在背景繼續燒額度（v1.1.1 修）。** 舊版 `kill_backend` 在非 Windows 只 `child.kill()`——殺得掉 python 本體，殺不掉它底下正在跑的 claude 子進程（變孤兒繼續跑到天荒地老）；而且 mac 使用者慣用的 Cmd+Q 走 `RunEvent::Exit`，不保證觸發 `WindowEvent::Destroyed`，連 python 都可能整個留下。修法在 `desktop/src-tauri/src/main.rs`：spawn 後端時 `process_group(0)` 自成進程組，關閉時 `killpg` 先 SIGTERM（給 uvicorn/SQLite 3 秒收尾）再 SIGKILL 整組；並在 `.run()` callback 接 `RunEvent::Exit` 兜底（`kill_backend` 內已 `take()`，重複呼叫安全）。Windows 原本的 `taskkill /T /F` 不變。注意：unix 分支在 Windows 本機 `cargo check` 不會編到，改這段要靠 CI 的 mac runner 驗。
 
 ---

@@ -42,10 +42,19 @@ def save_config(data: dict):
 
 
 def get_setting(key: str, default: str = "") -> str:
+    """config.json（設定頁寫入的地方）優先，環境變數只當 fallback。
+
+    舊行為是環境變數優先——系統殘留的舊 OPENAI_API_KEY 會無聲蓋掉使用者
+    在設定頁貼的新 key，筆記全卡 embedding 又查不出原因（2026-07 踩過）。
+    桌面版語意必須是「使用者在 UI 填的贏」；環境變數保留給沒 config 的
+    新裝機與 dev 流程。"""
+    cfg_val = load_config().get(key, "")
+    if cfg_val not in ("", None):
+        return cfg_val
     env_val = os.environ.get(key.upper(), "")
     if env_val:
         return env_val
-    return load_config().get(key, default)
+    return default
 
 
 def _float_setting(key: str, default: float, lo: float | None = None,
@@ -605,7 +614,7 @@ def claude_code_available() -> bool:
     """Return True if the claude CLI is in PATH (required by Agent SDK)."""
     import shutil
     from app.desktop_env import augment_path_for_gui
-    # macOS：使用者可能開著 Distil 才去裝 claude，偵測前重掃 PATH 免重開 app
+    # macOS/Windows：使用者可能開著 Distil 才去裝 claude，偵測前重掃 PATH 免重開 app
     augment_path_for_gui()
     return shutil.which("claude") is not None
 

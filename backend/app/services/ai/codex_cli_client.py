@@ -47,7 +47,8 @@ def _npm_native_binary(cmd_path: Path) -> Path | None:
 def resolve_command() -> list[str] | None:
     """Return a directly executable Codex command, avoiding Windows app aliases."""
     from app.desktop_env import augment_path_for_gui
-    # macOS GUI 進程拿不到 shell PATH，偵測與解析前先補齊（非 darwin 為 no-op）
+    # GUI 進程的 PATH 是啟動快照（macOS 缺 shell PATH、Windows 缺裝到一半的新目錄），
+    # 偵測與解析前先補齊（其他平台為 no-op）
     augment_path_for_gui()
     override = os.environ.get("CODEX_CLI_PATH", "").strip()
     npm_shim = ""

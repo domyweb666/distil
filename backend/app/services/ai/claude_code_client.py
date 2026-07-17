@@ -79,7 +79,7 @@ _MAX_TURNS = 12
 def is_available() -> bool:
     """Return True if the claude CLI is reachable (Agent SDK requires it)."""
     from app.desktop_env import augment_path_for_gui
-    # macOS：使用者可能開著 Distil 才去裝 claude，偵測前重掃 PATH 免重開 app
+    # macOS/Windows：使用者可能開著 Distil 才去裝 claude，偵測前重掃 PATH 免重開 app
     augment_path_for_gui()
     return shutil.which("claude") is not None
 

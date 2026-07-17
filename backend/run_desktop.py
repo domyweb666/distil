@@ -33,7 +33,7 @@ if sys.platform == "win32":
 import uvicorn  # noqa: E402 — must come after the patch
 
 
-# macOS PATH 補齊搬到 app/desktop_env.py：偵測端點每次重掃時要用同一份邏輯。
+# PATH 補齊（macOS + Windows）搬到 app/desktop_env.py：偵測端點每次重掃時要用同一份邏輯。
 # desktop_env 只 import os/sys/pathlib，早於 AINOTE_STATIC_DIR 設定 import 也安全。
 from app.desktop_env import augment_path_for_gui  # noqa: E402
 

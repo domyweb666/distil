@@ -9,6 +9,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
 
 # macOS/Linux 關閉時 killpg 整組進程用（Windows 走 taskkill /T）
 [target.'cfg(unix)'.dependencies]

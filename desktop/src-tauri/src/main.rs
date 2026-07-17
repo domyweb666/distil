@@ -138,6 +138,18 @@ fn show_error_and_exit(app: &AppHandle, message: &str) {
 
 fn main() {
     tauri::Builder::default()
+        // 防雙開：首次啟動等防毒掃描 10-30 秒，使用者常不耐煩再點一次圖示 →
+        // 兩個後端各自選埠同時跑 worker，搶同一顆 SQLite、雙倍燒額度。
+        // 第二個實例不啟動，改聚焦既有視窗。必須註冊在最前面。
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            for label in ["main", "splash"] {
+                if let Some(win) = app.get_webview_window(label) {
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                    break;
+                }
+            }
+        }))
         .setup(|app| {
             let handle = app.handle().clone();
             let resource_dir = app.path().resource_dir().expect("找不到資源目錄");

@@ -102,15 +102,79 @@ def test_install_after_launch_detected_on_rescan(monkeypatch, tmp_path):
     assert str(local_bin) in os.environ["PATH"].split(os.pathsep)
 
 
-def test_noop_off_darwin(monkeypatch, tmp_path):
+def test_noop_on_other_platforms(monkeypatch, tmp_path):
     (tmp_path / ".local" / "bin").mkdir(parents=True)
-    monkeypatch.setattr(desktop_env.sys, "platform", "win32")
+    monkeypatch.setattr(desktop_env.sys, "platform", "linux")
     monkeypatch.setattr(desktop_env.Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setenv("PATH", SYS_PATH)
 
     desktop_env.augment_path_for_gui()
 
-    assert os.environ["PATH"] == SYS_PATH  # 非 macOS 完全不動
+    assert os.environ["PATH"] == SYS_PATH  # darwin / win32 以外完全不動
+
+
+# ---------- Windows：registry PATH 重掃 ----------
+
+WIN_SYS_PATH = os.pathsep.join([r"C:\Windows\system32", r"C:\Windows"])
+
+
+def _run_on_fake_windows(monkeypatch, tmp_path, registry_entries, path_value=WIN_SYS_PATH):
+    monkeypatch.setattr(desktop_env.sys, "platform", "win32")
+    monkeypatch.setattr(desktop_env.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(desktop_env, "_windows_registry_path", lambda: list(registry_entries))
+    # 讓 known 目錄（%APPDATA%\npm 等）都指向 tmp_path 底下，測試可控
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData" / "Local"))
+    monkeypatch.setenv("PATH", path_value)
+    desktop_env.augment_path_for_gui()
+    return os.environ["PATH"].split(os.pathsep)
+
+
+def test_win_appends_new_registry_dir(monkeypatch, tmp_path):
+    # 開著 app 才裝 node/claude：registry 有新目錄、進程 PATH 沒有 → 補在尾端
+    npm_dir = tmp_path / "npm-global"
+    npm_dir.mkdir()
+
+    parts = _run_on_fake_windows(monkeypatch, tmp_path, [str(npm_dir)])
+
+    assert parts[-1] == str(npm_dir)                 # append，不 shadow 系統目錄
+    assert parts[0] == r"C:\Windows\system32"        # 原有順序不動
+
+
+def test_win_skips_missing_and_dedupes_case_insensitive(monkeypatch, tmp_path):
+    real_dir = tmp_path / "Tools"
+    real_dir.mkdir()
+    already = str(real_dir).upper()  # Windows PATH 大小寫不敏感
+
+    parts = _run_on_fake_windows(
+        monkeypatch, tmp_path,
+        [str(real_dir), str(tmp_path / "not-there")],
+        path_value=os.pathsep.join([r"C:\Windows\system32", already]),
+    )
+
+    assert str(tmp_path / "not-there") not in parts          # 不存在的不補
+    lowered = [p.lower() for p in parts]
+    assert lowered.count(str(real_dir).lower()) == 1         # 大小寫不同視為同一目錄
+
+
+def test_win_expands_registry_percent_vars(monkeypatch, tmp_path):
+    # registry 的 REG_EXPAND_SZ 常存 %APPDATA%\npm 這種原始字串
+    npm_dir = tmp_path / "AppData" / "Roaming" / "npm"
+    npm_dir.mkdir(parents=True)
+
+    parts = _run_on_fake_windows(monkeypatch, tmp_path, [r"%APPDATA%\npm"])
+
+    assert str(npm_dir) in parts
+
+
+def test_win_known_npm_dir_added_without_registry(monkeypatch, tmp_path):
+    # registry 讀不到也要補常見安裝位置（%APPDATA%\npm 是 claude.cmd 所在）
+    npm_dir = tmp_path / "AppData" / "Roaming" / "npm"
+    npm_dir.mkdir(parents=True)
+
+    parts = _run_on_fake_windows(monkeypatch, tmp_path, [])
+
+    assert str(npm_dir) in parts
 
 
 def test_run_desktop_delegates_to_desktop_env():

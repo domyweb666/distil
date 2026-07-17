@@ -54,6 +54,9 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
+    # 與 dev 對齊：run_dev 一律 -X utf8 起，凍結版也要，否則中文 Windows（cp950）上
+    # SDK / 第三方套件裡沒標 encoding 的 open() 與 stdio 全踩 locale 地雷
+    [("X utf8", None, "OPTION")],
     exclude_binaries=True,
     name="ainote-backend",
     debug=False,
