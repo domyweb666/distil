@@ -212,6 +212,106 @@ function ClipperCard() {
   );
 }
 
+/* ─── 備份與還原 ────────────────────────────────────────────── */
+function BackupCard() {
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  const doExport = async () => {
+    setErr(""); setMsg(""); setExporting(true);
+    try {
+      // 整庫打包要拍快照＋壓縮，不能用一般 35 秒逾時的 fetch
+      const res = await fetch(`${API_BASE}/api/v1/backup/export`);
+      if (!res.ok) throw new Error(await parseErrorDetail(res));
+      const blob = await res.blob();
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const name = `distil-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.zip`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMsg("備份檔已下載。放進 Google Drive 資料夾或隨身碟，就是一份異地備份。");
+    } catch (e) {
+      setErr(`匯出失敗：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const doImport = async (f: File) => {
+    const yes = window.confirm(
+      "匯入會用備份檔的內容蓋掉目前的筆記庫。\n\n" +
+      "系統會先把現況留一份在資料夾裡（ainote.pre-import.db），出錯救得回來。\n" +
+      "確定要匯入嗎？"
+    );
+    if (!yes) return;
+    setErr(""); setMsg(""); setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      const res = await fetch(`${API_BASE}/api/v1/backup/import`, { method: "POST", body: fd });
+      if (!res.ok) throw new Error(await parseErrorDetail(res));
+      const d = (await res.json()) as { notes: number; drafts: number };
+      setMsg(`匯入完成：${d.notes} 則筆記、${d.drafts} 篇草稿。頁面即將重新整理。`);
+      window.setTimeout(() => window.location.reload(), 2500);
+    } catch (e) {
+      setErr(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
+      setImporting(false);
+    }
+  };
+
+  return (
+    <div className="paper rounded-2xl px-5 py-4">
+      <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
+        把筆記、分類、草稿和 AI 分析結果打包成一個 zip 檔。換電腦時在新機器上匯入這個檔，內容就跟現在一模一樣，不用重跑分析。
+      </p>
+      <div className="flex gap-2 flex-wrap">
+        <button
+          onClick={doExport}
+          disabled={exporting || importing}
+          className="btn btn-ghost inline-flex items-center gap-1.5"
+          style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: exporting ? 0.6 : 1 }}
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
+            {exporting ? "hourglass_top" : "download"}
+          </span>
+          {exporting ? "打包中…" : "匯出完整備份"}
+        </button>
+        <label
+          className="btn btn-ghost inline-flex items-center gap-1.5 cursor-pointer"
+          style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: importing ? 0.6 : 1 }}
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
+            {importing ? "hourglass_top" : "upload"}
+          </span>
+          {importing ? "匯入中…" : "匯入備份檔"}
+          <input
+            type="file"
+            accept=".zip"
+            className="hidden"
+            disabled={exporting || importing}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void doImport(f);
+            }}
+          />
+        </label>
+      </div>
+      {msg && <p className="text-[12.5px] mt-3" style={{ color: "var(--ink-2)" }}>{msg}</p>}
+      {err && <p className="text-[12.5px] mt-3" style={{ color: "oklch(0.50 0.18 25)" }}>{err}</p>}
+      <p className="text-[11.5px] mt-3" style={{ color: "var(--ink-3)" }}>
+        資料庫幾百 MB 的話，打包和匯入各要幾十秒，別關視窗。備份檔含你的全部筆記內容，放雲端請放在自己帳號的私人資料夾。
+      </p>
+    </div>
+  );
+}
+
 /* ─── Main page ─────────────────────────────────────────────── */
 export default function SettingsPage() {
   /* Design prefs */
@@ -995,6 +1095,11 @@ export default function SettingsPage() {
         <ImportPanel />
       </SettingSection>
 
+      {/* ── 備份與還原 ── */}
+      <SettingSection title="備份與還原">
+        <BackupCard />
+      </SettingSection>
+
       {/* ── 整合服務 ── */}
       <SettingSection title="整合服務">
         <Link
@@ -1015,7 +1120,7 @@ export default function SettingsPage() {
         <div className="paper px-5 py-4 space-y-3">
           {[
             ["版本", "v2.0.0"],
-            ["後端", "FastAPI · PGVector"],
+            ["後端", "FastAPI · SQLite"],
             ["儲存", "本機 · 不上傳雲端"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between items-center text-[13px]">
