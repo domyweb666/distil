@@ -335,9 +335,19 @@ export const api = {
       fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     addSample: (id: string, text: string) =>
       fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}/samples`, { method: "POST", body: JSON.stringify({ text }) }),
-    /** 讀當前樣本萃取風格畫像＋算進度（同步等待 LLM，長 timeout） */
+    /** 讀當前樣本萃取風格畫像＋算進度。
+     *  入列即回（202）：訓練一次要跑 2–3 分鐘，在後端背景跑，完成後靠 SSE
+     *  （style_train_done / style_train_failed）通知，另可用 trainJobStatus 輪詢兜底。 */
     train: (id: string) =>
-      fetchAPI<WritingStyle>(`/api/v1/writing-styles/${id}/train`, { method: "POST", timeoutMs: 120_000 }),
+      fetchAPI<{ job_id: string; style_id: string }>(`/api/v1/writing-styles/${id}/train`, {
+        method: "POST",
+        timeoutMs: 30_000,
+      }),
+    /** SSE 斷線時的兜底：查背景訓練 job 狀態 */
+    trainJobStatus: (jobId: string) =>
+      fetchAPI<{ status: "running" | "done" | "failed"; style_id: string; readiness: number | null; error: string | null }>(
+        `/api/v1/writing-styles/train/jobs/${jobId}`
+      ),
     delete: (id: string) =>
       fetch(`${API_BASE}/api/v1/writing-styles/${id}`, { method: "DELETE" }),
   },

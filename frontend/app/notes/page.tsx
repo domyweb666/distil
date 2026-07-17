@@ -157,6 +157,10 @@ function NotesPageContent() {
     }
     const err = autoStatus?.last_error;
     if (!autoOn || !err) return null;
+    // 後端 worker 每 3 分鐘才巡一次，額度恢復到它清掉讓路訊息之間有空窗；
+    // 這句是刻意的暫停不是故障，別翻成「生成失敗」嚇人
+    if (err.includes("自動生成先讓路"))
+      return "Claude 額度接近上限，自動生成先讓路，把額度留給你的對話與分析（額度恢復後自動續跑）";
     const s = err.toLowerCase();
     if (s.includes("用量已達上限") || s.includes("out of extra usage")
         || s.includes("usage limit") || s.includes("rate limit"))

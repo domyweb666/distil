@@ -109,8 +109,11 @@ export default function WritingStylesPage() {
     },
   });
 
+  // 訓練改背景 job（一次要跑 2–3 分鐘）：入列即回，SSE 通知結果、輪詢兜底
+  const [trainJobId, setTrainJobId] = useState<string | null>(null);
+
   // 儲存樣本 + 訓練（train 讀後端已存樣本，所以先存再訓練）
-  const { mutate: saveAndTrain, isPending: training } = useMutation({
+  const { mutate: saveAndTrain, isPending: enqueuing } = useMutation({
     mutationFn: async () => {
       await api.writingStyles.update(selected!.id, {
         name: nameInput.trim() || null,
@@ -119,12 +122,55 @@ export default function WritingStylesPage() {
       });
       return api.writingStyles.train(selected!.id);
     },
-    onSuccess: (s) => {
+    onSuccess: (job) => {
       qc.invalidateQueries({ queryKey: ["writing-styles"] });
-      flash(`訓練完成，抓到 ${Math.round(s.readiness)}%`);
+      setTrainJobId(job.job_id);
     },
     onError: (e) => flash(e instanceof Error ? e.message : "訓練失敗"),
   });
+  const training = enqueuing || trainJobId !== null;
+
+  // 訓練結果：SSE 即時通知（AppShell 全域連線轉發成 window 事件）
+  useEffect(() => {
+    if (!trainJobId) return;
+    const onSse = (e: Event) => {
+      const ev = (e as CustomEvent).detail as Record<string, unknown> & { type: string };
+      if (ev.job_id !== trainJobId) return;
+      if (ev.type === "style_train_done") {
+        setTrainJobId(null);
+        qc.invalidateQueries({ queryKey: ["writing-styles"] });
+        flash(`訓練完成，抓到 ${Math.round(Number(ev.readiness) || 0)}%`);
+      } else if (ev.type === "style_train_failed") {
+        setTrainJobId(null);
+        flash((ev.message as string) || "風格訓練失敗");
+      }
+    };
+    window.addEventListener("ainote:sse", onSse);
+    return () => window.removeEventListener("ainote:sse", onSse);
+  }, [trainJobId, qc]);
+
+  // SSE 漏接的兜底：每 5 秒輪詢一次 job 狀態
+  useEffect(() => {
+    if (!trainJobId) return;
+    const timer = setInterval(async () => {
+      try {
+        const job = await api.writingStyles.trainJobStatus(trainJobId);
+        if (job.status === "done") {
+          setTrainJobId(null);
+          qc.invalidateQueries({ queryKey: ["writing-styles"] });
+          flash(`訓練完成，抓到 ${Math.round(job.readiness ?? 0)}%`);
+        } else if (job.status === "failed") {
+          setTrainJobId(null);
+          flash(job.error || "風格訓練失敗");
+        }
+      } catch {
+        // 404＝後端重啟、job 註冊表歸零；別讓按鈕永遠卡在訓練中
+        setTrainJobId(null);
+        flash("訓練任務中斷（後端可能重啟過），請再按一次");
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [trainJobId, qc]);
 
   const { mutate: deleteStyle } = useMutation({
     mutationFn: (id: string) => api.writingStyles.delete(id),
@@ -298,7 +344,7 @@ export default function WritingStylesPage() {
                       <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>
                         {training ? "hourglass_top" : "neurology"}
                       </span>
-                      {training ? "訓練中…約 10–30 秒" : selected.style_profile ? "重新訓練" : "儲存並訓練"}
+                      {training ? "訓練中…約 2–3 分鐘，可先離開此頁" : selected.style_profile ? "重新訓練" : "儲存並訓練"}
                     </button>
                   </div>
                 </div>

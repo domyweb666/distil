@@ -31,6 +31,8 @@ export function useNotifications() {
       topic_draft_failed: (event.message as string) || "主題寫作生成失敗",
       style_polish_done: `風格潤飾完成：「${event.title || "草稿"}」`,
       style_polish_failed: (event.message as string) || "風格潤飾失敗",
+      style_train_done: `風格訓練完成：「${event.style_name || "風格"}」抓到 ${Math.round(Number(event.readiness) || 0)}%`,
+      style_train_failed: (event.message as string) || "風格訓練失敗",
       new_connection: "發現新的筆記連結",
       processing_complete: "筆記分析完成",
       error: "處理時發生錯誤",

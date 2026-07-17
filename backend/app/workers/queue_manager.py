@@ -140,6 +140,23 @@ _USAGE_WARNING_UTILIZATION = 0.8  # allowed_warning 要同時 utilization ≥ 0.
                                   # 平白停到下週的 resets_at。rejected（真撞牆）不受此限。
 
 
+# 讓路訊息用常數：寫入與「警戒解除時清除」都比對同一份字串，措辭改了也不會漏清
+_USAGE_YIELD_MESSAGE = (
+    "Claude 額度接近上限，自動生成先讓路（把剩餘額度留給你的對話與分析；"
+    "額度重置後自動續跑）")
+
+
+def _clear_stale_yield_notice(status: dict) -> None:
+    """警戒解除後清掉殘留的「讓路」訊息。
+
+    讓路訊息塞在 last_error 裡，而 last_error 要等整輪生成跑完才被覆寫——
+    一輪可能長達 10-20 分鐘，期間前台同時顯示「正在生成」和舊警示，
+    看起來像壞掉（2026-07-17 使用者實際困惑）。真正的錯誤訊息不清，
+    只清讓路這句。"""
+    if status.get("last_error") == _USAGE_YIELD_MESSAGE:
+        status["last_error"] = None
+
+
 def _usage_guard_active(snap: dict, now: float) -> bool:
     """額度警戒中？True = 自動生成該讓路（撞牆前把剩餘額度留給互動工作）。
 
@@ -259,10 +276,10 @@ async def _leiden_auto_draft_worker():
             from app.services.ai.claude_code_client import get_rate_limit_snapshot
             if settings.draft_pause_on_usage_warning and _usage_guard_active(
                     get_rate_limit_snapshot(), time.time()):
-                _auto_draft_status["last_error"] = (
-                    "Claude 額度接近上限，自動生成先讓路（把剩餘額度留給你的對話與分析；"
-                    "額度重置後自動續跑）")
+                _auto_draft_status["last_error"] = _USAGE_YIELD_MESSAGE
                 continue
+            # 警戒解除就立刻撤下讓路警示，不等這輪（可能 10-20 分鐘）跑完
+            _clear_stale_yield_notice(_auto_draft_status)
             _auto_draft_status["running"] = True
             from app.workers.tasks.leiden_draft import run_auto_generation
             result = await run_auto_generation(

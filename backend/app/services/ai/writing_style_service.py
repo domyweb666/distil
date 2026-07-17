@@ -5,7 +5,7 @@ import logging
 import re
 
 from app.config import settings
-from app.services.ai.claude_code_client import run_once
+from app.services.ai.claude_code_client import ClaudeUsageLimitError, run_once
 from app.services.ai.json_extract import extract_json
 from app.services.ai.writing_style_prompts import (
     STYLE_EXTRACTION_PROMPT,
@@ -130,9 +130,14 @@ async def extract_style_profile(
             model=settings.writing_style_model,
             max_tokens=3000,
             token_stats=token_stats,
-            # 訓練是同步 API、前端 timeout 120s；後端先放棄才能把 502 回給使用者
-            timeout_seconds=100.0,
+            # 訓練已改背景 job（入列即回 + SSE），不再受前端同步等待限制。
+            # 實測 2 萬字樣本＋完整 JSON 畫像要跑約 150s（2026-07-17），
+            # 舊的 100s 同步上限就是「額度滿了也永遠訓練失敗」的死因。
+            timeout_seconds=settings.writing_style_call_timeout_seconds,
         )
+    except ClaudeUsageLimitError:
+        # 額度問題要讓使用者看到「幾點恢復」，不能吞成籠統的失敗
+        raise
     except Exception as exc:
         logger.error("風格萃取 LLM 呼叫失敗: %s", exc)
         return None
