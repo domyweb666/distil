@@ -102,12 +102,40 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
           ENTITLEMENTS="$GITHUB_WORKSPACE/desktop/entitlements.plist"
           cd backend/dist/ainote-backend
+          # Tauri 複製 resources 會把 symlink 展開成實體檔，framework 的攤平副本
+          # 會帶著不屬於自己的簽名被公證退件（v1.1.1 第二輪學到的）。
+          # 先自己把「指向檔案的 symlink」換成實體副本，讓每顆都拿到自己的簽名。
+          find . -type l -print0 | while IFS= read -r -d '' l; do
+            t=$(readlink -f "$l" || true)
+            if [ -n "$t" ] && [ -f "$t" ]; then rm "$l" && cp "$t" "$l"; fi
+          done
           # 只挑 Mach-O（file 判型），4 路並行；--timestamp 每顆都要打 Apple 的時戳伺服器
           find . -type f -print0 | while IFS= read -r -d '' f; do
             if file -b "$f" | grep -q "Mach-O"; then printf '%s\0' "$f"; fi
           done | xargs -0 -P 4 -I {} codesign --force --options runtime --timestamp \
             --entitlements "$ENTITLEMENTS" --sign "$APPLE_SIGNING_IDENTITY" "{}"
           echo "已簽：$(codesign -dv ainote-backend 2>&1 | head -2)"
+
+      # 簽完先在 runner 上實際開一次：hardened runtime 若把 Python 弄到起不來，
+      # 在這裡就會紅，不用等使用者裝了 dmg 才發現
+      - name: Verify signed backend boots（macOS）
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./backend/dist/ainote-backend/ainote-backend 8899 &
+          BACKEND_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8899/health > /dev/null; then
+              echo "signed backend OK"
+              kill $BACKEND_PID
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "signed backend 起不來（30 次 /health 都失敗）"
+          kill $BACKEND_PID || true
+          exit 1
 
       - uses: dtolnay/rust-toolchain@stable
 
