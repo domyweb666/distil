@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   api,
   type TopicWritingAngle,
@@ -39,9 +39,10 @@ function Step({ number, label, active, done }: {
   );
 }
 
-function NoteCard({ note, selected, disabled, onToggle }: {
+function NoteCard({ note, selected, recommended, disabled, onToggle }: {
   note: TopicWritingNote;
   selected: boolean;
+  recommended: boolean;
   disabled: boolean;
   onToggle: () => void;
 }) {
@@ -70,8 +71,11 @@ function NoteCard({ note, selected, disabled, onToggle }: {
           <p className="text-[12px] mt-1 line-clamp-3" style={{ color: "var(--ink-3)", lineHeight: 1.65 }}>
             {note.summary || note.preview}
           </p>
-          <div className="font-mono text-[10px] mt-2" style={{ color: "var(--ink-4)" }}>
-            命中 {note.matched_queries} 個搜尋方向
+          <div className="flex items-center gap-2 font-mono text-[10px] mt-2" style={{ color: "var(--ink-4)" }}>
+            {recommended && (
+              <span style={{ color: "var(--accent)" }}>這個角度的推薦</span>
+            )}
+            <span>命中 {note.matched_queries} 個搜尋方向</span>
           </div>
         </div>
       </div>
@@ -162,9 +166,21 @@ export default function TopicWritingPage() {
     [result, selectedNoteIds]
   );
 
+  // 生成篇幅跟著設定頁的字數帶走（後端 prompt 用同一組數字），拿來估字數與等待時間
+  const settingsQuery = useQuery({ queryKey: ["settings", "word-target"], queryFn: api.settings.get, staleTime: Infinity });
+  const wordMin = settingsQuery.data?.draft_word_target_min ?? 3000;
+  const wordMax = settingsQuery.data?.draft_word_target_max ?? 5000;
+  // 粗估：生成速度大約每分鐘 1000–2000 字（claude CLI 實測），取保守區間
+  const estMinLow = Math.max(1, Math.round(wordMin / 2000));
+  const estMinHigh = Math.max(estMinLow + 1, Math.ceil(wordMax / 1000));
+
   const chooseAngle = (angle: TopicWritingAngle) => {
     setSelectedAngle(angle);
-    setSelectedNoteIds(new Set(angle.note_ids));
+    // 用角度的推薦筆記預選；萬一 AI 沒回推薦（罕見），退而預選相關度最高的 8 則
+    const preset = angle.note_ids.length > 0
+      ? angle.note_ids
+      : (result?.notes ?? []).slice(0, 8).map((note) => note.id);
+    setSelectedNoteIds(new Set(preset.slice(0, MAX_ARTICLE_NOTES)));
     setThesis(angle.thesis);
   };
 
@@ -188,6 +204,18 @@ export default function TopicWritingPage() {
     // 避免使用者換題目寫到一半被舊 job 完成強制跳轉
     setJobId(null);
   };
+
+  // 候選池是「題目層級」共用的；推薦排最前，其餘照相關度原序
+  const recommendedIds = useMemo(
+    () => new Set(selectedAngle?.note_ids ?? []),
+    [selectedAngle]
+  );
+  const orderedNotes = useMemo(() => {
+    if (!result) return [];
+    return [...result.notes].sort(
+      (a, b) => Number(recommendedIds.has(b.id)) - Number(recommendedIds.has(a.id))
+    );
+  }, [result, recommendedIds]);
 
   const isGenerating = generateMutation.isPending || jobId !== null;
 
@@ -386,27 +414,28 @@ export default function TopicWritingPage() {
                 </span>
                 {isGenerating ? "正在寫成文章……" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
               </button>
-              {isGenerating && (
-                <p className="mt-2.5 text-[11px]" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>
-                  長文可能需要幾分鐘。寫完會自動帶你到草稿；先去做別的事也行，完成時會跳通知。
-                </p>
-              )}
+              <p className="mt-2.5 text-[11px]" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>
+                成品約 {wordMin.toLocaleString()}–{wordMax.toLocaleString()} 字，通常需要 {estMinLow}–{estMinHigh} 分鐘。
+                {isGenerating && "寫完會自動帶你到草稿；先去做別的事也行，完成時會跳通知。"}
+              </p>
             </div>
 
             <div>
               <div className="mb-3">
                 <h3 className="font-serif text-[20px]" style={{ color: "var(--ink)" }}>這篇文章的素材</h3>
                 <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-4)" }}>
-                  點擊卡片可加入或排除。已選 {selectedNotes.length} / {MAX_ARTICLE_NOTES} 則。
+                  這個角度的推薦筆記已先勾好、排在最前面；其餘是同題目搜到的候選，點卡片可加入或排除。
+                  已選 {selectedNotes.length} / {MAX_ARTICLE_NOTES} 則。
                   {selectedNotes.length >= MAX_ARTICLE_NOTES && "（已達上限，先移除再加入其他筆記）"}
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {result.notes.map((note) => (
+                {orderedNotes.map((note) => (
                   <NoteCard
                     key={note.id}
                     note={note}
                     selected={selectedNoteIds.has(note.id)}
+                    recommended={recommendedIds.has(note.id)}
                     disabled={!selectedNoteIds.has(note.id) && selectedNoteIds.size >= MAX_ARTICLE_NOTES}
                     onToggle={() => toggleNote(note.id)}
                   />

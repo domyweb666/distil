@@ -45,6 +45,21 @@ def test_parse_angles_filters_unknown_note_ids():
     assert angles[0]["gaps"] == ["缺少反例"]
 
 
+def test_parse_angles_maps_short_aliases_back_to_real_ids():
+    # prompt 給 LLM 的是短編號，回傳的 "1"/"2"（甚至數字型別）要換回真實 UUID；
+    # 直接回真實 ID 也要容忍
+    raw = """[
+      {
+        "title": "角度",
+        "thesis": "主張",
+        "note_ids": [1, "2", "uuid-b", "99"]
+      }
+    ]"""
+    alias_map = {"1": "uuid-a", "2": "uuid-b", "3": "uuid-c"}
+    angles = _parse_angles(raw, {"uuid-a", "uuid-b", "uuid-c"}, alias_map)
+    assert angles[0]["note_ids"] == ["uuid-a", "uuid-b"]
+
+
 def test_parse_angles_rejects_incomplete_items():
     raw = '[{"title":"只有標題"}, {"thesis":"只有主張"}]'
     assert _parse_angles(raw, set()) == []

@@ -354,9 +354,15 @@ export const api = {
       fetch(`${API_BASE}/api/v1/writing-styles/${id}`, { method: "DELETE" }),
   },
   settings: {
-    /** 讀後端設定（給需要顯示實際模型的頁面用，如聊天頁 footer） */
+    /** 讀後端設定（給需要顯示實際模型的頁面用，如聊天頁 footer；主題寫作頁用字數帶估篇幅） */
     get: () =>
-      fetchAPI<{ chat_model?: string; ai_mode?: string; api_model?: string }>("/api/v1/settings"),
+      fetchAPI<{
+        chat_model?: string;
+        ai_mode?: string;
+        api_model?: string;
+        draft_word_target_min?: number;
+        draft_word_target_max?: number;
+      }>("/api/v1/settings"),
   },
   search: {
     query: (q: string) => fetchAPI<Note[]>(`/api/v1/search?q=${encodeURIComponent(q)}`),

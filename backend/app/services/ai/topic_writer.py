@@ -69,7 +69,7 @@ ANGLE_PROMPT = """\
   "note_ids": ["筆記 ID"],
   "gaps": ["目前仍缺少的材料或問題"]
 }}
-note_ids 只能使用上方提供的 ID，每個角度選 3 到 12 則。若材料不足，可以少選，但不要虛構。
+note_ids 只能使用上方提供的 ID（照抄數字即可），每個角度選 3 到 12 則。若材料不足，可以少選，但不要虛構。
 """
 
 
@@ -131,7 +131,11 @@ def _parse_search_queries(raw: str | None, fallback: str) -> list[str]:
     return queries[:MAX_SEARCH_QUERIES] or [fallback]
 
 
-def _parse_angles(raw: str | None, allowed_note_ids: set[str]) -> list[dict]:
+def _parse_angles(
+    raw: str | None,
+    allowed_note_ids: set[str],
+    alias_map: dict[str, str] | None = None,
+) -> list[dict]:
     data = extract_json(raw, kind="array")
     if not isinstance(data, list):
         return []
@@ -146,7 +150,11 @@ def _parse_angles(raw: str | None, allowed_note_ids: set[str]) -> list[dict]:
             continue
         note_ids = []
         for note_id in item.get("note_ids") or []:
-            sid = str(note_id)
+            # prompt 給 LLM 的是短編號（抄錯率遠低於 36 字元 UUID），這裡換回真實 ID；
+            # 也容忍 LLM 直接回真實 ID
+            sid = str(note_id).strip()
+            if alias_map and sid in alias_map:
+                sid = alias_map[sid]
             if sid in allowed_note_ids and sid not in note_ids:
                 note_ids.append(sid)
             if len(note_ids) >= MAX_NOTES_PER_ANGLE:
@@ -263,9 +271,11 @@ async def explore_topic(
     if not notes:
         return {"queries": queries, "notes": [], "angles": []}, query_stats
 
+    prompt_notes = notes[:24]
+    alias_map = {str(idx): note["id"] for idx, note in enumerate(prompt_notes, 1)}
     notes_text = "\n\n".join(
-        f"ID: {note['id']}\n標題：{note['title']}\n摘要：{note['summary'] or note['preview']}"
-        for note in notes[:24]
+        f"ID: {idx}\n標題：{note['title']}\n摘要：{note['summary'] or note['preview']}"
+        for idx, note in enumerate(prompt_notes, 1)
     )
     angle_stats: dict = {}
     raw = await run_once(
@@ -279,7 +289,7 @@ async def explore_topic(
         max_tokens=3000,
         token_stats=angle_stats,
     )
-    angles = _parse_angles(raw, {note["id"] for note in notes})
+    angles = _parse_angles(raw, {note["id"] for note in notes}, alias_map)
     if not angles:
         top_ids = [note["id"] for note in notes[:8]]
         angles = [{
