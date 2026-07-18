@@ -675,6 +675,38 @@ export default function DraftsPage() {
     window.addEventListener("hashchange", applyHash);
     return () => window.removeEventListener("hashchange", applyHash);
   }, []);
+
+  // 領域篩選：/drafts?domain=N（知識地圖的領域卡入口）。
+  // 歸戶對照表由後端以 meta.note_ids 對當前地圖投票算出，跨領域草稿會掛在多個領域。
+  const [domainIdx, setDomainIdx] = useState<number | null>(null);
+  useEffect(() => {
+    const d = new URLSearchParams(window.location.search).get("domain");
+    if (d !== null && /^\d+$/.test(d)) setDomainIdx(Number(d));
+  }, []);
+  const clearDomain = useCallback(() => {
+    setDomainIdx(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("domain");
+    window.history.replaceState(null, "", url.toString());
+  }, []);
+  const { data: draftDomains } = useQuery({
+    queryKey: ["leiden-draft-domains"],
+    queryFn: () => api.leiden.draftDomains(),
+    enabled: domainIdx !== null,
+    staleTime: 60_000,
+  });
+  // null = 不篩選（沒選領域或對照表還沒載入，先顯示全部）
+  const domainSet = useMemo(() => {
+    if (domainIdx === null || !draftDomains) return null;
+    const s = new Set<string>();
+    for (const [id, idxs] of Object.entries(draftDomains.assignments)) {
+      if (idxs.includes(domainIdx)) s.add(id);
+    }
+    return s;
+  }, [domainIdx, draftDomains]);
+  const domainName = domainIdx === null
+    ? null
+    : draftDomains?.domains.find((d) => d.idx === domainIdx)?.name ?? null;
   const [showAI, setShowAI] = useState(true);
   const [continueNonce, setContinueNonce] = useState(0);
   const [showLeft, setShowLeft] = useState(true);
@@ -787,30 +819,41 @@ export default function DraftsPage() {
 
   const isFetching = fa || fg || fc || fi || fp;
 
+  // 領域篩選套在最上游：後面的分類籤計數與清單都只看領域內的草稿
+  const inDomain = useCallback(
+    (d: DraftListItem) => !domainSet || domainSet.has(d.id),
+    [domainSet]
+  );
+  const articlesF = useMemo(() => (articles ?? []).filter(inDomain), [articles, inDomain]);
+  const gapsF = useMemo(() => (gaps ?? []).filter(inDomain), [gaps, inDomain]);
+  const contrasF = useMemo(() => (contras ?? []).filter(inDomain), [contras, inDomain]);
+  const insightsF = useMemo(() => (insights ?? []).filter(inDomain), [insights, inDomain]);
+  const compilationsF = useMemo(() => (compilations ?? []).filter(inDomain), [compilations, inDomain]);
+
   const allDrafts = useMemo(() => {
-    return [...(articles ?? []), ...(compilations ?? []), ...(gaps ?? []), ...(contras ?? []), ...(insights ?? [])].sort(
+    return [...articlesF, ...compilationsF, ...gapsF, ...contrasF, ...insightsF].sort(
       (x, y) => new Date(y.updated_at).getTime() - new Date(x.updated_at).getTime()
     );
-  }, [articles, compilations, gaps, contras, insights]);
+  }, [articlesF, compilationsF, gapsF, contrasF, insightsF]);
 
   const topicDrafts = useMemo(
-    () => (articles ?? []).filter(isTopicWriter),
-    [articles]
+    () => articlesF.filter(isTopicWriter),
+    [articlesF]
   );
   const regularArticles = useMemo(
-    () => (articles ?? []).filter((draft) => !isTopicWriter(draft)),
-    [articles]
+    () => articlesF.filter((draft) => !isTopicWriter(draft)),
+    [articlesF]
   );
 
   const visibleDrafts = useMemo(() => {
     if (filter === "all") return allDrafts;
     if (filter === "article") return regularArticles;
     if (filter === "topic_writer") return topicDrafts;
-    if (filter === "compilation") return compilations ?? [];
-    if (filter === "gap") return gaps ?? [];
-    if (filter === "contradiction") return contras ?? [];
-    return insights ?? [];
-  }, [filter, allDrafts, regularArticles, topicDrafts, compilations, gaps, contras, insights]);
+    if (filter === "compilation") return compilationsF;
+    if (filter === "gap") return gapsF;
+    if (filter === "contradiction") return contrasF;
+    return insightsF;
+  }, [filter, allDrafts, regularArticles, topicDrafts, compilationsF, gapsF, contrasF, insightsF]);
 
   // 穩定的 callback，讓 DraftListRow 的 memo 生效
   const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
@@ -1259,16 +1302,39 @@ export default function DraftsPage() {
           </div>
         </div>
 
+        {/* 領域篩選籤（從知識地圖的領域卡進來時出現） */}
+        {domainIdx !== null && (
+          <div className="px-3 pt-2 shrink-0">
+            <div
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px]"
+              style={{ background: "var(--canvas-dim)", color: "var(--ink-2)", border: "1px solid var(--line-2)" }}
+            >
+              <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 13, color: "var(--accent)" }}>map</span>
+              <span className="flex-1 truncate" title={domainName ?? undefined}>
+                領域：{domainName ?? (draftDomains ? `領域 ${domainIdx}` : "載入中⋯")}
+              </span>
+              <button
+                onClick={clearDomain}
+                title="取消領域篩選，顯示全部草稿"
+                className="shrink-0 w-[18px] h-[18px] flex items-center justify-center rounded hover:bg-black/10"
+                style={{ color: "var(--ink-3)" }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>close</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Type filter */}
         <div className="px-3 pt-2 pb-2 flex gap-1 flex-wrap shrink-0">
           {TYPE_FILTERS.map(({ k, l }) => {
             const count = k === "all" ? allDrafts.length
               : k === "article" ? regularArticles.length
               : k === "topic_writer" ? topicDrafts.length
-              : k === "compilation" ? (compilations?.length ?? 0)
-              : k === "gap" ? (gaps?.length ?? 0)
-              : k === "contradiction" ? (contras?.length ?? 0)
-              : (insights?.length ?? 0);
+              : k === "compilation" ? compilationsF.length
+              : k === "gap" ? gapsF.length
+              : k === "contradiction" ? contrasF.length
+              : insightsF.length;
             return (
               <button key={k} onClick={() => setFilter(k)}
                 className="text-[11px] px-2.5 h-6 rounded-full transition-colors"
@@ -1292,8 +1358,9 @@ export default function DraftsPage() {
           ) : visibleDrafts.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-4)" }}>
-                還沒有草稿。當某個主題的筆記累積夠多，
-                <br />AI 會自動整理成文章草稿出現在這裡。
+                {domainIdx !== null
+                  ? "這個領域還沒有這類草稿。"
+                  : <>還沒有草稿。當某個主題的筆記累積夠多，<br />AI 會自動整理成文章草稿出現在這裡。</>}
               </p>
             </div>
           ) : (

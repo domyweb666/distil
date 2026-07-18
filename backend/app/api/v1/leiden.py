@@ -35,6 +35,94 @@ GROUP BY la.domain_idx, la.subtopic_idx, sc.name, dc.name
 """
 
 
+# ── 草稿 → 領域歸戶 ──────────────────────────────────────
+# 不能用草稿 meta 裡存的領域編號：每次 Leiden 重建編號會漂移。改拿草稿的
+# meta.note_ids 對回「目前的」leiden_assignments 投票，永遠跟當下地圖一致
+#（與 covered 去重同一套哲學：認筆記集合，不認編號）。
+_DRAFT_DOMAIN_VOTES_SQL = """
+SELECT drafts.id, la.domain_idx, COUNT(*) AS cnt
+FROM drafts, json_each(drafts.meta, '$.note_ids') AS je
+JOIN leiden_assignments la ON la.note_id = je.value
+WHERE drafts.meta IS NOT NULL
+  AND json_type(drafts.meta, '$.note_ids') = 'array'
+GROUP BY drafts.id, la.domain_idx
+"""
+
+# 佔比達此值就算「屬於」該領域（跨領域 insight 會同時掛在多個領域下）；
+# 多數決冠軍無論佔比一定入列，避免票數分散時歸不了戶。
+_DOMAIN_SHARE_THRESHOLD = 0.3
+
+
+def classify_draft_domains(votes: dict[int, int], threshold: float = _DOMAIN_SHARE_THRESHOLD) -> list[int]:
+    """筆記票數 → 所屬領域清單（純函式，供測試）。
+
+    冠軍領域必入列；其餘領域佔比 >= threshold 也入列（跨領域草稿掛多個領域）。"""
+    total = sum(votes.values())
+    if total <= 0:
+        return []
+    top = max(votes, key=lambda k: votes[k])
+    out = {top}
+    for idx, cnt in votes.items():
+        if cnt / total >= threshold:
+            out.add(idx)
+    return sorted(out)
+
+
+@router.get("/draft-domains")
+async def get_draft_domains(db: AsyncSession = Depends(get_db)):
+    """每篇草稿屬於哪些領域（唯讀，不呼叫 LLM）。
+
+    - 一般草稿（article/gap/contradiction/insight/主題寫作）：meta.note_ids 對
+      當前 leiden_assignments 投票，多數決＋佔比門檻。
+    - 領域綜述（compilation）：本身沒有 note_ids，改繼承來源文章的票。
+    - 沒有 meta.note_ids 的老草稿歸不了戶，不出現在 assignments 裡。
+    回傳：{"domains":[{idx,name,drafts}], "assignments":{draft_id:[idx,...]}}"""
+    vote_rows = (await db.execute(text(_DRAFT_DOMAIN_VOTES_SQL))).all()
+    votes: dict[str, dict[int, int]] = {}
+    for did, domain_idx, cnt in vote_rows:
+        votes.setdefault(str(did), {})[int(domain_idx)] = int(cnt)
+
+    # 現役草稿（清單頁會顯示的那些）＋ compilation 的來源文章清單
+    draft_rows = (await db.execute(text(
+        "SELECT id, draft_type, status, "
+        "       CASE WHEN draft_type = 'compilation' THEN json_extract(meta, '$.source_draft_ids') END "
+        "FROM drafts WHERE status NOT IN ('pending', 'archived')"
+    ))).all()
+
+    import json as _json
+    assignments: dict[str, list[int]] = {}
+    for did, dtype, _status, src_ids_raw in draft_rows:
+        did = str(did)
+        v = votes.get(did)
+        if dtype == "compilation" and src_ids_raw:
+            # 綜述繼承來源文章的票（來源就算之後被歸檔，票仍在 votes 裡）
+            merged: dict[int, int] = {}
+            try:
+                for sid in _json.loads(src_ids_raw) or []:
+                    for idx, cnt in votes.get(str(sid), {}).items():
+                        merged[idx] = merged.get(idx, 0) + cnt
+            except (ValueError, TypeError):
+                merged = {}
+            v = merged or v
+        if v:
+            assignments[did] = classify_draft_domains(v)
+
+    # 領域名稱與每領域草稿數
+    name_rows = (await db.execute(text(
+        "SELECT idx, name FROM leiden_communities WHERE level = 'domain'"
+    ))).all()
+    names = {int(i): (n or f"領域 {i}") for i, n in name_rows}
+    counts: dict[int, int] = {}
+    for idxs in assignments.values():
+        for idx in idxs:
+            counts[idx] = counts.get(idx, 0) + 1
+    domains = sorted(
+        ({"idx": i, "name": names.get(i, f"領域 {i}"), "drafts": c} for i, c in counts.items()),
+        key=lambda d: -d["drafts"],
+    )
+    return {"domains": domains, "assignments": assignments}
+
+
 @router.get("/map")
 async def get_knowledge_map(db: AsyncSession = Depends(get_db)):
     """知識地圖快照：每個領域底下的子題、筆記數、已寫進文章的筆記數。

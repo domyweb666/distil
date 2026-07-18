@@ -191,6 +191,8 @@ export const api = {
   leiden: {
     /** 知識地圖：領域 → 子題 → 筆記量與文章覆蓋（唯讀，/map 頁用） */
     map: () => fetchAPI<KnowledgeMap>("/api/v1/leiden/map"),
+    /** 每篇草稿屬於哪些領域（meta.note_ids 對當前地圖投票；跨領域草稿掛多個領域） */
+    draftDomains: () => fetchAPI<DraftDomains>("/api/v1/leiden/draft-domains"),
   },
   drafts: {
     list: (type?: DraftType, page = 1, size = 100) =>
@@ -580,6 +582,14 @@ export type KnowledgeMap = {
   /** ready 但還沒進地圖的筆記數（啟動/每週維護會自動收編） */
   unassigned_ready: number;
   domains: MapDomain[];
+};
+
+// ─── 草稿領域歸戶（GET /leiden/draft-domains）──────────────
+export type DraftDomains = {
+  /** 有草稿的領域清單（依草稿數 desc） */
+  domains: { idx: number; name: string; drafts: number }[];
+  /** draft_id → 所屬領域 idx 清單；歸不了戶的老草稿不在其中 */
+  assignments: Record<string, number[]>;
 };
 
 /** 版本快照類型：AI 生成 / 手動編輯 / 風格潤飾前 / 還原前 */

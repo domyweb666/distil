@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MapDomain, type MapSubtopic } from "@/lib/api";
 
@@ -33,20 +34,33 @@ function SubRow({ sub, domainMax, minNotes }: { sub: MapSubtopic; domainMax: num
   );
 }
 
-function DomainCard({ domain, minNotes }: { domain: MapDomain; minNotes: number }) {
+function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNotes: number; draftCount?: number }) {
   const domainMax = Math.max(...domain.subs.map((s) => s.total), 1);
   const pct = domain.total ? Math.round((domain.covered / domain.total) * 100) : 0;
   return (
-    <section className="paper rounded-2xl px-4 py-3.5">
+    <section className="paper rounded-2xl px-4 py-3.5 flex flex-col">
       <header className="flex items-baseline justify-between gap-2 mb-2">
         <h2 className="text-[14.5px] font-medium m-0" style={{ color: "var(--ink)" }}>{domain.name}</h2>
         <span className="text-[11px] whitespace-nowrap" style={{ color: "var(--ink-4)", fontVariantNumeric: "tabular-nums" }}>
           {domain.total} 則・{domain.subs.length} 子題・{pct}% 已入文
         </span>
       </header>
-      {domain.subs.map((s) => (
-        <SubRow key={s.idx} sub={s} domainMax={domainMax} minNotes={minNotes} />
-      ))}
+      <div className="flex-1">
+        {domain.subs.map((s) => (
+          <SubRow key={s.idx} sub={s} domainMax={domainMax} minNotes={minNotes} />
+        ))}
+      </div>
+      {(draftCount ?? 0) > 0 && (
+        <a
+          href={`/drafts?domain=${domain.idx}`}
+          className="mt-2.5 pt-2.5 flex items-center gap-1.5 text-[12px] font-medium transition-colors hover-lift"
+          style={{ color: "var(--accent)", textDecoration: "none", borderTop: "1px solid var(--line-2)" }}
+        >
+          <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>article</span>
+          看這個領域的 {draftCount} 篇草稿
+          <span className="material-symbols-outlined msf ml-auto" style={{ fontSize: 13, opacity: 0.6 }}>arrow_forward</span>
+        </a>
+      )}
     </section>
   );
 }
@@ -67,6 +81,19 @@ export default function MapPage() {
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
+
+  // 每個領域有幾篇草稿（卡片底部入口用）；失敗只是不顯示入口，不影響地圖
+  const { data: draftDomains } = useQuery({
+    queryKey: ["leiden-draft-domains"],
+    queryFn: () => api.leiden.draftDomains(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const draftCounts = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const d of draftDomains?.domains ?? []) m.set(d.idx, d.drafts);
+    return m;
+  }, [draftDomains]);
 
   return (
     <div className="min-h-screen overflow-y-auto" style={{ background: "var(--canvas)" }}>
@@ -109,7 +136,7 @@ export default function MapPage() {
 
             <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))" }}>
               {data.domains.map((d) => (
-                <DomainCard key={d.idx} domain={d} minNotes={data.min_notes} />
+                <DomainCard key={d.idx} domain={d} minNotes={data.min_notes} draftCount={draftCounts.get(d.idx)} />
               ))}
             </div>
 
