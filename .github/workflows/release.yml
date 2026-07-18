@@ -109,6 +109,12 @@ jobs:
             t=$(readlink -f "$l" || true)
             if [ -n "$t" ] && [ -f "$t" ]; then rm "$l" && cp "$t" "$l"; fi
           done
+          # *.framework 頂層的主二進位簽不動：codesign 把該路徑當 bundle 又嫌結構
+          # ambiguous（v1.1.1 第三輪）。頂層檔只是 framework 慣例，runtime 走
+          # Versions/ 實路徑，直接拿掉（後面的 boot check 會驗證沒拿壞）。
+          find . -type d -name "*.framework" | while read -r fw; do
+            rm -f "$fw/$(basename "$fw" .framework)"
+          done
           # 只挑 Mach-O（file 判型），4 路並行；--timestamp 每顆都要打 Apple 的時戳伺服器
           find . -type f -print0 | while IFS= read -r -d '' f; do
             if file -b "$f" | grep -q "Mach-O"; then printf '%s\0' "$f"; fi
