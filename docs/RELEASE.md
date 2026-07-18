@@ -66,6 +66,20 @@ CI 吃 6 個 repo secrets：`APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` /
 `APPLE_SIGNING_IDENTITY` / `APPLE_ID` / `APPLE_PASSWORD`（app 專用密碼）/ `APPLE_TEAM_ID`。
 secrets 沒填時 Tauri 跳過簽章、出包照常。驗證方法：mac job 的 log 搜 `Notarizing`，
 要看到 `Notarizing Finished with status Accepted`——之後 dmg 下載直接開，不再需要 xattr。
+（v1.1.1 於 2026-07-18 首次全通。）
+
+首簽被退件三次才過，坑都修在 release.yml 的「Sign backend binaries」步驟裡，動它之前先懂：
+
+1. **Tauri 只簽外殼 app 本體**，resources 裡 PyInstaller 的幾百顆 `.so`/`.dylib` 它不碰，
+   但公證要求包裡每顆 Mach-O 都有 Developer ID 簽名＋timestamp → Tauri build 前自己逐顆簽
+   （hardened runtime + `desktop/entitlements.plist`）
+2. **Tauri 複製 resources 會把 symlink 攤平成實體檔**，攤平副本帶著不屬於自己的簽名，
+   公證判 invalid → 簽章前先把「指向檔案的 symlink」換成實體副本，讓每顆拿自己的簽名
+3. **`*.framework` 頂層主二進位（如 `Python.framework/Python`）codesign 簽不動**：
+   會被當 bundle 又嫌結構 ambiguous → 直接刪掉，runtime 走 `Versions/` 實路徑不受影響
+
+保險絲：簽完在 runner 上實際開後端打 `/health`（「Verify signed backend boots」步驟），
+hardened runtime 若害 Python 起不來會在 CI 就紅，不會等使用者裝了 dmg 才爆。
 
 **Windows（Microsoft Store，免買憑證）**：CI 的 Windows job 另出一顆 `distil-msix` artifact，
 拿去 Partner Center 上傳交審（Store 收件後自己簽，所以本機雙擊 msix 裝不起來是正常的）。
