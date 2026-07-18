@@ -9,6 +9,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import desktop_env
@@ -114,6 +116,9 @@ def test_noop_on_other_platforms(monkeypatch, tmp_path):
 
 
 # ---------- Windows：registry PATH 重掃 ----------
+# 只能在真 Windows 跑：測試資料是 C:\... 路徑，POSIX 的 pathsep 是「:」，
+# split 會把磁碟機字母切碎（CI 的 ubuntu runner 2026-07 踩過）。
+win_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows 路徑語意，POSIX 跑不了")
 
 WIN_SYS_PATH = os.pathsep.join([r"C:\Windows\system32", r"C:\Windows"])
 
@@ -130,6 +135,7 @@ def _run_on_fake_windows(monkeypatch, tmp_path, registry_entries, path_value=WIN
     return os.environ["PATH"].split(os.pathsep)
 
 
+@win_only
 def test_win_appends_new_registry_dir(monkeypatch, tmp_path):
     # 開著 app 才裝 node/claude：registry 有新目錄、進程 PATH 沒有 → 補在尾端
     npm_dir = tmp_path / "npm-global"
@@ -141,6 +147,7 @@ def test_win_appends_new_registry_dir(monkeypatch, tmp_path):
     assert parts[0] == r"C:\Windows\system32"        # 原有順序不動
 
 
+@win_only
 def test_win_skips_missing_and_dedupes_case_insensitive(monkeypatch, tmp_path):
     real_dir = tmp_path / "Tools"
     real_dir.mkdir()
@@ -157,6 +164,7 @@ def test_win_skips_missing_and_dedupes_case_insensitive(monkeypatch, tmp_path):
     assert lowered.count(str(real_dir).lower()) == 1         # 大小寫不同視為同一目錄
 
 
+@win_only
 def test_win_expands_registry_percent_vars(monkeypatch, tmp_path):
     # registry 的 REG_EXPAND_SZ 常存 %APPDATA%\npm 這種原始字串
     npm_dir = tmp_path / "AppData" / "Roaming" / "npm"
@@ -167,6 +175,7 @@ def test_win_expands_registry_percent_vars(monkeypatch, tmp_path):
     assert str(npm_dir) in parts
 
 
+@win_only
 def test_win_known_npm_dir_added_without_registry(monkeypatch, tmp_path):
     # registry 讀不到也要補常見安裝位置（%APPDATA%\npm 是 claude.cmd 所在）
     npm_dir = tmp_path / "AppData" / "Roaming" / "npm"
