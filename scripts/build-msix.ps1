@@ -66,6 +66,15 @@ $manifest = $manifest.
   Replace('{{VERSION}}', $version)
 Set-Content -Path (Join-Path $layout 'AppxManifest.xml') -Value $manifest -Encoding utf8
 
+# MSIX 是 OPC 包，part name 走 URI 規則：方括號等字元不合法，makeappx 只會
+# 噴 0x8007007b 亂碼不說是哪個檔（上次是 python-docx 的 [Content_Types].xml）。
+# 先掃一遍，中獎就列清單直接失敗。
+$illegal = Get-ChildItem $layout -Recurse | Where-Object { $_.Name -match '[\[\]%#{}^`]' }
+if ($illegal) {
+  $illegal | ForEach-Object { Write-Host "非法檔名：$($_.FullName.Substring($layout.Length + 1))" }
+  throw "layout 裡有 $($illegal.Count) 個 MSIX 不允許的檔名（上面已列出）— 通常要回 PyInstaller spec 剔除來源"
+}
+
 $outDir = Join-Path $tauriDir 'target/msix'
 if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 $out = Join-Path $outDir "Distil_${version}_x64.msix"

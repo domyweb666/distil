@@ -74,6 +74,11 @@ secrets 沒填時 Tauri 跳過簽章、出包照常。驗證方法：mac job 的
 相關檔案：`desktop/src-tauri/msix/AppxManifest.template.xml`、`scripts/build-msix.ps1`
 （.ps1 有中文，必須存 UTF-8 含 BOM）。
 
+MSIX 踩過的坑：**MSIX 是 OPC 包，part name 走 URI 規則，方括號等字元不合法**——
+python-docx 帶的 `default-docx-template/[Content_Types].xml` 讓 makeappx 噴 `0x8007007b`
+亂碼（不說是哪個檔）。已在 PyInstaller spec 剔除該資料夾（runtime 只用 `default.docx` 單檔，
+凍結版 docx 匯出實測過 OK），build-msix.ps1 也加了打包前掃描，之後再中獎會直接列出檔名。
+
 ---
 
 ## v1.0.0 踩過的坑（照著避開）

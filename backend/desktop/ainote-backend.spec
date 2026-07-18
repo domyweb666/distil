@@ -49,6 +49,12 @@ a = Analysis(
     excludes=["tkinter", "pytest"],
     noarchive=False,
 )
+
+# python-docx 的 default-docx-template/ 是解開的模板資料夾，runtime 不用
+# （Document() 只讀 templates/default.docx 單檔）。裡面的 [Content_Types].xml
+# 方括號在 MSIX（OPC）part name 不合法，makeappx 直接拒收，所以整夾剔除。
+a.datas = [d for d in a.datas if "default-docx-template" not in d[0]]
+
 pyz = PYZ(a.pure)
 
 exe = EXE(
