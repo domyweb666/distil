@@ -79,6 +79,10 @@ def test_windows_store_alias_is_not_treated_as_cli(monkeypatch, store_path):
     assert codex.resolve_command() is None
 
 
+# 只能在真 Windows 跑：把全域 os.name patch 成 "nt" 後，POSIX 上任何 Path()
+# 都會派發成 WindowsPath 直接 NotImplementedError，連 pytest 報告器都陪葬
+# （整個 session INTERNALERROR 中止，CI 紅到看不出真兇，2026-07 踩過）。
+@pytest.mark.skipif(sys.platform != "win32", reason="要 patch os.name='nt'，POSIX 跑不了")
 def test_windows_prefers_npm_shim(monkeypatch, tmp_path):
     npm_dir = tmp_path / "npm"
     script = npm_dir / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
