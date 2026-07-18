@@ -3,8 +3,12 @@
 #
 # 注意：
 # - private repo 的 Actions 免費額度以分鐘計，macOS runner 是 10 倍費率
-# - Mac 產物未簽名（沒有 Apple Developer 帳號）：Gatekeeper 會報「damaged」，
-#   新版 macOS 右鍵→打開已失效，要 xattr -cr 解（見 docs/RELEASE.md 踩坑、docs/mac-install-fix.html）
+# - Mac 簽章＋公證吃 repo secrets（沿用 Topoi 同一顆 Developer ID 憑證）：
+#   APPLE_CERTIFICATE（.p12 base64）/ APPLE_CERTIFICATE_PASSWORD /
+#   APPLE_SIGNING_IDENTITY / APPLE_ID / APPLE_PASSWORD（app 專用密碼）/ APPLE_TEAM_ID
+#   secrets 沒填時是空字串，Tauri CLI 會跳過簽章，出包照常（只是回到 xattr -cr 時代）
+# - Windows 另出一顆 MSIX artifact 供 Microsoft Partner Center 上傳（Store 收件後自己簽），
+#   desktop/src-tauri/msix/identity.json 沒填 Partner Center 三值前會自動略過
 # - macos-latest 是 Apple Silicon（M 系列）；要支援 Intel Mac 再加 macos-13
 name: release
 
@@ -77,7 +81,26 @@ jobs:
 
       - name: Build desktop app（Tauri）
         working-directory: desktop/src-tauri
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npx --yes @tauri-apps/cli build --bundles ${{ matrix.bundles }}
+
+      - name: 打 MSIX（Store 上架用，identity.json 沒填時自動略過）
+        if: matrix.os == 'windows-latest'
+        run: pwsh scripts/build-msix.ps1
+
+      - name: 上傳 MSIX artifact
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: distil-msix
+          path: desktop/src-tauri/target/msix/*.msix
+          if-no-files-found: ignore
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

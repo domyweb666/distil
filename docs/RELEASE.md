@@ -58,6 +58,24 @@ cd backend && ./dist/ainote-backend/ainote-backend.exe 8712
 
 ---
 
+## 簽章與上架（2026-07-18 接線，流程詳見 `C:\Users\fcharlie\Downloads\code-signing-playbook.md`）
+
+**Mac 簽章＋公證**：沿用 Topoi 那顆 Developer ID 憑證（同一顆可簽所有 app），材料備份在
+`C:\Users\fcharlie\topoi-signing\`（私鑰弄丟＝憑證整組重辦，這個資料夾不進 git 不進雲端）。
+CI 吃 6 個 repo secrets：`APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` /
+`APPLE_SIGNING_IDENTITY` / `APPLE_ID` / `APPLE_PASSWORD`（app 專用密碼）/ `APPLE_TEAM_ID`。
+secrets 沒填時 Tauri 跳過簽章、出包照常。驗證方法：mac job 的 log 搜 `Notarizing`，
+要看到 `Notarizing Finished with status Accepted`——之後 dmg 下載直接開，不再需要 xattr。
+
+**Windows（Microsoft Store，免買憑證）**：CI 的 Windows job 另出一顆 `distil-msix` artifact，
+拿去 Partner Center 上傳交審（Store 收件後自己簽，所以本機雙擊 msix 裝不起來是正常的）。
+前置：Partner Center 用「MSIX 或 PWA 應用程式」保留名稱後，把產品識別頁三值填進
+`desktop/src-tauri/msix/identity.json`——沒填前 CI 自動略過這步。之後每次更新版號 +1 再交新的。
+相關檔案：`desktop/src-tauri/msix/AppxManifest.template.xml`、`scripts/build-msix.ps1`
+（.ps1 有中文，必須存 UTF-8 含 BOM）。
+
+---
+
 ## v1.0.0 踩過的坑（照著避開）
 
 **CI 前端依賴一定用 `npm install`，不要 `npm ci`。** 同一份 package-lock.json 在本機 `npm ci --dry-run` 過、在 CI 判定不同步（@floating-ui 系列），本機和 CI 還是同一版 npm。纏鬥兩輪之後放棄同步 lockfile，改 `npm install --no-audit --no-fund` 直接過。

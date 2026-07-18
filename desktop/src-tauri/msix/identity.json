@@ -1,0 +1,7 @@
+{
+  "_說明": "三值抄自 Partner Center → Distil（保留名稱後）→ 產品管理 → 產品識別頁；displayName 必須一字不差等於 Store 保留名稱。沒填前 CI 自動略過 MSIX。",
+  "identityName": "FILL_Package/Identity/Name",
+  "publisher": "FILL_CN=一串GUID",
+  "publisherDisplayName": "FILL_PublisherDisplayName",
+  "displayName": "FILL_Store保留名稱"
+}

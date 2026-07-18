@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Microsoft Store 上架用的 MSIX manifest 模板（抄自 Topoi，改 Distil）。
+     {{佔位}} 由 scripts/build-msix.ps1 代入：Identity 三值抄自 Partner Center
+     的 Product Identity 頁，版本取自 tauri.conf.json 補第四位 .0。
+     Store 會自己簽章，所以這裡的 Publisher 是 Partner Center 給的 CN=GUID，不是憑證。 -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="{{IDENTITY_NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- 17763 = Win10 1809，MSIX 桌面 app 的常用下限；WebView2 在這版之後
+         多半已隨 Edge 佈署，缺的話 Tauri 啟動時會提示下載 -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <!-- 只宣告 zh-tw：套件宣告幾種語言，Partner Center 就逼你填幾份 Store 清單 -->
+  <Resources>
+    <Resource Language="zh-tw" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Distil" Executable="{{EXECUTABLE}}" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="{{DISPLAY_NAME}}"
+        Description="Distil — 個人知識管理系統"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <!-- 310 大磚要連帶 Wide310x150，我們沒有寬版 logo，只給小磚 -->
+        <uap:DefaultTile Square71x71Logo="Assets\Square71x71Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Tauri 是原生 Win32 exe，MSIX 裡必須以 full trust 跑 -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
