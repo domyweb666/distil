@@ -73,6 +73,42 @@ jobs:
         working-directory: backend
         run: pyinstaller desktop/ainote-backend.spec --noconfirm
 
+      # 公證要求 app 包裡「每一顆」Mach-O 都有 Developer ID 簽名＋timestamp。
+      # Tauri 只簽外殼本體，不會動 resources/ 裡 PyInstaller 的幾百顆 .so/.dylib，
+      # 所以在 Tauri build 之前自己先逐顆簽掉（v1.1.1 首簽被退件學到的）。
+      - name: Sign backend binaries（macOS，secrets 沒填時跳過）
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "APPLE_CERTIFICATE 未設，跳過後端簽章"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/backend-sign.keychain-db"
+          KEYCHAIN_PASS=$(openssl rand -base64 24)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S "apple-tool:,apple:,codesign:" \
+            -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          ENTITLEMENTS="$GITHUB_WORKSPACE/desktop/entitlements.plist"
+          cd backend/dist/ainote-backend
+          # 只挑 Mach-O（file 判型），4 路並行；--timestamp 每顆都要打 Apple 的時戳伺服器
+          find . -type f -print0 | while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q "Mach-O"; then printf '%s\0' "$f"; fi
+          done | xargs -0 -P 4 -I {} codesign --force --options runtime --timestamp \
+            --entitlements "$ENTITLEMENTS" --sign "$APPLE_SIGNING_IDENTITY" "{}"
+          echo "已簽：$(codesign -dv ainote-backend 2>&1 | head -2)"
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
