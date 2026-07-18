@@ -69,6 +69,28 @@ async def test_run_once_raises_on_rejected_rate_limit(monkeypatch):
     assert snap["overage_status"] == "rejected"
 
 
+def test_overage_rejected_log_distinguishes_reasons(caplog):
+    """org_level_disabled 只是帳號沒開加購（固定設定），不能當「額度耗盡」warning
+    整天誤報；其他原因（真的燒完加購額度）才 warning。兩者都只記一次。
+
+    回歸情境（2026-07-18）：Max 方案額度還很充裕，log 卻每次呼叫都喊
+    「訂閱加購額度耗盡」，使用者被嚇到以為額度出事。"""
+    from app.services.ai import claude_code_client as ccc
+
+    ccc._OVERAGE_LOGGED.clear()
+    with caplog.at_level("INFO", logger="app.services.ai.claude_code_client"):
+        ccc._log_overage_rejected("org_level_disabled")
+        ccc._log_overage_rejected("org_level_disabled")   # 重複原因不再記
+        ccc._log_overage_rejected("out_of_extra_usage")
+
+    infos = [r for r in caplog.records if r.levelname == "INFO"]
+    warns = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(infos) == 1 and "未啟用加購" in infos[0].getMessage()
+    assert len(warns) == 1 and "out_of_extra_usage" in warns[0].getMessage()
+    assert "耗盡" not in infos[0].getMessage()
+    ccc._OVERAGE_LOGGED.clear()
+
+
 def test_usage_guard_active_logic():
     """警戒讓路的判斷矩陣：真撞牆或（警戒＋utilization 逼近上限）＋無加購額度才擋。
 

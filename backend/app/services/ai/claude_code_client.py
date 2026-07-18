@@ -62,6 +62,30 @@ def get_rate_limit_snapshot() -> dict:
         return {}
     return dict(_latest_rate_limit)
 
+# overage_status == "rejected" 的原因要分開對待：org_level_disabled 只是「帳號沒開
+# 加購用量」的固定設定（每次呼叫都會回報，跟額度剩多少無關），當成耗盡來 warning
+# 會整天誤報；真的燒完加購額度（2026-07-08~11 事故）才值得 warning。
+# 兩者都只記一次，避免批次生成時洗版。
+_OVERAGE_LOGGED: set[str] = set()
+
+
+def _log_overage_rejected(reason: Any) -> None:
+    key = str(reason or "unknown")
+    if key in _OVERAGE_LOGGED:
+        return
+    _OVERAGE_LOGGED.add(key)
+    if key == "org_level_disabled":
+        logger.info(
+            "[run_once] 帳號未啟用加購用量（overage rejected: org_level_disabled）— "
+            "平時無影響；方案額度用完時呼叫會直接停止，額度重置後恢復"
+        )
+    else:
+        logger.warning(
+            "[run_once] 加購額度不可用（overage rejected: %s）— "
+            "達方案上限後長輸出可能極慢或直接失敗", key,
+        )
+
+
 # SDK「Control request timeout: initialize」= CLI subprocess 起不來（併發搶資源），
 # 發生在任何 token 產生之前，重試安全。實例：2026-07-02 風格潤飾在背景 worker
 # 同時 spawn 5 個 claude.exe 時踩到，重試一次即成功。
@@ -182,10 +206,7 @@ async def run_once(
                                 resets_at=ri.resets_at,
                             )
                         if ri.overage_status == "rejected":
-                            logger.warning(
-                                "[run_once] 訂閱加購額度耗盡（overage rejected: %s）— "
-                                "長輸出可能極慢或逾時", ri.overage_disabled_reason,
-                            )
+                            _log_overage_rejected(ri.overage_disabled_reason)
                     elif isinstance(msg, ResultMessage):
                         _record_llm_tokens(token_stats, msg)
                         if msg.is_error:
