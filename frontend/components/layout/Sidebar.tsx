@@ -54,7 +54,7 @@ export function Sidebar() {
     >
       {/* Brand */}
       <Link
-        href="/"
+        href="/notes"
         aria-label="Distil 首頁"
         className="flex items-center gap-2.5 px-2 h-10 mb-4"
         style={{ textDecoration: "none" }}

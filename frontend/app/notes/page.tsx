@@ -5,10 +5,15 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api, type Note } from "@/lib/api";
-import { formatAgo, parseUTC } from "@/lib/time";
+import { formatAgo, parseUTC, getISOWeek, ZH_WEEKDAYS } from "@/lib/time";
 import { NoteCard } from "@/components/notes/NoteCard";
 import { NoteStatusDot } from "@/components/notes/NoteStatusDot";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
+import { Capture } from "@/components/home/Capture";
+import { SetupBanner } from "@/components/home/SetupBanner";
+import { ToastStack } from "@/components/ui/ToastStack";
+import { ArticleReadyBanner } from "@/components/home/ArticleReadyBanner";
+import { useNotifications } from "@/lib/hooks/useNotifications";
 
 // 每頁筆數固定：原本 20/50/100/200 四選一沒人會調，砍成常數
 const PAGE_SIZE = 50;
@@ -80,6 +85,23 @@ function NotesPageContent() {
   const qc = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  // 頂部日期 meta（原首頁那條 mono 資訊列，合併後移到這裡）
+  const dateMeta = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()} · W${String(getISOWeek(now)).padStart(2, "0")} · 週${ZH_WEEKDAYS[now.getDay()]}`;
+  }, []);
+
+  // 全域 SSE 通知（草稿就緒橫幅 + 右上角 toast）——原本掛在首頁，首頁併走後改由這裡承接
+  const { toasts: notifToasts, articleReadyDraft, dismissArticleReady, dismissToast } = useNotifications();
+  // Capture 擷取/匯入的結果 toast，餵進同一個右上角 ToastStack
+  const [captureToasts, setCaptureToasts] = useState<{ id: string; type: string; message: string; payload: Record<string, unknown> }[]>([]);
+  const pushCaptureToast = (msg: string, ok = true) => {
+    const id = Math.random().toString(36).slice(2);
+    setCaptureToasts((p) => [...p.slice(-3), { id, type: ok ? "processing_complete" : "error", message: msg, payload: {} }]);
+    setTimeout(() => setCaptureToasts((p) => p.filter((t) => t.id !== id)), 4000);
+  };
+  const dismissCaptureToast = (id: string) => setCaptureToasts((p) => p.filter((t) => t.id !== id));
 
   // 「自動生成文章」開關（開＝Leiden 定期小批自動生成 + 接力；關＝完全不自動）
   const { data: autoGen } = useQuery({
@@ -325,6 +347,19 @@ function NotesPageContent() {
   /* ─────────────────────────────────────────── */
   return (
     <div className="px-10 py-8">
+      {/* ── Top meta bar（日期 · 知識庫總量）── */}
+      <div className="flex items-center gap-3 mb-6 font-mono text-[11px]" style={{ color: "var(--ink-3)" }}>
+        <span className="uppercase tracking-[0.18em]">{dateMeta}</span>
+        <span className="w-1 h-1 rounded-full" style={{ background: "var(--ink-4)" }} />
+        <span style={{ color: "var(--ink-4)" }}>知識庫 · {(stats?.total ?? total).toLocaleString()} 篇</span>
+      </div>
+
+      {/* ── Capture：萬能輸入（原首頁核心，合併後放清單最上方；收合成一行、置中收窄）── */}
+      <div className="mb-8 max-w-2xl mx-auto">
+        <SetupBanner />
+        <Capture onToast={pushCaptureToast} />
+      </div>
+
       {/* ── Header ── */}
       <div className="flex items-end justify-between mb-6">
         <div>
@@ -663,6 +698,15 @@ function NotesPageContent() {
           </span>
           <span className="text-[13px]">{toast.msg}</span>
         </div>
+      )}
+
+      {/* ── 右上角全域通知：Capture 結果 + SSE 事件（草稿就緒等）── */}
+      <ToastStack
+        toasts={[...notifToasts, ...captureToasts]}
+        onDismiss={(id) => { dismissToast(id); dismissCaptureToast(id); }}
+      />
+      {articleReadyDraft && (
+        <ArticleReadyBanner draft={articleReadyDraft} onDismiss={dismissArticleReady} />
       )}
 
       {openNote && (

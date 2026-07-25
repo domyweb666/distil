@@ -35,8 +35,21 @@ export function Capture({ onToast }: CaptureProps) {
   const [val, setVal] = useState("");
   const [dragging, setDragging] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [expanded, setExpanded] = useState(false); // Google Keep 式：預設收合成一行，點開才展開
   const ref = useRef<HTMLTextAreaElement>(null);
   const qc = useQueryClient();
+
+  // 收合條件：沒展開、沒內容、也沒在拖檔案時，縮成一行細條
+  const collapsed = !expanded && !val.trim() && !dragging;
+
+  const expand = () => {
+    setExpanded(true);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+  // 失焦時若沒打字就縮回去（有內容則保持展開，避免打到一半被收掉）
+  const maybeCollapse = () => {
+    if (!val.trim()) setExpanded(false);
+  };
 
   // Auto-resize
   useEffect(() => {
@@ -56,6 +69,7 @@ export function Capture({ onToast }: CaptureProps) {
       api.notes.create({ raw_content: content, source_type: "text" }),
     onSuccess: () => {
       setVal("");
+      setExpanded(false);
       refreshNotes();
       onToast?.("已擷取，排入 AI 分析佇列", true);
     },
@@ -66,6 +80,7 @@ export function Capture({ onToast }: CaptureProps) {
     mutationFn: (url: string) => api.uploads.url(url, urlSourceType(url)),
     onSuccess: () => {
       setVal("");
+      setExpanded(false);
       refreshNotes();
       onToast?.("網址已收下，AI 會抓取內容並分析", true);
     },
@@ -147,9 +162,9 @@ export function Capture({ onToast }: CaptureProps) {
 
   return (
     <div
-      className="paper"
+      className="paper transition-[padding] duration-150"
       style={{
-        padding: "28px 32px",
+        padding: collapsed ? 0 : "24px 28px",
         outline: dragging ? "2px dashed var(--accent)" : "none",
         outlineOffset: -6,
       }}
@@ -161,37 +176,54 @@ export function Capture({ onToast }: CaptureProps) {
         if (e.dataTransfer.files?.length) handleDroppedFiles(e.dataTransfer.files);
       }}
     >
-      <textarea
-        ref={ref}
-        value={val}
-        onChange={(e) => setVal(e.target.value)}
-        onKeyDown={onKeyDown}
-        className="capture"
-        placeholder={dragging ? "放開就匯入⋯" : "放置想法、貼網址、拖檔案⋯"}
-        style={{ minHeight: 96 }}
-      />
-      <div className="flex items-center justify-between mt-4 pt-4 hairline-t">
-        <span className="text-[12px] font-mono" style={{ color: "var(--ink-4)" }}>
-          {importing ? "檔案匯入中⋯" : "文字、網址、PDF、Markdown、ZIP 都吃"}
-        </span>
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
-            ⌘ + ↵ 送出
-          </span>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!val.trim() || busy}
-            className="btn btn-ink"
-            style={{ opacity: !val.trim() || busy ? 0.5 : 1 }}
-          >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-              {isUrl ? "link" : "auto_awesome"}
+      {collapsed ? (
+        /* 收合狀態：一行細條，點一下才展開（Google Keep 式） */
+        <button
+          type="button"
+          onClick={expand}
+          className="w-full flex items-center gap-3 text-left"
+          style={{ padding: "13px 20px", color: "var(--ink-4)" }}
+        >
+          <span className="material-symbols-outlined shrink-0" style={{ fontSize: 20 }}>edit_note</span>
+          <span className="text-[14px] flex-1 truncate">放置想法、貼網址、拖檔案⋯</span>
+          <span className="font-mono text-[11px] shrink-0">＋</span>
+        </button>
+      ) : (
+        <>
+          <textarea
+            ref={ref}
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+            onKeyDown={onKeyDown}
+            onBlur={maybeCollapse}
+            className="capture"
+            placeholder={dragging ? "放開就匯入⋯" : "放置想法、貼網址、拖檔案⋯"}
+            style={{ minHeight: 88 }}
+          />
+          <div className="flex items-center justify-between mt-4 pt-4 hairline-t">
+            <span className="text-[12px] font-mono" style={{ color: "var(--ink-4)" }}>
+              {importing ? "檔案匯入中⋯" : "文字、網址、PDF、Markdown、ZIP 都吃"}
             </span>
-            {busy ? "傳送中…" : isUrl ? "抓取網址" : "擷取並分析"}
-          </button>
-        </div>
-      </div>
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
+                ⌘ + ↵ 送出
+              </span>
+              <button
+                type="button"
+                onClick={submit}
+                disabled={!val.trim() || busy}
+                className="btn btn-ink"
+                style={{ opacity: !val.trim() || busy ? 0.5 : 1 }}
+              >
+                <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
+                  {isUrl ? "link" : "auto_awesome"}
+                </span>
+                {busy ? "傳送中…" : isUrl ? "抓取網址" : "擷取並分析"}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
