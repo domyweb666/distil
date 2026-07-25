@@ -244,20 +244,38 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 
 ## 5. Model 設定
 
-| config key | 預設 | 用途 |
-| --- | --- | --- |
-| `analyzer_model` | `claude-haiku-4-5-20251001` | Stage 1 抽 concept / summary |
-| `connector_model` | `claude-haiku-4-5-20251001` | Connection 驗證（若啟用） |
-| `draft_model` | `claude-sonnet-4-6` | 大 cluster 的 draft 生成 |
-| `draft_small_cluster_model` | `claude-haiku-4-5-20251001` | 小 cluster 的 draft |
-| `chat_model` | `claude-haiku-4-5-20251001` | `/chat` 介面 |
-| `writing_style_model` | `claude-sonnet-4-6` | 風格潤稿：萃取風格畫像 + 潤飾草稿。風格改寫吃品質，用 Sonnet 等級 |
+預設值分兩套，由 `ai_mode` 決定（`config.py` 的 `_model_default()`）：CLI 訂閱模式給別名，其餘給完整 ID。
 
-所有模型字串都經過 `_normalize_anthropic_model()`。若使用者 config.json 仍寫著已下架的 legacy ID（如 `claude-3-5-haiku-20241022`），會自動映射到現行預設。Legacy ID 清單在 `config.py` 的 `_LEGACY_MODEL_MARKERS`，未來下架新 ID 時請往這裡加。
+| config key | CLI 模式預設 | API 模式預設 | 用途 |
+| --- | --- | --- | --- |
+| `analyzer_model` | `haiku` | `claude-haiku-4-5-20251001` | Stage 1 抽 concept / summary |
+| `connector_model` | `haiku` | `claude-haiku-4-5-20251001` | Connection 驗證（若啟用） |
+| `draft_model` | `sonnet` | `claude-sonnet-4-6` | 大 cluster 的 draft 生成 |
+| `draft_small_cluster_model` | `haiku` | `claude-haiku-4-5-20251001` | 小 cluster 的 draft |
+| `chat_model` | `haiku` | `claude-haiku-4-5-20251001` | `/chat` 介面 |
+| `writing_style_model` | `sonnet` | `claude-sonnet-4-6` | 風格潤稿：萃取風格畫像 + 潤飾草稿。風格改寫吃品質，用 Sonnet 等級 |
+| `transform_model` | `sonnet` | `claude-sonnet-5` | 草稿頁「快速動作」改寫選取段落 |
+| `coverage_audit_model` | `sonnet` | `claude-sonnet-4-6` | 領域覆蓋盤點 |
+
+所有模型字串都經過 `_normalize_anthropic_model()`。若使用者 config.json 仍寫著已下架的 legacy ID（如 `claude-3-5-haiku-20241022`），會自動映射到現行預設（CLI 模式映射成別名）。Legacy ID 清單在 `config.py` 的 `_LEGACY_MODEL_MARKERS`，未來下架新 ID 時請往這裡加。
+
+### 5.0 自動跟上最新模型（2026-07-26 新增）
+
+三種 provider 能做到的程度不一樣，寫死型號的地方會愈放愈舊，處理方式各自不同。
+
+CLI 訂閱模式用別名。 `claude --model` 收 `haiku` / `sonnet` / `opus`，由 CLI 解析成該系列當下的最新版（`claude --help` 原文：Provide an alias for the latest model）。出 Opus 5、Sonnet 6 都不用回來改 config。訂閱模式吃的是額度池不是 token 計費，所以自動升版不會有帳單意外。
+
+API 模式不吃別名，送 `sonnet` 會 404，預設維持完整 ID。這條路有真正的偵測端點：`POST /api/v1/settings/detect-models` 會打 Anthropic 的 `/v1/models`（或 OpenAI 相容端點的 `/models`）拿現行清單，回傳新→舊排序的 `models` 與各檔位建議值 `suggestion`。設定頁的「偵測最新模型」按鈕就是打這支，偵測完直接把型號填進欄位，使用者確認後按儲存。
+
+實作在 `custom_api_client.list_models()` 與 `suggest_tiers()`。挑選邏輯是「清單已排序，第一個含 haiku / sonnet / opus 的就是該系列最新版」；非 Claude 端點（DeepSeek 之類）挑不到就回空 dict，只列清單讓使用者自己選。
+
+Codex 沒有列模型的指令（`codex --help` 只有 exec / login / mcp / doctor 這些），所以 `codex_model_low/mid/high` 預設留空。留空時 `codex_cli_client._argv()` 不帶 `-m`，由 codex CLI 用它自己的預設模型，跟著 codex 版本更新。代價是三個 tier 都會落在同一個模型上，分級只剩 `model_reasoning_effort`（low → low、mid/high → medium）。要恢復分級就自己在設定頁填三個型號，填了就照填的走。
+
+注意 config.json 會凍結預設值。 設定頁按儲存時，會把畫面上顯示的值一起寫回 config.json，而畫面上顯示的正是當時的預設。存過一次之後，那些 key 就變成「使用者指定值」，之後改預設對這台機器就沒用了。2026-07-26 這次改動時，實機的 config.json 就有五個這樣的殘留（`draft_small_cluster_model`、`chat_model`、`codex_model_low/mid/high`），手動刪掉才回到新預設。以後遇到「改了預設卻沒生效」，先 `cat ~/.ainote/config.json` 看有沒有被凍結。
 
 ### 5.1 自訂 API 進階分層（2026-07-07 新增）
 
-上表是 Claude Code 模式（`ai_mode=claude_code`）的分工。自訂 API 模式（`ai_mode=api`）預設所有工作共用單一 `api_model`；開 `api_advanced=True` 後拆成三檔，設定頁「進階模式」toggle 對應。
+上表左欄是 Claude Code 模式（`ai_mode=claude_code`）的分工。自訂 API 模式（`ai_mode=api`）預設所有工作共用單一 `api_model`；開 `api_advanced=True` 後拆成三檔，設定頁「進階模式」toggle 對應。
 
 | config key | 對應工作 | tier |
 | --- | --- | --- |

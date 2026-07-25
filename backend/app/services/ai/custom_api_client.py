@@ -155,6 +155,48 @@ async def run_once(
         raise
 
 
+async def list_models() -> list[str]:
+    """問端點目前有哪些模型可用，新→舊排序。設定頁「偵測可用模型」用。
+
+    這是三種 provider 裡唯一能真的「發現新模型存在」的路徑：Anthropic 的
+    /v1/models 與 OpenAI 相容端點的 /models 都會回現行清單。CLI 訂閱模式沒有
+    對應端點（改用別名自動跟版），codex 也沒有列出模型的指令。
+
+    只需要 API Key，不需要先填 Model name（要偵測的正是它）。
+    """
+    protocol = settings.api_protocol
+    base_url = settings.api_base_url
+    api_key = settings.anthropic_api_key
+    if not api_key:
+        raise RuntimeError("自訂 API 模式未設定 API Key，請到設定頁填寫後再偵測")
+
+    if protocol == "anthropic":
+        page = await _anthropic_client(base_url, api_key).models.list(limit=100)
+        # Anthropic 已依 created_at 新→舊排序，直接取用。
+        return [m.id for m in (page.data or []) if getattr(m, "id", "")]
+
+    page = await _openai_client(base_url, api_key).models.list()
+    items = list(page.data or [])
+    # OpenAI 相容端點不保證排序；有 created 就照它新→舊排，沒有就維持原序。
+    if any(getattr(m, "created", None) for m in items):
+        items.sort(key=lambda m: getattr(m, "created", 0) or 0, reverse=True)
+    return [m.id for m in items if getattr(m, "id", "")]
+
+
+def suggest_tiers(models: list[str]) -> dict[str, str]:
+    """從模型清單挑出各檔位建議值（清單已是新→舊，第一個命中的就是最新版）。
+
+    只認得 Claude 家族的關鍵字；DeepSeek 之類的端點會回空 dict，
+    此時前端只列清單讓使用者自己選，不亂猜。
+    """
+    out: dict[str, str] = {}
+    for tier, keyword in (("low", "haiku"), ("mid", "sonnet"), ("high", "opus")):
+        hit = next((m for m in models if keyword in m.lower()), "")
+        if hit:
+            out[tier] = hit
+    return out
+
+
 async def run_stream(
     prompt: str,
     *,

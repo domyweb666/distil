@@ -85,18 +85,31 @@ def _int_setting(key: str, default: int, lo: int | None = None,
     return v
 
 
-# Anthropic Messages API：3.5 Haiku/Sonnet 20241022 等已自 API 下架（404 not_found_error），
+# Anthropic Messages API（ai_mode == "api"）：模型必須寫完整 ID，送別名會 404。
+# 3.5 Haiku/Sonnet 20241022 等已自 API 下架（404 not_found_error），
 # 預設改為官方文件中的現行 ID（見 https://docs.anthropic.com/en/docs/about-claude/models ）
 _DEFAULT_ANALYZER_MODEL = "claude-haiku-4-5-20251001"
 _DEFAULT_CONNECTOR_MODEL = "claude-haiku-4-5-20251001"
 _DEFAULT_DRAFT_MODEL = "claude-sonnet-4-6"
+_DEFAULT_TRANSFORM_MODEL = "claude-sonnet-5"
+
+# Claude Code CLI（ai_mode == "claude_code"）：`claude --model` 收別名，由 CLI 自己
+# 解析成該系列的最新版（`claude --help` 原文："Provide an alias for the latest
+# model"）。出 Opus 5 / Sonnet 6 會自動跟進，不必回來改這裡。
+# 訂閱模式吃的是額度池不是 token 計費，所以自動升版不會有帳單意外；
+# API 模式則相反，繼續釘完整 ID，兩組預設因此分開。
+_CLI_LOW_MODEL = "haiku"
+_CLI_MID_MODEL = "sonnet"
 
 # Codex / ChatGPT subscription equivalents.  Keep these separate from the
 # Anthropic IDs: callers still describe the workload with tier, then the active
 # provider resolves its own model family.
-_DEFAULT_CODEX_MODEL_LOW = "gpt-5.6-luna"
-_DEFAULT_CODEX_MODEL_MID = "gpt-5.6-terra"
-_DEFAULT_CODEX_MODEL_HIGH = "gpt-5.6-sol"
+# 預設留空＝不傳 `-m`，讓 codex CLI 用它自己的預設模型（跟著 CLI 版本走，
+# 出新模型自動跟進）。codex 沒有列出模型的指令，寫死型號只會愈放愈舊；
+# 要釘特定型號或恢復分級，到設定頁三個欄位自行填。
+_DEFAULT_CODEX_MODEL_LOW = ""
+_DEFAULT_CODEX_MODEL_MID = ""
+_DEFAULT_CODEX_MODEL_HIGH = ""
 
 # 若設定檔仍為已下架 ID，改寫為上列預設（不需使用者手動刪 config）
 _LEGACY_MODEL_MARKERS = (
@@ -108,6 +121,17 @@ _LEGACY_MODEL_MARKERS = (
     "claude-3-5-haiku-20241022",
     "claude-3-5-sonnet-20241022",
 )
+
+
+def _model_default(cli_alias: str, api_model: str) -> str:
+    """依目前 ai_mode 決定「使用者沒填時」給哪個模型預設值。
+
+    claude_code：給別名（haiku / sonnet），CLI 自動解析成該系列最新版。
+    api / codex_cli：給完整 ID（api 模式別名會 404；codex 只拿它做 tier 對照）。
+    使用者在設定頁填過的值一律優先，這裡只管沒填的情況。
+    """
+    mode = (get_setting("ai_mode", "claude_code") or "claude_code").strip()
+    return cli_alias if mode == "claude_code" else api_model
 
 
 def _normalize_anthropic_model(raw: str, fallback: str) -> str:
@@ -366,24 +390,24 @@ class Settings:
 
     @property
     def analyzer_model(self) -> str:
-        raw = get_setting("analyzer_model", _DEFAULT_ANALYZER_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+        default = _model_default(_CLI_LOW_MODEL, _DEFAULT_ANALYZER_MODEL)
+        return _normalize_anthropic_model(get_setting("analyzer_model", default), default)
 
     @property
     def connector_model(self) -> str:
-        raw = get_setting("connector_model", _DEFAULT_CONNECTOR_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_CONNECTOR_MODEL)
+        default = _model_default(_CLI_LOW_MODEL, _DEFAULT_CONNECTOR_MODEL)
+        return _normalize_anthropic_model(get_setting("connector_model", default), default)
 
     @property
     def draft_model(self) -> str:
-        raw = get_setting("draft_model", _DEFAULT_DRAFT_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
+        default = _model_default(_CLI_MID_MODEL, _DEFAULT_DRAFT_MODEL)
+        return _normalize_anthropic_model(get_setting("draft_model", default), default)
 
     @property
     def draft_small_cluster_model(self) -> str:
         """小叢集 draft 改用的便宜模型（預設 Haiku）。"""
-        raw = get_setting("draft_small_cluster_model", _DEFAULT_ANALYZER_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+        default = _model_default(_CLI_LOW_MODEL, _DEFAULT_ANALYZER_MODEL)
+        return _normalize_anthropic_model(get_setting("draft_small_cluster_model", default), default)
 
     @property
     def draft_small_cluster_threshold(self) -> int:
@@ -394,8 +418,8 @@ class Settings:
     @property
     def writing_style_model(self) -> str:
         """萃取風格畫像與潤飾草稿用的模型。風格改寫吃品質，預設用 draft_model（Sonnet）。"""
-        raw = get_setting("writing_style_model", _DEFAULT_DRAFT_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
+        default = _model_default(_CLI_MID_MODEL, _DEFAULT_DRAFT_MODEL)
+        return _normalize_anthropic_model(get_setting("writing_style_model", default), default)
 
     @property
     def writing_style_target_chars(self) -> int:
@@ -445,22 +469,22 @@ class Settings:
 
     @property
     def chat_model(self) -> str:
-        raw = get_setting("chat_model", _DEFAULT_ANALYZER_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_ANALYZER_MODEL)
+        default = _model_default(_CLI_LOW_MODEL, _DEFAULT_ANALYZER_MODEL)
+        return _normalize_anthropic_model(get_setting("chat_model", default), default)
 
     @property
     def transform_model(self) -> str:
-        """草稿頁「快速動作」改寫選取段落用的模型。改寫吃品質，預設 Sonnet 5。"""
-        raw = get_setting("transform_model", "claude-sonnet-5")
-        return _normalize_anthropic_model(raw, "claude-sonnet-5")
+        """草稿頁「快速動作」改寫選取段落用的模型。改寫吃品質，預設 Sonnet（CLI 走最新版）。"""
+        default = _model_default(_CLI_MID_MODEL, _DEFAULT_TRANSFORM_MODEL)
+        return _normalize_anthropic_model(get_setting("transform_model", default), default)
 
     # ── 覆蓋盤點 旋鈕 ───────────────────────
     @property
     def coverage_audit_model(self) -> str:
         """領域覆蓋盤點用的模型。需要較廣的世界知識來判斷『這主題還缺哪些面向』，
         預設用 draft_model 等級（Sonnet）。"""
-        raw = get_setting("coverage_audit_model", _DEFAULT_DRAFT_MODEL)
-        return _normalize_anthropic_model(raw, _DEFAULT_DRAFT_MODEL)
+        default = _model_default(_CLI_MID_MODEL, _DEFAULT_DRAFT_MODEL)
+        return _normalize_anthropic_model(get_setting("coverage_audit_model", default), default)
 
     @property
     def draft_debounce_minutes(self) -> int:

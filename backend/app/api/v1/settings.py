@@ -381,6 +381,72 @@ async def test_connection():
     return TestConnectionResponse(ok=True, mode=mode, model=model_used, reply=text[:120])
 
 
+class DetectModelsResponse(BaseModel):
+    ok: bool
+    mode: str                          # "claude_code" | "codex_cli" | "api"
+    models: list[str] = []             # 端點回報的可用模型（新→舊）
+    suggestion: dict[str, str] = {}    # 建議填入的 low/mid/high
+    hint: str = ""                     # 該模式怎麼跟上最新模型的白話說明
+    error: str = ""
+
+
+@router.post("/detect-models", response_model=DetectModelsResponse)
+async def detect_models():
+    """偵測目前這套 AI 設定「有哪些模型可用、最新的是哪個」。
+
+    三種模式能做到的程度天差地遠，這裡誠實分開回：
+      claude_code — 沒有列模型的端點，但 `claude --model` 吃別名（haiku/sonnet/opus），
+                    由 CLI 解析成該系列最新版，所以本來就不需要偵測。
+      codex_cli   — codex 沒有列模型的指令；三個欄位留空＝用 codex 自己的預設。
+      api         — 真的去打 /v1/models（或相容端點的 /models）拿現行清單。
+    """
+    from app.config import settings as _settings
+
+    mode = _settings.ai_mode
+
+    if mode == "claude_code":
+        return DetectModelsResponse(
+            ok=True, mode=mode,
+            models=["haiku", "sonnet", "opus"],
+            suggestion={"low": "haiku", "mid": "sonnet", "high": "opus"},
+            hint="Claude Code 模式的模型欄位填別名就好（haiku / sonnet / opus）。"
+                 "CLI 會自動對應到該系列目前的最新版，出新模型不用回來改設定。",
+        )
+
+    if mode == "codex_cli":
+        return DetectModelsResponse(
+            ok=True, mode=mode,
+            hint="codex 指令沒有提供列出模型的功能。三個模型欄位留空即可——"
+                 "留空代表不指定模型，由 codex 用它自己的預設（會跟著 codex 版本更新）。"
+                 "要釘特定型號再自行填入。",
+        )
+
+    # api 模式：唯一能真的問出「現在有哪些模型」的路徑
+    from app.services.ai import custom_api_client
+
+    try:
+        models = await custom_api_client.list_models()
+    except Exception as exc:  # noqa: BLE001 — 偵測端點就是要把失敗原因原樣回給使用者看
+        logger.warning("[detect-models] api 模式偵測失敗：%r", exc)
+        return DetectModelsResponse(
+            ok=False, mode=mode,
+            error=f"偵測失敗：{exc}。請確認 API Key 與 Base URL 正確、且該端點支援列出模型。",
+        )
+
+    if not models:
+        return DetectModelsResponse(
+            ok=False, mode=mode,
+            error="端點回了空清單。有些第三方中轉站不支援列出模型，此時請自行填入模型名稱。",
+        )
+
+    return DetectModelsResponse(
+        ok=True, mode=mode,
+        models=models[:100],
+        suggestion=custom_api_client.suggest_tiers(models),
+        hint="清單依新→舊排序；suggestion 是各檔位目前最新的 Claude 模型。",
+    )
+
+
 def _mask(key: str) -> str:
     if not key:
         return ""

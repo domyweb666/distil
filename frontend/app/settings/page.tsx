@@ -354,6 +354,10 @@ export default function SettingsPage() {
   /* 測試連線 */
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  /* 偵測可用模型 */
+  const [detecting, setDetecting] = useState(false);
+  const [detectResult, setDetectResult] = useState<{ ok: boolean; msg: string; models: string[] } | null>(null);
   const [npmCopied, setNpmCopied] = useState(false);
 
   /* Load design prefs */
@@ -485,6 +489,36 @@ export default function SettingsPage() {
     }
   };
 
+  /* 測試連線與偵測模型都測「已儲存的設定」，所以動作前先把畫面上的 AI 設定送出，
+     否則 UI 已切到 Codex、後端卻還在測舊的 Claude 設定。 */
+  const saveAiSettings = async (signal: AbortSignal) => {
+    const saveRes = await fetch(`${API_BASE}/api/v1/settings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        anthropic_api_key: anthropicKey,
+        openai_api_key: openaiKey,
+        ai_mode: aiMode,
+        codex_model_low: codexModelLow,
+        codex_model_mid: codexModelMid,
+        codex_model_high: codexModelHigh,
+        api_protocol: apiProtocol,
+        api_base_url: apiBaseUrl,
+        api_model: apiModel,
+        api_advanced: apiAdvanced,
+        api_model_low: apiModelLow,
+        api_model_mid: apiModelMid,
+        api_model_high: apiModelHigh,
+      }),
+      signal,
+    });
+    if (!saveRes.ok) throw new Error(await parseErrorDetail(saveRes));
+    const updated = (await saveRes.json()) as SettingsData;
+    setSettings(updated);
+    setAnthropicKey("");
+    setOpenaiKey("");
+  };
+
   const testConnection = async () => {
     if (!settings) {
       setTestResult({ ok: false, msg: "設定尚未載入完成，請重新整理後再試。" });
@@ -492,35 +526,10 @@ export default function SettingsPage() {
     }
     setTesting(true);
     setTestResult(null);
-    // 先儲存畫面上目前選擇的 provider，避免 UI 已切到 Codex、後端卻仍測舊的 Claude 設定。
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 40_000);
     try {
-      const saveRes = await fetch(`${API_BASE}/api/v1/settings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          anthropic_api_key: anthropicKey,
-          openai_api_key: openaiKey,
-          ai_mode: aiMode,
-          codex_model_low: codexModelLow,
-          codex_model_mid: codexModelMid,
-          codex_model_high: codexModelHigh,
-          api_protocol: apiProtocol,
-          api_base_url: apiBaseUrl,
-          api_model: apiModel,
-          api_advanced: apiAdvanced,
-          api_model_low: apiModelLow,
-          api_model_mid: apiModelMid,
-          api_model_high: apiModelHigh,
-        }),
-        signal: ctrl.signal,
-      });
-      if (!saveRes.ok) throw new Error(await parseErrorDetail(saveRes));
-      const updated = (await saveRes.json()) as SettingsData;
-      setSettings(updated);
-      setAnthropicKey("");
-      setOpenaiKey("");
+      await saveAiSettings(ctrl.signal);
 
       const res = await fetch(`${API_BASE}/api/v1/settings/test-connection`, {
         method: "POST",
@@ -543,6 +552,69 @@ export default function SettingsPage() {
     } finally {
       window.clearTimeout(t);
       setTesting(false);
+    }
+  };
+
+  /* 偵測目前這套設定有哪些模型可用，並把最新的直接填進欄位。
+     CLI 模式沒有可查詢的端點（改用別名自動跟版），只有自訂 API 能真的問到清單。 */
+  const detectModels = async () => {
+    if (!settings) {
+      setDetectResult({ ok: false, msg: "設定尚未載入完成，請重新整理後再試。", models: [] });
+      return;
+    }
+    setDetecting(true);
+    setDetectResult(null);
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => ctrl.abort(), 40_000);
+    try {
+      await saveAiSettings(ctrl.signal);
+
+      const res = await fetch(`${API_BASE}/api/v1/settings/detect-models`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(await parseErrorDetail(res));
+      const data = (await res.json()) as {
+        ok: boolean;
+        models?: string[];
+        suggestion?: Record<string, string>;
+        hint?: string;
+        error?: string;
+      };
+      if (!data.ok) {
+        setDetectResult({ ok: false, msg: data.error || "偵測失敗", models: [] });
+        return;
+      }
+
+      // 只有自訂 API 需要把型號寫進欄位；CLI 模式的別名本來就是預設值，不用動使用者的設定。
+      const s = data.suggestion || {};
+      let filled = false;
+      if (aiMode === "api" && Object.keys(s).length > 0) {
+        if (apiAdvanced) {
+          if (s.low) setApiModelLow(s.low);
+          if (s.mid) setApiModelMid(s.mid);
+          if (s.high) setApiModelHigh(s.high);
+        } else {
+          setApiModel(s.mid || s.high || s.low || "");
+        }
+        filled = true;
+      }
+      setDetectResult({
+        ok: true,
+        msg: filled ? `${data.hint || ""}已把最新的填進上面的欄位，確認後按「儲存設定」。` : data.hint || "偵測完成。",
+        models: data.models || [],
+      });
+    } catch (e) {
+      const aborted = e instanceof Error && e.name === "AbortError";
+      setDetectResult({
+        ok: false,
+        msg: aborted ? "偵測逾時（40 秒無回應）：請確認後端已啟動、端點在線。" : e instanceof Error ? e.message : "偵測失敗",
+        models: [],
+      });
+    } finally {
+      window.clearTimeout(t);
+      setDetecting(false);
     }
   };
 
@@ -764,6 +836,17 @@ export default function SettingsPage() {
                 </span>
                 {testing ? "測試中…" : "測試連線"}
               </button>
+              <button
+                onClick={detectModels}
+                disabled={detecting}
+                className="btn btn-ghost inline-flex items-center gap-1.5"
+                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: detecting ? 0.6 : 1 }}
+              >
+                <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
+                  {detecting ? "hourglass_top" : "travel_explore"}
+                </span>
+                {detecting ? "偵測中…" : "偵測最新模型"}
+              </button>
               <span className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
                 會先儲存目前選擇的 AI 引擎，再跑一句極短測試。
               </span>
@@ -785,6 +868,37 @@ export default function SettingsPage() {
                   {testResult.ok ? "✅ " : ""}
                   {testResult.msg}
                 </span>
+              </div>
+            )}
+
+            {detectResult && (
+              <div
+                className="mt-3 rounded-xl px-4 py-3 text-[13px]"
+                style={
+                  detectResult.ok
+                    ? { background: "var(--paper-2)", border: "1px solid var(--line-2)", color: "var(--ink-2)" }
+                    : { background: "oklch(0.96 0.02 25)", border: "1px solid oklch(0.80 0.10 25)", color: "oklch(0.45 0.18 25)" }
+                }
+              >
+                <div className="flex items-start gap-2">
+                  <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
+                    {detectResult.ok ? "travel_explore" : "error"}
+                  </span>
+                  <span>{detectResult.msg}</span>
+                </div>
+                {detectResult.models.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {detectResult.models.slice(0, 12).map((m) => (
+                      <span
+                        key={m}
+                        className="rounded-md px-1.5 py-0.5 text-[11.5px]"
+                        style={{ background: "var(--paper-1)", border: "1px solid var(--line-2)", color: "var(--ink-3)" }}
+                      >
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
