@@ -292,6 +292,20 @@ export const api = {
       fetchAPI<{ status: "running" | "done" | "failed"; draft_id: string; style_name: string; mode: string; error: string | null }>(
         `/api/v1/drafts/apply-style/jobs/${jobId}`
       ),
+    /** 三站改稿流水線：古典風格 → 反AI刪字 →（有 styleId 時）套風格。
+     *  入列即回（202）：後端背景跑，每站進度與完成/失敗靠 SSE
+     *  （rewrite_pipeline_progress / done / failed）通知，另可輪詢兜底。 */
+    rewritePipeline: (id: string, styleId: string | null) =>
+      fetchAPI<{ job_id: string; draft_id: string; stages_total: number }>(`/api/v1/drafts/${id}/rewrite-pipeline`, {
+        method: "POST",
+        body: JSON.stringify({ style_id: styleId }),
+        timeoutMs: 30_000,
+      }),
+    /** SSE 斷線時的兜底：查背景改稿 job 狀態（含目前跑到第幾站） */
+    rewritePipelineJobStatus: (jobId: string) =>
+      fetchAPI<{ status: "running" | "done" | "failed"; draft_id: string; style_name: string | null; stage: number; stages_total: number; error: string | null }>(
+        `/api/v1/drafts/rewrite-pipeline/jobs/${jobId}`
+      ),
     /** 快速改寫選取的一段文字，回傳純文字結果（前端替換選取範圍） */
     transform: (text: string, action: string) =>
       fetchAPI<{ result: string }>(`/api/v1/drafts/transform`, {

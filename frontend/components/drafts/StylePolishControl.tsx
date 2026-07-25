@@ -22,12 +22,22 @@ export function StylePolishControl({
   hasContent,
   etaSeconds = 50,
   onApply,
+  pipelineApplying = false,
+  pipelineStage = 0,
+  pipelineStagesTotal = 3,
+  onPipeline,
 }: {
   applying: boolean;
   hasContent: boolean;
   /** 預估潤飾秒數，進度條照這個時間漸近推進（由草稿字數估） */
   etaSeconds?: number;
   onApply: (styleId: string) => void;
+  /** 三站改稿流水線進行中（後端每站會推進度） */
+  pipelineApplying?: boolean;
+  pipelineStage?: number;
+  pipelineStagesTotal?: number;
+  /** 啟動三站改稿；styleId 為 null 時只跑前兩站（還沒訓練風格也能用） */
+  onPipeline?: (styleId: string | null) => void;
 }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -84,7 +94,10 @@ export function StylePolishControl({
   };
 
   const current = usable.find((s) => s.id === currentId) ?? null;
-  const canRun = hasContent && !applying && !!current;
+  const busy = applying || pipelineApplying;
+  const canRun = hasContent && !busy && !!current;
+  // 流水線可以沒有風格（只跑前兩站），所以不要求 current
+  const canPipeline = hasContent && !busy && !!onPipeline;
 
   return (
     <div className="relative shrink-0 flex items-center">
@@ -99,7 +112,7 @@ export function StylePolishControl({
         {/* 當前風格 + 下拉 */}
         <button
           onClick={() => setMenuOpen((v) => !v)}
-          disabled={applying}
+          disabled={busy}
           className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors hover:bg-black/5"
           style={{ fontSize: 12, color: "var(--ink-3)", maxWidth: 150 }}
           title="切換要用的寫作風格"
@@ -121,17 +134,40 @@ export function StylePolishControl({
         >
           {applying ? `改寫中…約 ${remainSec}s` : "改寫成我的風格"}
         </button>
+
+        <div className="w-px self-stretch my-1" style={{ background: "var(--line-2)" }} />
+
+        {/* 三站改稿流水線：講人話 → 反AI刪字 →（有風格時）套風格 */}
+        <button
+          onClick={() => onPipeline?.(current?.id ?? null)}
+          disabled={!canPipeline}
+          className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5 whitespace-nowrap"
+          title={
+            current
+              ? `三站改稿：講人話（古典風格）→ 反AI刪字 → 套「${current.name}」。每站結果都存進版本歷史`
+              : "三站改稿：講人話（古典風格）→ 反AI刪字。沒選風格時跑前兩站；每站結果都存進版本歷史"
+          }
+          style={{ fontSize: 12, color: "var(--ink-2)", opacity: canPipeline ? 1 : 0.5 }}
+        >
+          {pipelineApplying ? `改稿中 第${Math.max(1, pipelineStage)}/${pipelineStagesTotal}站` : "三站改稿"}
+        </button>
       </div>
 
-      {/* 進度條（潤飾中，貼在控制下方） */}
-      {applying && (
+      {/* 進度條（潤飾中：依字數估時漸近；改稿中：依站數階段推進） */}
+      {(applying || pipelineApplying) && (
         <div
           className="absolute left-0 right-0 -bottom-1.5 h-1 rounded-full overflow-hidden"
           style={{ background: "var(--canvas-dim)" }}
         >
           <div
             className="h-full rounded-full"
-            style={{ width: `${progress}%`, background: "var(--accent)", transition: "width 0.3s linear" }}
+            style={{
+              width: applying
+                ? `${progress}%`
+                : `${Math.min(95, ((Math.max(1, pipelineStage) - 0.5) / Math.max(1, pipelineStagesTotal)) * 100)}%`,
+              background: "var(--accent)",
+              transition: "width 0.3s linear",
+            }}
           />
         </div>
       )}

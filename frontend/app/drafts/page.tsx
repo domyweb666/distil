@@ -1265,6 +1265,108 @@ export default function DraftsPage() {
     return () => clearInterval(timer);
   }, [styleJob, finishStyleJob, showToast]);
 
+  // 三站改稿流水線：古典風格 → 反AI刪字 →（有風格時）套風格。與潤飾同一套
+  // 「入列即回 + SSE + 輪詢兜底」模式；後端每站會推 rewrite_pipeline_progress。
+  const [pipelineJob, setPipelineJob] = useState<{
+    jobId: string; draftId: string; stage: number; stagesTotal: number;
+  } | null>(null);
+  const piping = !!pipelineJob && pipelineJob.draftId === activeDraft?.id;
+
+  const { mutate: runRewritePipeline } = useMutation({
+    mutationFn: (styleId: string | null) =>
+      api.drafts.rewritePipeline(activeDraft!.id, styleId),
+    onSuccess: (data) => {
+      setPipelineJob({
+        jobId: data.job_id, draftId: data.draft_id,
+        stage: 1, stagesTotal: data.stages_total,
+      });
+      showToast("已開始三站改稿（可能要幾分鐘），完成會通知；期間先不要編輯這篇", undefined, 10000);
+    },
+    onError: (e) => {
+      showToast(e instanceof Error ? e.message : "改稿流水線啟動失敗");
+    },
+  });
+
+  // 改稿完成：撈最新草稿刷新編輯器，並給一鍵還原（還原點是流水線前的備份）
+  const finishPipelineJob = useCallback(async (draftId: string) => {
+    setPipelineJob(null);
+    let updated: Draft;
+    try {
+      updated = await api.drafts.get(draftId);
+    } catch {
+      qc.invalidateQueries({ queryKey: ["drafts"] });
+      showToast("改稿已完成並儲存，重新整理後可見");
+      return;
+    }
+    const isActive = applyUpdatedDraft(updated);
+    if (!isActive) {
+      showToast(`「${updated.title ?? "另一篇草稿"}」的改稿已完成並儲存，可從「版本」還原`);
+      return;
+    }
+    let undoId: string | null = null;
+    try {
+      const versions = await api.drafts.versions.list(updated.id);
+      undoId = versions.find((v) => v.version_type === "before_rewrite_pipeline")?.id ?? null;
+    } catch { /* 撈不到版本就退化成純提示，仍可從「版本」還原 */ }
+    if (undoId) {
+      showToast(
+        "三站改稿完成，每站結果都在「版本」裡",
+        { label: "↩ 還原原文", run: () => undoToVersion(updated.id, undoId!) },
+        12000
+      );
+    } else {
+      showToast("三站改稿完成，原文與每站結果都存進版本歷史");
+    }
+  }, [applyUpdatedDraft, qc, showToast, undoToVersion]);
+
+  // 主要通知路徑：全域 SSE（進度 + 完成/失敗）
+  useEffect(() => {
+    if (!pipelineJob) return;
+    const onSse = (e: Event) => {
+      const data = (e as CustomEvent).detail as Record<string, unknown> & { type: string };
+      if (data.job_id !== pipelineJob.jobId) return;
+      if (data.type === "rewrite_pipeline_progress") {
+        setPipelineJob((prev) => prev && {
+          ...prev,
+          stage: Number(data.stage) || prev.stage,
+          stagesTotal: Number(data.stages_total) || prev.stagesTotal,
+        });
+      } else if (data.type === "rewrite_pipeline_done") {
+        void finishPipelineJob(pipelineJob.draftId);
+      } else if (data.type === "rewrite_pipeline_failed") {
+        setPipelineJob(null);
+        showToast(String(data.message || "改稿流水線失敗"));
+      }
+    };
+    window.addEventListener("ainote:sse", onSse);
+    return () => window.removeEventListener("ainote:sse", onSse);
+  }, [pipelineJob, finishPipelineJob, showToast]);
+
+  // 兜底路徑：SSE 斷線時每 15 秒輪詢一次 job 狀態（順便補進度）
+  useEffect(() => {
+    if (!pipelineJob) return;
+    const timer = setInterval(async () => {
+      try {
+        const job = await api.drafts.rewritePipelineJobStatus(pipelineJob.jobId);
+        if (job.status === "done") {
+          void finishPipelineJob(pipelineJob.draftId);
+        } else if (job.status === "failed") {
+          setPipelineJob(null);
+          showToast(job.error || "改稿流水線失敗");
+        } else {
+          setPipelineJob((prev) => prev && { ...prev, stage: job.stage, stagesTotal: job.stages_total });
+        }
+      } catch (err) {
+        // 404 = 後端重啟、job 註冊表歸零；再輪詢也不會有結果
+        if (err instanceof Error && err.message.includes("找不到這個改稿任務")) {
+          setPipelineJob(null);
+          showToast("後端已重啟，改稿狀態遺失。可從「版本」確認這篇有沒有套用成功");
+        }
+      }
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [pipelineJob, finishPipelineJob, showToast]);
+
   // 快速動作：對編輯器選取的段落做 AI 改寫，結果直接替換選取範圍
   const [quickActionRunning, setQuickActionRunning] = useState<string | null>(null);
   const handleQuickAction = useCallback(async (action: string) => {
@@ -1565,6 +1667,10 @@ export default function DraftsPage() {
                 hasContent={!!(activeDetail?.content ?? "").trim()}
                 etaSeconds={estimatePolishSeconds(activeDetail?.content)}
                 onApply={(styleId) => applyStyle(styleId)}
+                pipelineApplying={piping}
+                pipelineStage={piping ? pipelineJob!.stage : 0}
+                pipelineStagesTotal={piping ? pipelineJob!.stagesTotal : 3}
+                onPipeline={(styleId) => runRewritePipeline(styleId)}
               />
 
               {/* 版本歷史 */}
