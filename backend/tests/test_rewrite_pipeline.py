@@ -42,7 +42,7 @@ async def test_classic_pass_returns_valid_output(monkeypatch):
     good = "你談判前，先幫自己訂一個底價。研究顯示有 42% 的人沒訂底價就上桌，詳見《談判力》。"
     fake, calls = _fake_run_once([good])
     monkeypatch.setattr(rp, "run_once", fake)
-    assert await rp.classic_pass(ORIGINAL) == good
+    assert await rp.classic_pass(ORIGINAL) == (good, "")
     assert calls["n"] == 1
 
 
@@ -52,16 +52,18 @@ async def test_classic_pass_retries_on_protection_failure(monkeypatch):
     good = "你談判前，先幫自己訂一個底價。研究顯示有 42% 的人沒訂底價就上桌，詳見《談判力》。"
     fake, calls = _fake_run_once([dropped_number, good])
     monkeypatch.setattr(rp, "run_once", fake)
-    assert await rp.classic_pass(ORIGINAL) == good
+    assert await rp.classic_pass(ORIGINAL) == (good, "")
     assert calls["n"] == 2  # 第一次掉了 42%，帶問題清單重試
 
 
 @pytest.mark.asyncio
-async def test_classic_pass_gives_up_after_retry(monkeypatch):
+async def test_classic_pass_gives_up_after_retry_with_reason(monkeypatch):
     bad = "你談判前，先幫自己訂一個底價。很多人沒訂底價就上桌，詳見《談判力》。"
     fake, calls = _fake_run_once([bad, bad])
     monkeypatch.setattr(rp, "run_once", fake)
-    assert await rp.classic_pass(ORIGINAL) is None
+    result, why = await rp.classic_pass(ORIGINAL)
+    assert result is None
+    assert "42%" in why  # 失敗原因要說出掉了哪個保護項目，不能只說「失敗」
     assert calls["n"] == 2
 
 
@@ -72,7 +74,9 @@ async def test_classic_pass_rejects_over_length(monkeypatch):
     called, _ = _fake_run_once(["不該被呼叫"])
     monkeypatch.setattr(rp, "run_once", called)
     too_long = "字" * (settings.writing_style_max_chars + 1)
-    assert await rp.classic_pass(too_long) is None
+    result, why = await rp.classic_pass(too_long)
+    assert result is None
+    assert "上限" in why
 
 
 @pytest.mark.asyncio
@@ -82,14 +86,16 @@ async def test_deai_pass_validates_against_candidate_not_original(monkeypatch):
     trimmed = "你談判前，先訂一個底價。研究顯示有 42% 的人沒訂底價就上桌，詳見《談判力》。"
     fake, _ = _fake_run_once([trimmed])
     monkeypatch.setattr(rp, "run_once", fake)
-    assert await rp.deai_trim_pass(ORIGINAL, stage1) == trimmed
+    assert await rp.deai_trim_pass(ORIGINAL, stage1) == (trimmed, "")
 
 
 @pytest.mark.asyncio
 async def test_deai_pass_empty_candidate_short_circuits(monkeypatch):
     called, calls = _fake_run_once(["不該被呼叫"])
     monkeypatch.setattr(rp, "run_once", called)
-    assert await rp.deai_trim_pass(ORIGINAL, "") is None
+    result, why = await rp.deai_trim_pass(ORIGINAL, "")
+    assert result is None
+    assert why
     assert calls["n"] == 0
 
 
@@ -106,8 +112,39 @@ async def test_pass_call_failure_then_retry_success(monkeypatch):
         return good
 
     monkeypatch.setattr(rp, "run_once", flaky)
-    assert await rp.classic_pass(ORIGINAL) == good
+    assert await rp.classic_pass(ORIGINAL) == (good, "")
     assert calls["n"] == 2
+
+
+@pytest.mark.asyncio
+async def test_usage_limit_propagates_not_swallowed(monkeypatch):
+    """額度例外要往外拋給 job 層翻成「幾點恢復」，不能吞成籠統失敗。"""
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+
+    async def raise_limit(prompt, **kwargs):
+        raise ClaudeUsageLimitError("Claude 用量已達上限（five_hour），07/26 09:00 重置")
+
+    monkeypatch.setattr(rp, "run_once", raise_limit)
+    with pytest.raises(ClaudeUsageLimitError):
+        await rp.classic_pass(ORIGINAL)
+
+
+@pytest.mark.asyncio
+async def test_stage_timeout_uses_pipeline_knob(monkeypatch):
+    """流水線站要吃 rewrite_stage_timeout_seconds（600s 預設），
+    不是同步潤飾的 240s——240s 是 4000 字正文實測跑不完的根因。"""
+    from app.config import settings
+
+    seen = {}
+
+    async def capture(prompt, **kwargs):
+        seen["timeout"] = kwargs.get("timeout_seconds")
+        return "你談判前，先幫自己訂一個底價。研究顯示有 42% 的人沒訂底價就上桌，詳見《談判力》。"
+
+    monkeypatch.setattr(rp, "run_once", capture)
+    await rp.classic_pass(ORIGINAL)
+    assert seen["timeout"] == settings.rewrite_stage_timeout_seconds
+    assert seen["timeout"] >= 600
 
 
 def test_rewrite_job_registry_blocks_concurrent_same_draft():

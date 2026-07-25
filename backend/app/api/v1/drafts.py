@@ -974,14 +974,14 @@ async def _run_rewrite_pipeline_job(job_id: str, draft_id: str, style_id: str | 
         # 只改正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
         body, sources_block = _split_sources(original_content)
 
-        stage1 = await classic_pass(body)
+        stage1, why1 = await classic_pass(body)
         if not stage1:
-            raise RuntimeError("第一站（古典風格）未通過內容保護或模型呼叫失敗，草稿未變更")
+            raise RuntimeError(f"第一站（古典風格）失敗：{why1}。草稿未變更")
 
         await announce_stage(2)
-        stage2 = await deai_trim_pass(body, stage1)
+        stage2, why2 = await deai_trim_pass(body, stage1)
         if not stage2:
-            raise RuntimeError("第二站（反AI＋刪字）未通過內容保護或模型呼叫失敗，草稿未變更")
+            raise RuntimeError(f"第二站（反AI＋刪字）失敗：{why2}。草稿未變更")
 
         final_body = stage2
         if style_id:

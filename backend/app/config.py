@@ -439,6 +439,13 @@ class Settings:
         強風格最壞 3 次（改寫＋校對＋保護性重試）。改這裡記得同步 frontend/lib/api.ts。"""
         return _float_setting("writing_style_call_timeout_seconds", 240, lo=30.0)
 
+    @property
+    def rewrite_stage_timeout_seconds(self) -> float:
+        """改稿流水線單站 LLM 呼叫逾時。流水線是背景 job、沒有前端在等，
+        可以比同步潤飾的 240s 寬鬆。實測 4000 字正文的古典風格站 240s 跑不完
+        （2026-07-26，兩次重試都逾時），故預設 600s。"""
+        return _float_setting("rewrite_stage_timeout_seconds", 600, lo=60.0)
+
     # ── Cross-domain insight 旋鈕 ───────────────────────────
     # 跨叢集抽象連結的配對與筆記抽樣參數。詳見 docs/tuning.md。
 
