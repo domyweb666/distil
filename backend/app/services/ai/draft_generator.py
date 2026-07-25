@@ -30,6 +30,23 @@ def _effective_body_cap(n_notes: int, per_note_cap: int, total_budget: int) -> i
     return max(500, total_budget // n_notes)
 
 
+# LLM 有時不寫文章，而是「對使用者說話」（要求補資料、道歉、能力聲明），
+# 例：「我注意到您提供的筆記中有多個 Google Docs 連結。為了寫出…我需要看到…」。
+# 這種輸出落庫後會以正常草稿的樣子混進列表（2026-07 實錄）。開頭是對話語氣
+# 且沒有 H1 標題就判定為對話回覆，比照空輸出不落庫。
+_REFUSAL_OPENERS = (
+    "我注意到", "很抱歉", "抱歉", "對不起", "我無法", "我需要",
+    "請提供", "請先", "您好", "你好，", "你好、",
+)
+
+
+def _looks_like_refusal(raw: str) -> bool:
+    text = (raw or "").lstrip()
+    if text.startswith("# "):
+        return False
+    return text.startswith(_REFUSAL_OPENERS)
+
+
 def _extract_title_and_body(raw: str) -> tuple[str, str]:
     """從模型輸出取標題 + 乾淨正文，容錯 agent 模式殘留。
 
@@ -116,6 +133,12 @@ async def _generate_with_prompt(
             logger.warning(
                 "%s generation got empty output (notes_in_prompt=%d, model=%s) — 不落庫空殼",
                 label, len(notes_slice), effective_model,
+            )
+            return None
+        if _looks_like_refusal(content):
+            logger.warning(
+                "%s generation returned a conversational reply, not an article — 不落庫 (head=%r)",
+                label, content[:80],
             )
             return None
         title, content = _extract_title_and_body(content)
@@ -212,6 +235,10 @@ async def generate_compilation(
             logger.warning("Compilation got empty output (articles=%d, model=%s) — 不落庫空殼",
                            len(skeletons), effective_model)
             return None
+        if _looks_like_refusal(content):
+            logger.warning("Compilation returned a conversational reply, not an article — 不落庫 (head=%r)",
+                           content[:80])
+            return None
         title, content = _extract_title_and_body(content)
         logger.info("Compilation generated: %s (articles=%d, model=%s)",
                     title, len(skeletons), effective_model)
@@ -305,6 +332,12 @@ async def generate_cross_domain_insight(
             logger.warning(
                 "Cross-domain insight got empty output (notes=%d, model=%s) — 不落庫空殼",
                 len(flat_notes), effective_model,
+            )
+            return None
+        if _looks_like_refusal(content):
+            logger.warning(
+                "Cross-domain insight returned a conversational reply, not an article — 不落庫 (head=%r)",
+                content[:80],
             )
             return None
         title, content = _extract_title_and_body(content)

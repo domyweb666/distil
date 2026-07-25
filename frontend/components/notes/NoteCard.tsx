@@ -51,6 +51,11 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
   return (
     <article
       onClick={handleClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleClick(); }
+      }}
       className="paper hover-lift flex flex-col cursor-pointer relative"
       style={{
         padding: "22px",
@@ -117,19 +122,19 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
 
       {/* ── Status pills ── */}
       <div className="flex flex-wrap gap-1.5 mt-2.5">
-        {/* Embedding / connection status */}
+        {/* Connection status：有連結才說話；「已向量化/未向量」是工程術語，不外漏 */}
         {note.status === "ready" && (
           note.has_embedding
-            ? (
+            ? (note.connection_count > 0 && (
               <span className="chip chip-accent" style={{ fontSize: 10 }}>
                 <span className="material-symbols-outlined" style={{ fontSize: 11 }}>hub</span>
-                {note.connection_count > 0 ? `連結 ${note.connection_count}` : "已向量化"}
+                {`連結 ${note.connection_count}`}
               </span>
-            )
+            ))
             : (
               <span className="chip" style={{ fontSize: 10, color: "var(--ink-3)" }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 11 }}>link_off</span>
-                未向量
+                <span className="material-symbols-outlined" style={{ fontSize: 11 }}>schedule</span>
+                連結準備中
               </span>
             )
         )}
@@ -174,9 +179,15 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       <footer className="flex items-center justify-between mt-3 pt-3 hairline-t">
         <div className="flex items-center gap-1.5 flex-wrap">
           <NoteStatusDot status={note.status} />
-          {restTags.map((t) => (
+          {restTags.slice(0, 4).map((t) => (
             <span key={t} className="chip" style={{ fontSize: 10 }}>{t}</span>
           ))}
+          {restTags.length > 4 && (
+            <span className="chip" style={{ fontSize: 10, color: "var(--ink-3)" }}
+              title={restTags.slice(4).join("、")}>
+              +{restTags.length - 4}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3 font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
           {note.word_count > 0 && <span>{note.word_count} 字</span>}

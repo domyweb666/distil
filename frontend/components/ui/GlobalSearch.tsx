@@ -5,7 +5,24 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-const RECENT_SEARCHES = ["向量檢索", "prompt caching", "SSE 重連"];
+// 真的最近搜尋（localStorage），取代原本寫死的假資料
+const RECENT_KEY = "distil-recent-searches";
+
+function loadRecent(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((s) => typeof s === "string").slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(q: string) {
+  try {
+    const list = [q, ...loadRecent().filter((s) => s !== q)].slice(0, 5);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch { /* storage 不可用就算了 */ }
+}
 
 const QUICK_ACTIONS: { label: string; icon: string; href: string; accent?: boolean }[] = [
   { label: "瀏覽所有筆記", icon: "inventory_2", href: "/notes" },
@@ -31,6 +48,7 @@ interface GlobalSearchProps {
 
 export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const [q, setQ] = useState("");
+  const [recent, setRecent] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
@@ -53,6 +71,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 50);
       setQ("");
+      setRecent(loadRecent());
     }
   }, [open]);
 
@@ -75,6 +94,16 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
       router.push(href);
     },
     [close, router]
+  );
+
+  // 點開搜尋結果才記錄（快速動作不算一次搜尋）
+  const goResult = useCallback(
+    (href: string) => {
+      const term = q.trim();
+      if (term) saveRecent(term);
+      go(href);
+    },
+    [q, go]
   );
 
   if (!open) return null;
@@ -116,7 +145,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="搜尋筆記、草稿⋯"
+            placeholder="輸入名稱，快速開啟筆記或草稿⋯"
             className="flex-1 bg-transparent outline-none text-[15px]"
           />
           <Kbd>ESC</Kbd>
@@ -126,26 +155,30 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {/* Empty state / quick actions */}
           {!query && (
             <div className="p-5">
-              <div
-                className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3"
-                style={{ color: "var(--ink-3)" }}
-              >
-                最近搜尋
-              </div>
-              <div className="space-y-1">
-                {RECENT_SEARCHES.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setQ(s)}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 flex items-center gap-2.5"
+              {recent.length > 0 && (
+                <>
+                  <div
+                    className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3"
+                    style={{ color: "var(--ink-3)" }}
                   >
-                    <span className="material-symbols-outlined" style={{ fontSize: 15, color: "var(--ink-4)" }}>history</span>
-                    <span className="text-[13.5px]">{s}</span>
-                  </button>
-                ))}
-              </div>
+                    最近搜尋
+                  </div>
+                  <div className="space-y-1">
+                    {recent.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => setQ(s)}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 flex items-center gap-2.5"
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 15, color: "var(--ink-4)" }}>history</span>
+                        <span className="text-[13.5px]">{s}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <div
-                className="font-mono text-[10px] uppercase tracking-[0.18em] mt-5 mb-3"
+                className={"font-mono text-[10px] uppercase tracking-[0.18em] mb-3" + (recent.length > 0 ? " mt-5" : "")}
                 style={{ color: "var(--ink-3)" }}
               >
                 快速動作
@@ -195,7 +228,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               {notes.map((n) => (
                 <button
                   key={n.id}
-                  onClick={() => go(`/notes?id=${n.id}`)}
+                  onClick={() => goResult(`/notes?id=${n.id}`)}
                   className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-black/5 block"
                 >
                   <div className="flex items-center gap-2 mb-0.5">
@@ -219,7 +252,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               {drafts.map((d) => (
                 <button
                   key={d.id}
-                  onClick={() => go(`/drafts#${d.id}`)}
+                  onClick={() => goResult(`/drafts#${d.id}`)}
                   className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-black/5 block"
                 >
                   <div className="flex items-center gap-2 mb-0.5">
@@ -238,8 +271,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           className="px-4 py-2.5 hairline-t flex items-center gap-3 font-mono text-[10px]"
           style={{ color: "var(--ink-4)" }}
         >
-          <span className="flex items-center gap-1"><Kbd>↵</Kbd> 開啟</span>
-          <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 選擇</span>
+          <span className="flex items-center gap-1"><Kbd>ESC</Kbd> 關閉</span>
           <div className="flex-1" />
           <span>⌘ K 喚出搜尋</span>
         </div>

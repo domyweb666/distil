@@ -34,13 +34,16 @@ const STORE_KEY = "seednote-conversations-v2";
 function loadConversations(): Conversation[] {
   if (typeof window === "undefined") return [];
   try {
-    return JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]");
+    const list: Conversation[] = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]");
+    // 空殼對話（進頁自動建立但一句都沒問）不算歷史，載入時順手清掉
+    return list.filter((c) => (c.messages?.length ?? 0) > 0);
   } catch { return []; }
 }
 
 function saveConversations(convs: Conversation[]) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORE_KEY, JSON.stringify(convs.slice(0, 80)));
+  // 只存真的對話：沒送出過訊息的空對話不落地，歷史列才不會被「新對話」空殼塞滿
+  localStorage.setItem(STORE_KEY, JSON.stringify(convs.filter((c) => c.messages.length > 0).slice(0, 80)));
 }
 
 function newConv(): Conversation {
@@ -314,9 +317,9 @@ function ChatPageInner() {
           </span>
         </div>
 
-        {/* Conversation list */}
+        {/* Conversation list：空殼對話只顯示目前這個，其餘不列 */}
         <div className="flex-1 overflow-y-auto px-2 pb-4">
-          {convs.map((c) => {
+          {convs.filter((c) => c.messages.length > 0 || c.id === activeId).map((c) => {
             const isActive = c.id === activeId;
             return (
               <button
@@ -609,16 +612,11 @@ function ChatPageInner() {
             </div>
 
             {/* Footer */}
+            {/* 索引數上方狀態列已有，這裡不重複；快捷鍵照實寫（Enter 送出，不是 ⌘+Enter） */}
             <div className="flex items-center justify-center gap-1.5 mt-2 font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
-              <span>⌘ + ↵ 提出</span>
+              <span>↵ 送出 · Shift + ↵ 換行</span>
               <span style={{ color: "var(--line)" }}>·</span>
               <span>{modelLabel}</span>
-              {indexedCount > 0 && (
-                <>
-                  <span style={{ color: "var(--line)" }}>·</span>
-                  <span>索引 {indexedCount.toLocaleString()} 則筆記</span>
-                </>
-              )}
             </div>
           </div>
         </div>

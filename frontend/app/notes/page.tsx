@@ -505,7 +505,7 @@ function NotesPageContent() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="語意搜尋⋯"
+          placeholder="語意搜尋：用一句話描述你要找的筆記⋯"
           className="flex-1 bg-transparent outline-none text-[14px]"
         />
         {q && (
@@ -626,6 +626,14 @@ function NotesPageContent() {
           {pageNotes.map((n) => (
             <div key={n.id}
               onClick={() => selectMode ? toggleSel(n.id) : openNoteById(n)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  selectMode ? toggleSel(n.id) : openNoteById(n);
+                }
+              }}
               className="paper hover-lift cursor-pointer flex items-center gap-4 px-5 py-3.5"
               style={{ outline: selectMode && selected.has(n.id) ? "2px solid var(--ink)" : "none", outlineOffset: -2 }}>
               {selectMode && (
@@ -674,8 +682,28 @@ function NotesPageContent() {
             <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_left</span>
             上一頁
           </button>
-          <span className="font-mono text-[12px]" style={{ color: "var(--ink-3)" }}>
-            {page} / {totalPages.toLocaleString()}
+          {/* 頁碼可直接輸入跳頁：270 頁只靠前後鍵翻不完 */}
+          <span className="font-mono text-[12px] flex items-center gap-1.5" style={{ color: "var(--ink-3)" }}>
+            <input
+              key={page}
+              type="number"
+              min={1}
+              max={totalPages}
+              defaultValue={page}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                const v = Math.min(totalPages, Math.max(1, Number(e.currentTarget.value) || 1));
+                setPage(v);
+              }}
+              onBlur={(e) => {
+                const v = Math.min(totalPages, Math.max(1, Number(e.currentTarget.value) || page));
+                if (v !== page) setPage(v);
+              }}
+              title="輸入頁碼後按 Enter 跳頁"
+              className="w-14 text-center bg-transparent outline-none rounded-md"
+              style={{ border: "1px solid var(--line-2)", padding: "3px 0", color: "var(--ink-2)" }}
+            />
+            <span>/ {totalPages.toLocaleString()}</span>
           </span>
           <button
             disabled={page >= totalPages}

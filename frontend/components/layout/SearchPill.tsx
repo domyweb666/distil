@@ -27,7 +27,7 @@ export function SearchPill({ onOpen }: SearchPillProps) {
     >
       <span className="material-symbols-outlined" style={{ fontSize: 18 }}>search</span>
       <span className="text-[13.5px] flex-1 text-left" style={{ color: "var(--ink-3)" }}>
-        搜尋筆記、草稿⋯
+        快速開啟筆記、草稿⋯
       </span>
       <span
         className="font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0"

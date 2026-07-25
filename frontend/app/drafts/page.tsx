@@ -89,6 +89,25 @@ function draftLabel(d: DraftListItem): string {
   return isTopicWriter(d) ? "主題寫作" : typeLabel(d.draft_type);
 }
 
+// 生成失敗的痕跡：LLM 把「對使用者說的話」誤存成草稿（例：「我注意到您提供的筆記中有…」）。
+// 只做顯示層標記提醒刪除重生，不動資料。
+const FAILURE_OPENERS = /^(我注意到|我需要|我無法|很抱歉|抱歉|對不起|請提供|請先|您好|你好[，,、])/;
+function looksLikeFailedGeneration(d: DraftListItem): boolean {
+  return FAILURE_OPENERS.test((d.title ?? "").trim());
+}
+
+// 列表標題去套語：類型 chip 已經標了「矛盾／缺漏」，標題裡的
+// 「XX主題的矛盾與衝突分析」只留「XX」，一眼掃得出主題。詳情頁保留原標題。
+function listTitle(d: DraftListItem): string {
+  const t = (d.title ?? "").trim();
+  if (!t) return "(無標題草稿)";
+  if (d.draft_type !== "gap" && d.draft_type !== "contradiction") return t;
+  const m = t.match(
+    /^(.+?)(?:：這批筆記|這批筆記)?(?:主題|觀點|論述|相關筆記|筆記群|筆記)?的?(?:矛盾與?衝突分析|知識缺漏分析)$/
+  );
+  return m?.[1] ? m[1] : t;
+}
+
 // 每種草稿類型一個顏色，讓列表一眼分得出文章/缺漏/矛盾/連結。
 // 配色沿用探索面板：缺漏＝紫、矛盾＝橘，與 discoveries 一致。
 function typeChipClass(t: DraftType | "topic_writer"): string {
@@ -132,12 +151,18 @@ const DraftListRow = memo(function DraftListRow({
             來源已更新
           </span>
         )}
+        {looksLikeFailedGeneration(d) && (
+          <span className="chip chip-warn" style={{ fontSize: 10, padding: "1px 8px" }}
+            title="這篇開頭像是 AI 對你說的話，不是文章——多半是生成失敗的殘留，建議右鍵刪除後重新生成">
+            疑似生成失敗
+          </span>
+        )}
         <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
           {formatAgo(d.updated_at)}
         </span>
       </div>
-      <div className="font-medium leading-snug" style={{ fontSize: 13, color: "var(--ink)" }}>
-        {d.title ?? "(無標題草稿)"}
+      <div className="font-medium leading-snug" style={{ fontSize: 13, color: "var(--ink)" }} title={d.title ?? undefined}>
+        {listTitle(d)}
       </div>
       {preview && (
         <div className="text-[11.5px] mt-1 leading-relaxed" style={{ color: "var(--ink-3)",
@@ -855,6 +880,25 @@ export default function DraftsPage() {
     return insightsF;
   }, [filter, allDrafts, regularArticles, topicDrafts, compilationsF, gapsF, contrasF, insightsF]);
 
+  // 清單增量渲染：679 篇一次塞進 DOM 會頓，先出 80 筆，捲到底自動補
+  const LIST_BATCH = 80;
+  const [listLimit, setListLimit] = useState(LIST_BATCH);
+  useEffect(() => { setListLimit(LIST_BATCH); }, [filter, domainIdx]);
+  const listEndRef = useRef<HTMLDivElement | null>(null);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const hasMoreDrafts = visibleDrafts.length > listLimit;
+  useEffect(() => {
+    if (!hasMoreDrafts) return;
+    const el = listEndRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => { if (entries.some((e) => e.isIntersecting)) setListLimit((l) => l + LIST_BATCH); },
+      { root: listScrollRef.current, rootMargin: "300px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [hasMoreDrafts, listLimit]);
+
   // 穩定的 callback，讓 DraftListRow 的 memo 生效
   const handleSelectDraft = useCallback((id: string) => { setActiveId(id); setDirty(false); }, []);
   const handleCtxDraft = useCallback((e: React.MouseEvent, d: DraftListItem) => {
@@ -1350,7 +1394,7 @@ export default function DraftsPage() {
         </div>
 
         {/* Draft items */}
-        <div className="flex-1 overflow-y-auto py-1">
+        <div ref={listScrollRef} className="flex-1 overflow-y-auto py-1">
           {isFetching && visibleDrafts.length === 0 ? (
             Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="mx-3 mb-2 shimmer rounded-lg" style={{ height: 80 }} />
@@ -1364,16 +1408,29 @@ export default function DraftsPage() {
               </p>
             </div>
           ) : (
-            visibleDrafts.map((d) => (
-              <DraftListRow
-                key={d.id}
-                d={d}
-                isActive={d.id === activeDraftId}
-                preview={d.preview}
-                onSelect={handleSelectDraft}
-                onCtx={handleCtxDraft}
-              />
-            ))
+            <>
+              {visibleDrafts.slice(0, listLimit).map((d) => (
+                <DraftListRow
+                  key={d.id}
+                  d={d}
+                  isActive={d.id === activeDraftId}
+                  preview={d.preview}
+                  onSelect={handleSelectDraft}
+                  onCtx={handleCtxDraft}
+                />
+              ))}
+              {hasMoreDrafts && (
+                <div ref={listEndRef} className="px-4 py-3 text-center">
+                  <button
+                    onClick={() => setListLimit((l) => l + LIST_BATCH)}
+                    className="text-[11.5px] underline underline-offset-2"
+                    style={{ color: "var(--ink-3)" }}
+                  >
+                    顯示更多（還有 {visibleDrafts.length - listLimit} 篇）
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
 

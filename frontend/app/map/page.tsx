@@ -4,13 +4,17 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MapDomain, type MapSubtopic } from "@/lib/api";
 
+/** 同名子題（不同叢集撞名）合併後的一列；parts＝合併了幾個叢集 */
+type MergedSub = MapSubtopic & { parts: number };
+
 /** 一列子題：名稱＋已入文/總數＋比例條（綠＝已寫進文章，條長＝領域內相對大小） */
-function SubRow({ sub, domainMax, minNotes }: { sub: MapSubtopic; domainMax: number; minNotes: number }) {
+function SubRow({ sub, domainMax, minNotes }: { sub: MergedSub; domainMax: number; minNotes: number }) {
   const width = Math.max(1.5, (sub.total / domainMax) * 100);
   const fillPct = sub.total ? (sub.covered / sub.total) * 100 : 0;
+  const mergedNote = sub.parts > 1 ? `（${sub.parts} 個同名子題合併顯示）` : "";
   const tip = sub.eligible
-    ? `${sub.name}：${sub.covered}/${sub.total} 則已寫進文章`
-    : `${sub.name}：${sub.total} 則，未達 ${minNotes} 則門檻，不生成文章`;
+    ? `${sub.name}：${sub.covered}/${sub.total} 則已寫進文章${mergedNote}`
+    : `${sub.name}：${sub.total} 則，未達 ${minNotes} 則門檻，不生成文章${mergedNote}`;
   return (
     <div
       title={tip}
@@ -35,20 +39,52 @@ function SubRow({ sub, domainMax, minNotes }: { sub: MapSubtopic; domainMax: num
 }
 
 function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNotes: number; draftCount?: number }) {
-  const domainMax = Math.max(...domain.subs.map((s) => s.total), 1);
+  // 同名子題（不同叢集撞名）合併成一列，畫面上才不會出現三個「教育如何誤解寫作本質」看起來像 bug
+  const byName = new Map<string, MergedSub>();
+  for (const s of domain.subs) {
+    const cur = byName.get(s.name);
+    if (cur) {
+      cur.total += s.total;
+      cur.covered += s.covered;
+      cur.eligible = cur.eligible || s.eligible;
+      cur.parts += 1;
+    } else {
+      byName.set(s.name, { ...s, parts: 1 });
+    }
+  }
+  const merged = Array.from(byName.values());
+  // 未達門檻的長尾收起來：每張卡下半排一串「6 則、4 則、3 則…」是噪音
+  const bigSubs = merged.filter((s) => s.eligible).sort((a, b) => b.total - a.total);
+  const smallSubs = merged.filter((s) => !s.eligible).sort((a, b) => b.total - a.total);
+  const smallTotal = smallSubs.reduce((n, s) => n + s.total, 0);
+  const domainMax = Math.max(...merged.map((s) => s.total), 1);
   const pct = domain.total ? Math.round((domain.covered / domain.total) * 100) : 0;
   return (
     <section className="paper rounded-2xl px-4 py-3.5 flex flex-col">
       <header className="flex items-baseline justify-between gap-2 mb-2">
         <h2 className="text-[14.5px] font-medium m-0" style={{ color: "var(--ink)" }}>{domain.name}</h2>
         <span className="text-[11px] whitespace-nowrap" style={{ color: "var(--ink-4)", fontVariantNumeric: "tabular-nums" }}>
-          {domain.total} 則・{domain.subs.length} 子題・{pct}% 已入文
+          {domain.total} 則・{merged.length} 子題・{pct}% 已入文
         </span>
       </header>
       <div className="flex-1">
-        {domain.subs.map((s) => (
+        {bigSubs.map((s) => (
           <SubRow key={s.idx} sub={s} domainMax={domainMax} minNotes={minNotes} />
         ))}
+        {smallSubs.length > 0 && (
+          <details className="mt-1">
+            <summary
+              className="text-[11.5px] cursor-pointer select-none py-1 list-none flex items-center gap-1"
+              style={{ color: "var(--ink-4)" }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>unfold_more</span>
+              另有 {smallSubs.length} 個小子題（共 {smallTotal} 則）未達 {minNotes} 則門檻
+            </summary>
+            {smallSubs.map((s) => (
+              <SubRow key={s.idx} sub={s} domainMax={domainMax} minNotes={minNotes} />
+            ))}
+          </details>
+        )}
       </div>
       {(draftCount ?? 0) > 0 && (
         <a
