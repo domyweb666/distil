@@ -5,14 +5,17 @@ import { useQueryClient, useQueries, useMutation } from "@tanstack/react-query";
 import { api, type Note, type ImportResult } from "@/lib/api";
 import JSZip from "jszip";
 
-const ACCEPT = ".zip,.enex,.json,.txt,.md,.html,.csv,.pdf,.docx,.rtf";
+const ACCEPT = ".zip,.enex,.json,.txt,.md,.markdown,.html,.htm,.csv,.pdf,.docx,.rtf,.png,.jpg,.jpeg,.webp,.gif";
 
 // .json / .csv（Readwise 匯出）也是多筆匯入，交給 /import；否則會被單檔上傳的 415 擋掉
 const BULK_EXTS = new Set([".zip", ".enex", ".json", ".csv"]);
+// /uploads 單檔端點只收這些（PDF 解析與 OCR 在 process_upload）；
+// 其餘檔案（.md/.docx/.rtf/.html…）它一律回 415，必須打包 zip 走 /import
+const SINGLE_UPLOAD_EXTS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"]);
 
-function isBulkFile(file: File) {
-  const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-  return BULK_EXTS.has(ext);
+function extOf(name: string): string {
+  const i = name.lastIndexOf(".");
+  return i >= 0 ? name.slice(i).toLowerCase() : "";
 }
 
 function UploadResult({ result }: { result: { ok: boolean; message: string; result?: ImportResult } }) {
@@ -246,11 +249,12 @@ export default function ImportPanel() {
   );
 
   // Bulk import (ZIP / ENEX / packed directory)
+  // uploadName 是實際送給 /import 的檔名（後端靠副檔名判斷格式），label 只管畫面顯示
   const uploadBulk = useCallback(
-    async (blob: Blob, label: string) => {
+    async (blob: Blob, label: string, uploadName?: string) => {
       setUploading(true);
       try {
-        const res = await api.uploads.bulkImport(blob, label);
+        const res = await api.uploads.bulkImport(blob, uploadName ?? label);
         if (res && typeof res.total_found === "number") {
           const parts = [`提交 ${res.total_found}`, `匯入 ${res.imported}`];
           if (res.duplicates) parts.push(`重複 ${res.duplicates}`);
@@ -282,11 +286,30 @@ export default function ImportPanel() {
   const handleFiles = useCallback(
     async (files: FileList | null) => {
       if (!files?.length) return;
+      const leftovers: File[] = [];
       for (const file of Array.from(files)) {
-        if (isBulkFile(file)) {
+        const ext = extOf(file.name);
+        if (BULK_EXTS.has(ext)) {
           await uploadBulk(file, file.name);
-        } else {
+        } else if (SINGLE_UPLOAD_EXTS.has(ext)) {
           await uploadSingleFile(file);
+        } else {
+          leftovers.push(file);
+        }
+      }
+      if (leftovers.length) {
+        setUploading(true);
+        try {
+          const zip = new JSZip();
+          for (const f of leftovers) zip.file(f.name, f);
+          const blob = await zip.generateAsync({ type: "blob" });
+          const label =
+            leftovers.length === 1 ? leftovers[0].name : `${leftovers.length} 個檔案`;
+          await uploadBulk(blob, label, "import-batch.zip");
+        } catch (e) {
+          addResult({ ok: false, message: `檔案打包失敗：${(e as Error).message}` });
+        } finally {
+          setUploading(false);
         }
       }
     },
