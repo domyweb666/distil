@@ -11,12 +11,17 @@ const TYPE_LABEL: Record<string, string> = {
   before_style_polish: "潤飾前備份",
   before_restore: "還原前備份",
   style_polished: "風格改寫成品",
+  before_rewrite_pipeline: "改稿前原文",
+  rewrite_stage: "改稿中繼站",
+  rewrite_pipeline: "三站改稿成品",
 };
 
 /** 潤飾「成品」直接以風格名命名（如「多米風格」）；「潤飾前備份」是原稿，
- *  兩者分開存、分開命名，成品不會再被誤認或誤還原（2026-07-16 真實踩坑）。 */
+ *  兩者分開存、分開命名，成品不會再被誤認或誤還原（2026-07-16 真實踩坑）。
+ *  三站改稿的中繼站與成品直接用後端寫入的站名 label（如「第 1 站：古典風格」）。 */
 function badgeLabel(v: DraftVersionItem): string {
   if (v.version_type === "style_polished" && v.label) return v.label;
+  if ((v.version_type === "rewrite_stage" || v.version_type === "rewrite_pipeline") && v.label) return v.label;
   return TYPE_LABEL[v.version_type] ?? v.version_type;
 }
 
