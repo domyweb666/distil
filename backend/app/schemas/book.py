@@ -71,3 +71,6 @@ class DomainOption(BaseModel):
     domain_idx: int
     name: str
     article_count: int
+    # 這個領域已編過幾本書＋最近一本的書名（前端標記「已編過」防誤按重複開書）
+    book_count: int = 0
+    book_title: str | None = None

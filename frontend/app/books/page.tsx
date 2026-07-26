@@ -212,18 +212,35 @@ export default function BooksPage() {
                   還沒有可編書的領域（領域要先命名、且文章數量足夠）
                 </div>
               ) : (
-                domains.map((d) => (
-                  <button
-                    key={d.domain_idx}
-                    disabled={creating}
-                    onClick={() => createBook(d.domain_idx)}
-                    className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-left hover:bg-black/5"
-                  >
-                    <span className="material-symbols-outlined" style={{ fontSize: 16, color: "var(--accent)" }}>menu_book</span>
-                    <span className="flex-1 truncate text-[13px]" style={{ color: "var(--ink)" }}>{d.name}</span>
-                    <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>{d.article_count} 篇</span>
-                  </button>
-                ))
+                domains.map((d) => {
+                  const booked = d.book_count > 0;
+                  return (
+                    <button
+                      key={d.domain_idx}
+                      disabled={creating}
+                      onClick={() => {
+                        if (booked && !window.confirm(
+                          `「${d.name}」已經編過《${d.book_title || "未命名書"}》了，還要再編一本新的嗎？（原本那本不受影響）`
+                        )) return;
+                        createBook(d.domain_idx);
+                      }}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-left hover:bg-black/5"
+                      style={{ opacity: booked ? 0.55 : 1 }}
+                      title={booked ? `已編過：《${d.book_title || "未命名書"}》` : undefined}
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 16, color: booked ? "var(--ink-4)" : "var(--accent)" }}>
+                        {booked ? "check_circle" : "menu_book"}
+                      </span>
+                      <span className="flex-1 truncate text-[13px]" style={{ color: "var(--ink)" }}>{d.name}</span>
+                      {booked && (
+                        <span className="chip shrink-0" style={{ fontSize: 10.5, background: "var(--canvas-dim)", color: "var(--ink-4)" }}>
+                          已編過
+                        </span>
+                      )}
+                      <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>{d.article_count} 篇</span>
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>

@@ -73,17 +73,38 @@ async def book_job_status(job_id: str):
 
 @router.get("/domains", response_model=list[DomainOption])
 async def list_domains(db: AsyncSession = Depends(get_db)):
-    """可編書的領域：已命名、且有足夠子題文章的 Leiden 領域。"""
+    """可編書的領域：已命名、且有足夠子題文章的 Leiden 領域。
+
+    已編過書的領域照樣列出（筆記變多後想再編一本是合法需求），但帶上
+    book_count / book_title 讓前端標記＋確認，防止誤按重複開書。"""
     from app.workers.tasks.domain_synthesis import _domain_names, _leiden_articles_by_domain
 
     names = await _domain_names(db)
     by_domain = await _leiden_articles_by_domain(db, with_content=False)
+
+    booked: dict[int, dict] = {}
+    rows = (await db.execute(
+        select(Book.domain_idx, Book.title)
+        .where(Book.domain_idx.isnot(None))
+        .order_by(Book.created_at)
+    )).all()
+    for idx, title in rows:
+        entry = booked.setdefault(int(idx), {"count": 0, "title": None})
+        entry["count"] += 1
+        entry["title"] = title  # 依 created_at 升冪走訪，最後留下的就是最新一本
+
     out = []
     for idx, arts in sorted(by_domain.items(), key=lambda kv: -len(kv[1])):
         name = names.get(idx) or ""
         if not name or len(arts) < settings.book_min_articles:
             continue
-        out.append(DomainOption(domain_idx=idx, name=name, article_count=len(arts)))
+        b = booked.get(idx, {})
+        out.append(DomainOption(
+            domain_idx=idx, name=name, article_count=len(arts),
+            book_count=b.get("count", 0), book_title=b.get("title"),
+        ))
+    # 沒編過的排前面（最常見的動作是編新領域），已編過的沉底
+    out.sort(key=lambda d: (d.book_count > 0, -d.article_count))
     return out
 
 

@@ -706,6 +706,10 @@ export type BookDomainOption = {
   domain_idx: number;
   name: string;
   article_count: number;
+  /** 這個領域已編過幾本書；> 0 時前端標「已編過」並在點擊時要求確認 */
+  book_count: number;
+  /** 已編過時，最近一本的書名 */
+  book_title: string | null;
 };
 
 export type BookListItem = {
