@@ -368,9 +368,16 @@ export const api = {
     update: (id: string, body: { title?: string; thesis?: string; reader?: string }) =>
       fetchAPI<Book>(`/api/v1/books/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     delete: (id: string) => fetch(`${API_BASE}/api/v1/books/${id}`, { method: "DELETE" }),
-    addChapter: (id: string, title: string, goal?: string) =>
+    addChapter: (id: string, title: string, goal?: string, kind: "normal" | "synthesis" = "normal") =>
       fetchAPI<Book>(`/api/v1/books/${id}/chapters`, {
-        method: "POST", body: JSON.stringify({ title, goal }),
+        method: "POST", body: JSON.stringify({ title, goal, kind }),
+      }),
+    /** 一鍵全生成：沒內容的章依序生成（已生成的跳過、統整章壓最後）。
+     *  入列即回（202）：每章完成推 book_chapter_done，整批完成推 book_write_all_done */
+    writeAll: (id: string) =>
+      fetchAPI<{ job_id: string; book_id: string; total: number }>(`/api/v1/books/${id}/write-all`, {
+        method: "POST",
+        timeoutMs: 30_000,
       }),
     updateChapter: (
       id: string, chapterId: string,
@@ -725,6 +732,8 @@ export type BookListItem = {
 export type BookChapterItem = {
   id: string;
   position: number;
+  /** normal＝一般章；synthesis＝全書統整章（吃其他章骨架，不配文章） */
+  kind: "normal" | "synthesis";
   title: string | null;
   goal: string | null;
   article_ids: string[];

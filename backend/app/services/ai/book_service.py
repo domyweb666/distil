@@ -96,6 +96,33 @@ def toc_text(chapter_rows: list) -> str:
     return "\n".join(lines)
 
 
+def synthesis_chapters_block(chapters: list) -> str:
+    """統整章輸入：其他章的骨架（標題＋開頭＋小標）。rows 需有 position/title/content。
+
+    只餵骨架不餵全文——與領域綜述同一招：素材已是寫好的章，統整寫「串」不重貼血肉。"""
+    from app.workers.tasks.domain_synthesis import extract_skeleton
+
+    parts = []
+    for ch in chapters:
+        sk = extract_skeleton(ch.title, ch.content)
+        headings = " / ".join(sk["headings"]) or "（無小標）"
+        parts.append(
+            f"第 {ch.position} 章《{sk['title']}》\n小標：{headings}\n開頭：{sk['lead'][:200]}"
+        )
+    return "\n\n".join(parts)
+
+
+def write_all_order(chapters: list) -> list:
+    """一鍵全生成的處理順序：只留沒內容的章；一般章按 position 先寫，
+    統整章永遠排最後（它吃其他章的內容，先寫會空手）。"""
+    pending = [c for c in chapters if not (c.content or "").strip()]
+    normal = sorted((c for c in pending if getattr(c, "kind", "normal") != "synthesis"),
+                    key=lambda c: c.position)
+    synthesis = sorted((c for c in pending if getattr(c, "kind", "normal") == "synthesis"),
+                       key=lambda c: c.position)
+    return normal + synthesis
+
+
 def chapter_articles_block(articles: list[tuple[str, str]]) -> str:
     """章節寫手輸入：[(title, body)] → 去註腳、截長、控總預算的素材區塊。"""
     parts = []

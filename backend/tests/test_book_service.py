@@ -121,6 +121,50 @@ def test_chapter_prompt_first_chapter_has_no_prev():
     assert "上一章是" not in prompt and "下一章是" not in prompt
 
 
+class _FullCh:
+    def __init__(self, position, title, content="", kind="normal"):
+        self.position, self.title, self.content, self.kind = position, title, content, kind
+
+
+def test_write_all_order_skips_done_and_puts_synthesis_last():
+    chapters = [
+        _FullCh(1, "一", content="已寫好"),
+        _FullCh(2, "統整", kind="synthesis"),
+        _FullCh(3, "三"),
+        _FullCh(4, "四"),
+    ]
+    order = svc.write_all_order(chapters)
+    assert [c.title for c in order] == ["三", "四", "統整"]  # 已寫好的跳過、統整壓最後
+
+
+def test_write_all_order_empty_when_all_done():
+    chapters = [_FullCh(1, "一", content="x"), _FullCh(2, "統整", content="y", kind="synthesis")]
+    assert svc.write_all_order(chapters) == []
+
+
+def test_synthesis_chapters_block_uses_skeletons():
+    chapters = [
+        _FullCh(1, "第一章", content="開頭段落在這。\n\n## 小標A\n內文\n\n## 小標B\n內文"),
+        _FullCh(2, "第二章", content="另一章開頭。\n\n## 小標C\n內文"),
+    ]
+    block = svc.synthesis_chapters_block(chapters)
+    assert "第 1 章《第一章》" in block and "小標A / 小標B" in block
+    assert "第 2 章《第二章》" in block
+    assert "內文" not in block  # 只餵骨架，不貼血肉
+
+
+def test_synthesis_prompt_embeds_context():
+    from app.services.ai.book_prompts import build_synthesis_prompt
+
+    prompt = build_synthesis_prompt(
+        book_title="測試書", thesis="主線句", reader="讀者群",
+        chapters_text="第 1 章《開場》…", word_min=3000, word_max=5000,
+    )
+    assert "《測試書》" in prompt and "主線句" in prompt
+    assert "3000-5000 字" in prompt
+    assert "對仗" in prompt  # 反AI守則有嵌入
+
+
 def test_book_architect_model_follows_draft_model_when_unset(monkeypatch):
     """沒設 book_architect_model 時要跟隨 draft_model，不能默默變成別顆。"""
     import app.config as config_mod

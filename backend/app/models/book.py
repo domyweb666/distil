@@ -43,6 +43,9 @@ class BookChapter(Base):
         String(36), ForeignKey("books.id", ondelete="CASCADE"), index=True
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # normal = 一般章（吃配的文章）；synthesis = 全書統整章（吃其他章的骨架，
+    # 類似 SEO 主題群的 pillar：把各章串成一張主題地圖，放書尾）
+    kind: Mapped[str] = mapped_column(String(16), default="normal")
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # 這章要讓讀者搞懂什麼（架構師產出；使用者可改；生成時餵給寫手）
     goal: Mapped[str | None] = mapped_column(Text, nullable=True)

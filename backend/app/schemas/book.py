@@ -26,11 +26,14 @@ class ChapterReorderIn(BaseModel):
 class ChapterAddIn(BaseModel):
     title: str
     goal: str | None = None
+    # normal | synthesis（統整章：吃其他章骨架，不配文章）
+    kind: str = "normal"
 
 
 class ChapterOut(BaseModel):
     id: str
     position: int
+    kind: str
     title: str | None
     goal: str | None
     article_ids: list[str]

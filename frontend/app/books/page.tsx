@@ -99,6 +99,15 @@ export default function BooksPage() {
     onError: (e) => showToast(e instanceof Error ? e.message : "章節生成啟動失敗"),
   });
 
+  const { mutate: writeAll } = useMutation({
+    mutationFn: () => api.books.writeAll(activeId!),
+    onSuccess: (data) => {
+      refetchBook();
+      showToast(`開始生成 ${data.total} 章（一章約 3–8 分鐘，依序寫），每章完成都會通知`);
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : "全書生成啟動失敗"),
+  });
+
   const { mutate: deleteBook } = useMutation({
     mutationFn: (id: string) => api.books.delete(id),
     onSuccess: () => {
@@ -176,6 +185,13 @@ export default function BooksPage() {
             book={book}
             busy={busy}
             onGenerate={(cid) => generateChapter(cid)}
+            onWriteAll={() => {
+              const pending = book.chapters.filter((c) => !c.content).length;
+              if (pending === 0) { showToast("所有章節都已生成"); return; }
+              if (window.confirm(`還有 ${pending} 章未生成，會依序全部寫完（統整章壓最後），估 ${pending * 5}–${pending * 8} 分鐘。開始？`)) {
+                writeAll();
+              }
+            }}
             onChanged={refetchBook}
             onRegenerate={() => {
               const generated = book.chapters.filter((c) => c.content).length;
@@ -260,11 +276,12 @@ export default function BooksPage() {
 }
 
 function BookDetail({
-  book, busy, onGenerate, onChanged, onRegenerate, onDelete, showToast,
+  book, busy, onGenerate, onWriteAll, onChanged, onRegenerate, onDelete, showToast,
 }: {
   book: Book;
   busy: boolean;
   onGenerate: (chapterId: string) => void;
+  onWriteAll: () => void;
   onChanged: () => void;
   onRegenerate: () => void;
   onDelete: () => void;
@@ -371,6 +388,16 @@ function BookDetail({
           </div>
         </div>
         <button
+          onClick={onWriteAll}
+          disabled={busy || book.chapters.every((c) => !!c.content)}
+          className="btn btn-ink shrink-0 flex items-center gap-1"
+          style={{ fontSize: 12, opacity: busy || book.chapters.every((c) => !!c.content) ? 0.5 : 1 }}
+          title="還沒生成的章一次全部依序生成（已生成的跳過、統整章壓最後）"
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>auto_mode</span>
+          全部生成
+        </button>
+        <button
           onClick={onRegenerate}
           disabled={busy}
           className="btn shrink-0 flex items-center gap-1"
@@ -425,6 +452,9 @@ function BookDetail({
         {chapters.map((ch) => {
           const st = CH_STATUS[ch.status] ?? CH_STATUS.pending;
           const opened = openChapter === ch.id;
+          const isSynthesis = ch.kind === "synthesis";
+          const readyOthers = chapters.filter((c) => c.id !== ch.id && c.content).length;
+          const canGen = isSynthesis ? readyOthers >= 2 : ch.article_ids.length > 0;
           return (
             <div key={ch.id} className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--line)", background: "var(--canvas-dim)" }}>
               <div className="flex items-center gap-2 px-3.5 py-3">
@@ -450,13 +480,19 @@ function BookDetail({
               </div>
 
               <div className="flex items-center gap-1 px-3.5 pb-2.5 flex-wrap">
-                {/* 配的文章 */}
-                {ch.articles.map((a) => (
-                  <span key={a.id} className="chip" style={{ fontSize: 10.5, background: "var(--paper)", color: "var(--ink-4)" }} title={a.title}>
-                    {a.title.length > 14 ? a.title.slice(0, 14) + "…" : a.title}
+                {/* 配的文章／統整章標記 */}
+                {isSynthesis ? (
+                  <span className="chip" style={{ fontSize: 10.5, background: "var(--accent-soft)", color: "var(--accent)" }} title="吃其他章的骨架，把全書串成主題地圖；要等至少 2 章寫好">
+                    統整章 · 素材是其他章
                   </span>
-                ))}
-                {ch.gap && (
+                ) : (
+                  ch.articles.map((a) => (
+                    <span key={a.id} className="chip" style={{ fontSize: 10.5, background: "var(--paper)", color: "var(--ink-4)" }} title={a.title}>
+                      {a.title.length > 14 ? a.title.slice(0, 14) + "…" : a.title}
+                    </span>
+                  ))
+                )}
+                {ch.gap && !isSynthesis && (
                   <span className="chip" style={{ fontSize: 10.5, background: "var(--paper)", color: "var(--warn, #b4552d)" }} title={ch.gap}>
                     ⚠ 素材缺口
                   </span>
@@ -482,10 +518,16 @@ function BookDetail({
                 )}
                 <button
                   onClick={() => onGenerate(ch.id)}
-                  disabled={busy || ch.status === "generating" || ch.article_ids.length === 0}
+                  disabled={busy || ch.status === "generating" || !canGen}
                   className="btn btn-ink"
-                  style={{ fontSize: 11.5, opacity: busy || ch.article_ids.length === 0 ? 0.5 : 1 }}
-                  title={ch.article_ids.length === 0 ? "這章還沒配文章（素材缺口），先在目錄補素材" : ch.content ? "用配的文章重寫這一章" : "把配的文章寫成這一章"}
+                  style={{ fontSize: 11.5, opacity: busy || !canGen ? 0.5 : 1 }}
+                  title={
+                    isSynthesis
+                      ? (canGen ? "用其他章的骨架寫全書統整" : "要等至少 2 章寫好，統整章才有東西可串")
+                      : ch.article_ids.length === 0
+                        ? "這章還沒配文章（素材缺口），先在目錄補素材"
+                        : ch.content ? "用配的文章重寫這一章" : "把配的文章寫成這一章"
+                  }
                 >
                   {ch.status === "generating" ? "生成中…" : ch.content ? "重寫" : "生成"}
                 </button>
@@ -509,6 +551,26 @@ function BookDetail({
           );
         })}
       </div>
+
+      {/* 舊書補統整章（新書的目錄會自動附） */}
+      {!chapters.some((c) => c.kind === "synthesis") && (
+        <button
+          onClick={async () => {
+            try {
+              await api.books.addChapter(book.id, "全書統整：一張主題地圖",
+                "把各章串成主線回顧＋貫穿全書的底層概念＋讀者接下來怎麼用", "synthesis");
+              onChanged();
+            } catch (e) {
+              showToast(e instanceof Error ? e.message : "加統整章失敗");
+            }
+          }}
+          className="mt-3 w-full rounded-xl px-3 py-2.5 text-[12.5px] hover:bg-black/5"
+          style={{ border: "1px dashed var(--line-2)", color: "var(--ink-3)" }}
+          title="在書尾加一章全書統整（吃其他章的骨架，把整本書串成主題地圖）"
+        >
+          ＋ 加一章「全書統整」
+        </button>
+      )}
 
       {/* 沒編進書的文章 */}
       {(book.meta?.unused?.length ?? 0) > 0 && (

@@ -39,6 +39,8 @@ export function useNotifications() {
       book_outline_failed: (event.message as string) || "書籍目錄生成失敗",
       book_chapter_done: `章節寫好了：「${event.title || "章節"}」`,
       book_chapter_failed: (event.message as string) || "章節生成失敗",
+      book_write_all_done: `整本書生成完畢：完成 ${event.done ?? "?"} 章${Number(event.failed) ? `，${event.failed} 章失敗` : ""}`,
+      book_write_all_failed: (event.message as string) || "全書生成中斷",
       new_connection: "發現新的筆記連結",
       processing_complete: "筆記分析完成",
       error: "處理時發生錯誤",

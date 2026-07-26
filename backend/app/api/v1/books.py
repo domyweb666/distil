@@ -163,6 +163,13 @@ async def _run_outline_job(job_id: str, book_id: str, domain_idx: int) -> None:
                     book_id=book.id, position=i, title=ch["title"], goal=ch["goal"] or None,
                     article_ids=ch["article_ids"] or None, gap=ch["gap"],
                 ))
+            # 書尾自動附一章「全書統整」（SEO 主題群的 pillar 概念）：
+            # 吃其他章的骨架把全書串成主題地圖；要等其他章寫好才能生成
+            db.add(BookChapter(
+                book_id=book.id, position=len(outline["chapters"]) + 1,
+                kind="synthesis", title="全書統整：一張主題地圖",
+                goal="把各章串成主線回顧＋貫穿全書的底層概念＋讀者接下來怎麼用",
+            ))
             await db.commit()
             done_payload = {
                 "type": "book_outline_done",
@@ -257,28 +264,47 @@ async def regenerate_outline(book_id: str, db: AsyncSession = Depends(get_db)):
 
 # ── 章節生成 ─────────────────────────────────────────────
 
-async def _run_chapter_job(job_id: str, book_id: str, chapter_id: str) -> None:
+async def _generate_chapter_once(book_id: str, chapter_id: str) -> str | None:
+    """生成一章（一般章或統整章）並落庫。回傳章名；失敗直接 raise。
+
+    單章 job 與一鍵全生成共用這顆核心；ClaudeUsageLimitError 往上拋，
+    由呼叫端決定要不要中止整批。"""
     from app.db.session import AsyncSessionLocal
-    from app.services.ai.claude_code_client import ClaudeUsageLimitError, run_once
-    from app.services.ai.book_prompts import build_chapter_prompt
-    from app.services.ai.book_service import chapter_articles_block, toc_text
+    from app.services.ai.claude_code_client import run_once
+    from app.services.ai.book_prompts import build_chapter_prompt, build_synthesis_prompt
+    from app.services.ai.book_service import (
+        chapter_articles_block, synthesis_chapters_block, toc_text,
+    )
     from app.workers.tasks.domain_synthesis import _strip_sources
 
-    error_message: str | None = None
-    done_payload: dict | None = None
-    try:
-        async with AsyncSessionLocal() as db:
-            book = (await db.execute(
-                select(Book).options(selectinload(Book.chapters)).where(Book.id == book_id)
-            )).scalar_one_or_none()
-            if not book:
-                raise RuntimeError("書已被刪除")
-            chapter = next((c for c in book.chapters if c.id == chapter_id), None)
-            if not chapter:
-                raise RuntimeError("章節已被刪除")
+    async with AsyncSessionLocal() as db:
+        book = (await db.execute(
+            select(Book).options(selectinload(Book.chapters)).where(Book.id == book_id)
+        )).scalar_one_or_none()
+        if not book:
+            raise RuntimeError("書已被刪除")
+        chapter = next((c for c in book.chapters if c.id == chapter_id), None)
+        if not chapter:
+            raise RuntimeError("章節已被刪除")
+
+        chapters_sorted = sorted(book.chapters, key=lambda c: c.position)
+        if (chapter.kind or "normal") == "synthesis":
+            # 統整章：吃其他已寫好的章的骨架
+            sources = [c for c in chapters_sorted
+                       if c.id != chapter.id and (c.content or "").strip()]
+            if len(sources) < 2:
+                raise RuntimeError("統整章要等至少 2 章寫好才能寫（它負責把各章串起來）")
+            prompt = build_synthesis_prompt(
+                book_title=book.title or "未命名",
+                thesis=book.thesis or "",
+                reader=book.reader or "",
+                chapters_text=synthesis_chapters_block(sources),
+                word_min=settings.draft_word_target_min,
+                word_max=settings.draft_word_target_max,
+            )
+        else:
             if not chapter.article_ids:
                 raise RuntimeError("這章還沒配任何文章（素材缺口章），先在目錄裡配文章")
-
             drafts = (await db.execute(
                 select(Draft).where(Draft.id.in_(chapter.article_ids))
             )).scalars().all()
@@ -287,8 +313,6 @@ async def _run_chapter_job(job_id: str, book_id: str, chapter_id: str) -> None:
             by_id = {str(d.id): d for d in drafts}
             ordered = [by_id[i] for i in chapter.article_ids if i in by_id]
             articles = [(d.title or "未命名", _strip_sources(d.content or "")) for d in ordered]
-
-            chapters_sorted = sorted(book.chapters, key=lambda c: c.position)
             idx = chapters_sorted.index(chapter)
             prompt = build_chapter_prompt(
                 book_title=book.title or "未命名",
@@ -304,56 +328,70 @@ async def _run_chapter_job(job_id: str, book_id: str, chapter_id: str) -> None:
                 word_min=settings.draft_word_target_min,
                 word_max=settings.draft_word_target_max,
             )
-            chapter.status = "generating"
-            chapter.last_error = None
+        chapter_title = chapter.title
+        chapter.status = "generating"
+        chapter.last_error = None
+        chapter.updated_at = _now()
+        await db.commit()
+
+    max_out = min(32000, int(settings.draft_word_target_max * 1.8) + 1200)
+    content = await run_once(prompt, model=settings.draft_model, tier="high", max_tokens=max_out)
+    content = (content or "").strip()
+    if not content:
+        raise RuntimeError("模型回傳空白內容，章未變更")
+
+    async with AsyncSessionLocal() as db:
+        chapter = (await db.execute(
+            select(BookChapter).where(BookChapter.id == chapter_id)
+        )).scalar_one_or_none()
+        if not chapter:
+            raise RuntimeError("章節在生成期間被刪除")
+        chapter.content = content
+        chapter.status = "ready"
+        chapter.last_error = None
+        chapter.updated_at = _now()
+        await db.commit()
+    logger.info("章節生成完成：%s", chapter_title)
+    return chapter_title
+
+
+async def _mark_chapter_error(chapter_id: str, message: str | None) -> None:
+    from app.db.session import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        chapter = (await db.execute(
+            select(BookChapter).where(BookChapter.id == chapter_id)
+        )).scalar_one_or_none()
+        if chapter:
+            chapter.status = "error"
+            chapter.last_error = message
             chapter.updated_at = _now()
             await db.commit()
 
-        max_out = min(32000, int(settings.draft_word_target_max * 1.8) + 1200)
-        content = await run_once(prompt, model=settings.draft_model, tier="high", max_tokens=max_out)
-        content = (content or "").strip()
-        if not content:
-            raise RuntimeError("模型回傳空白內容，章未變更")
 
-        async with AsyncSessionLocal() as db:
-            chapter = (await db.execute(
-                select(BookChapter).where(BookChapter.id == chapter_id)
-            )).scalar_one_or_none()
-            if not chapter:
-                raise RuntimeError("章節在生成期間被刪除")
-            chapter.content = content
-            chapter.status = "ready"
-            chapter.last_error = None
-            chapter.updated_at = _now()
-            await db.commit()
-            done_payload = {
-                "type": "book_chapter_done",
-                "job_id": job_id, "book_id": book_id,
-                "chapter_id": chapter_id, "title": chapter.title,
-            }
-            logger.info("章節生成完成：%s", chapter.title)
+async def _run_chapter_job(job_id: str, book_id: str, chapter_id: str) -> None:
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+
+    error_message: str | None = None
+    title: str | None = None
+    try:
+        title = await _generate_chapter_once(book_id, chapter_id)
     except ClaudeUsageLimitError as exc:
         error_message = str(exc) or "AI 額度已達上限，請等額度重置後再試一次"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 — 背景 task 例外沒人接，必須自己收斂
         logger.error("章節生成 job 失敗：chapter=%s: %s", chapter_id[:8], exc, exc_info=True)
         error_message = f"{exc}"
 
     job = _BOOK_JOBS.get(job_id)
-    if done_payload:
+    if error_message is None:
         if job is not None:
             job.update(status="done")
-        await _broadcast(done_payload)
+        await _broadcast({
+            "type": "book_chapter_done",
+            "job_id": job_id, "book_id": book_id,
+            "chapter_id": chapter_id, "title": title,
+        })
     else:
-        from app.db.session import AsyncSessionLocal
-        async with AsyncSessionLocal() as db:
-            chapter = (await db.execute(
-                select(BookChapter).where(BookChapter.id == chapter_id)
-            )).scalar_one_or_none()
-            if chapter:
-                chapter.status = "error"
-                chapter.last_error = error_message
-                chapter.updated_at = _now()
-                await db.commit()
+        await _mark_chapter_error(chapter_id, error_message)
         if job is not None:
             job.update(status="failed", error=error_message)
         await _broadcast({
@@ -363,6 +401,96 @@ async def _run_chapter_job(job_id: str, book_id: str, chapter_id: str) -> None:
         })
 
 
+async def _run_write_all_job(job_id: str, book_id: str) -> None:
+    """一鍵全生成：沒內容的章依序生成（統整章壓最後）。
+
+    單章失敗記在該章身上、繼續寫下一章；撞額度上限就整批停（後面只會
+    一路撞牆白等）。每章完成照樣廣播 book_chapter_done，前端逐章刷新。"""
+    from app.db.session import AsyncSessionLocal
+    from app.services.ai.claude_code_client import ClaudeUsageLimitError
+    from app.services.ai.book_service import write_all_order
+
+    done = 0
+    failed = 0
+    stop_message: str | None = None
+    try:
+        async with AsyncSessionLocal() as db:
+            book = (await db.execute(
+                select(Book).options(selectinload(Book.chapters)).where(Book.id == book_id)
+            )).scalar_one_or_none()
+            if not book:
+                raise RuntimeError("書已被刪除")
+            queue = [(c.id, c.title) for c in write_all_order(book.chapters)]
+
+        job = _BOOK_JOBS.get(job_id)
+        if job is not None:
+            job["total"] = len(queue)
+
+        for i, (chapter_id, _title) in enumerate(queue, 1):
+            job = _BOOK_JOBS.get(job_id)
+            if job is not None:
+                job["current"] = i
+            try:
+                title = await _generate_chapter_once(book_id, chapter_id)
+                done += 1
+                await _broadcast({
+                    "type": "book_chapter_done",
+                    "job_id": job_id, "book_id": book_id,
+                    "chapter_id": chapter_id, "title": title,
+                })
+            except ClaudeUsageLimitError as exc:
+                stop_message = str(exc) or "AI 額度已達上限，剩下的章等額度重置後再繼續"
+                await _mark_chapter_error(chapter_id, stop_message)
+                break
+            except Exception as exc:  # noqa: BLE001 — 單章失敗不拖垮整批
+                failed += 1
+                logger.error("全書生成：章 %s 失敗：%s", chapter_id[:8], exc, exc_info=True)
+                await _mark_chapter_error(chapter_id, f"{exc}")
+    except Exception as exc:  # noqa: BLE001
+        logger.error("全書生成 job 失敗：book=%s: %s", book_id[:8], exc, exc_info=True)
+        stop_message = f"{exc}"
+
+    job = _BOOK_JOBS.get(job_id)
+    if stop_message is None:
+        if job is not None:
+            job.update(status="done")
+        await _broadcast({
+            "type": "book_write_all_done",
+            "job_id": job_id, "book_id": book_id,
+            "done": done, "failed": failed,
+        })
+    else:
+        if job is not None:
+            job.update(status="failed", error=stop_message)
+        await _broadcast({
+            "type": "book_write_all_failed",
+            "job_id": job_id, "book_id": book_id,
+            "done": done, "message": stop_message,
+        })
+
+
+@router.post("/{book_id}/write-all", status_code=202)
+async def write_all_chapters(book_id: str, db: AsyncSession = Depends(get_db)):
+    """把還沒生成的章一次全部生成（已生成的跳過；統整章壓最後寫）。"""
+    from app.services.ai.book_service import write_all_order
+
+    book = await _get_book_or_404(db, book_id)
+    if _book_job_running_for(book_id):
+        raise HTTPException(status_code=409, detail="這本書已有生成任務在跑，等它完成再試")
+    queue = write_all_order(book.chapters)
+    if not queue:
+        raise HTTPException(status_code=400, detail="所有章節都已生成，沒有要寫的了")
+
+    job_id = _create_book_job("write_all", book_id)
+    _BOOK_JOBS[job_id]["total"] = len(queue)
+    _BOOK_JOBS[job_id]["current"] = 0
+    asyncio.create_task(
+        _run_write_all_job(job_id, book_id),
+        name=f"book-write-all-{job_id}",
+    )
+    return {"job_id": job_id, "book_id": book_id, "total": len(queue)}
+
+
 @router.post("/{book_id}/chapters/{chapter_id}/generate", status_code=202)
 async def generate_chapter(book_id: str, chapter_id: str, db: AsyncSession = Depends(get_db)):
     chapter = (await db.execute(
@@ -370,7 +498,17 @@ async def generate_chapter(book_id: str, chapter_id: str, db: AsyncSession = Dep
     )).scalar_one_or_none()
     if not chapter:
         raise HTTPException(status_code=404, detail="Chapter not found")
-    if not chapter.article_ids:
+    if (chapter.kind or "normal") == "synthesis":
+        ready = (await db.execute(
+            select(BookChapter).where(
+                BookChapter.book_id == book_id,
+                BookChapter.id != chapter_id,
+                BookChapter.content.isnot(None),
+            )
+        )).scalars().all()
+        if len(ready) < 2:
+            raise HTTPException(status_code=400, detail="統整章要等至少 2 章寫好才能寫（它負責把各章串起來）")
+    elif not chapter.article_ids:
         raise HTTPException(status_code=400, detail="這章還沒配文章，先在目錄裡配素材")
     if _book_job_running_for(book_id):
         raise HTTPException(status_code=409, detail="這本書已有生成任務在跑，等它完成再試")
@@ -388,7 +526,7 @@ async def generate_chapter(book_id: str, chapter_id: str, db: AsyncSession = Dep
 async def _chapter_out(ch: BookChapter, title_by_id: dict[str, str]) -> ChapterOut:
     ids = ch.article_ids or []
     return ChapterOut(
-        id=ch.id, position=ch.position, title=ch.title, goal=ch.goal,
+        id=ch.id, position=ch.position, kind=ch.kind or "normal", title=ch.title, goal=ch.goal,
         article_ids=ids,
         articles=[{"id": i, "title": title_by_id.get(i, "（文章已刪除）")} for i in ids],
         gap=ch.gap, content=ch.content, status=ch.status,
@@ -472,8 +610,11 @@ async def delete_book(book_id: str, db: AsyncSession = Depends(get_db)):
 @router.post("/{book_id}/chapters", response_model=BookOut)
 async def add_chapter(book_id: str, payload: ChapterAddIn, db: AsyncSession = Depends(get_db)):
     book = await _get_book_or_404(db, book_id)
+    kind = payload.kind if payload.kind in ("normal", "synthesis") else "normal"
+    if kind == "synthesis" and any((c.kind or "normal") == "synthesis" for c in book.chapters):
+        raise HTTPException(status_code=400, detail="這本書已經有統整章了")
     position = max((c.position for c in book.chapters), default=0) + 1
-    db.add(BookChapter(book_id=book.id, position=position,
+    db.add(BookChapter(book_id=book.id, position=position, kind=kind,
                        title=payload.title.strip() or "未命名章", goal=payload.goal))
     book.updated_at = _now()
     await db.commit()

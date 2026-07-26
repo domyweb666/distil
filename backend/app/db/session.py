@@ -101,6 +101,8 @@ async def init_db():
         ("draft_versions", "label", "VARCHAR(120)"),
         # 使用者固定規則從 style_profile JSON 搬出來獨立存放（重新訓練不再會洗掉）
         ("writing_styles", "user_rules", "JSON"),
+        # 章節種類：normal（吃配的文章）/ synthesis（全書統整章，吃其他章骨架）
+        ("book_chapters", "kind", "VARCHAR(16) DEFAULT 'normal'"),
     ]
     for table, column, col_type in new_columns:
         try:
