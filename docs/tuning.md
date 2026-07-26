@@ -332,7 +332,7 @@ Codex 沒有列模型的指令（`codex --help` 只有 exec / login / mcp / doct
 | `writing_style_model` | `claude-sonnet-4-6` | — | 萃取畫像與潤飾草稿的模型（見上表）。 |
 | `writing_style_target_chars` | `3000` | ≥ 500 | 視為「樣本量已足夠」的目標字數。進度的「樣本量分」以此為分母。 |
 | `writing_style_max_chars` | `20000` | 2000–60000 | 單次送進 LLM 的字數上限：樣本萃取超過則截斷、草稿潤飾超過則拒絕（不截使用者內容），防 token 暴衝。 |
-| `writing_style_call_timeout_seconds` | `240` | ≥ 30 | 潤飾單次 LLM 呼叫逾時（2026-07-16 新增；2026-07-17 修正：`run_once` 在 claude_code 模式先前無聲忽略此參數、實際吃全域 1800s，已修）。潤飾已改背景 job + SSE，前端不再長等，此值只決定單次呼叫最多耗多久（忠實最壞 2 次、強風格最壞 3 次）。訓練那條（樣本萃取）另外硬編 100s，對齊前端 train 的 120s。 |
+| `writing_style_call_timeout_seconds` | `600` | ≥ 30 | 潤飾單次 LLM 呼叫逾時（2026-07-16 新增；2026-07-17 修正：`run_once` 在 claude_code 模式先前無聲忽略此參數、實際吃全域 1800s，已修；2026-07-26 240→600：實測 2500 字草稿單次改寫就要 ~240s，貼線逾時是改寫失誤率高的主因之一）。潤飾已改背景 job + SSE，前端不再長等，此值只決定單次呼叫最多耗多久（忠實最壞 2 次、強風格最壞 3 次）。訓練那條（樣本萃取）另外硬編 100s，對齊前端 train 的 120s。 |
 
 **進度公式**（`writing_style_service.compute_readiness`）：
 `readiness = 0.5 × min(100, 樣本字數 / target_chars × 100) + 0.5 × Claude 回報的 confidence`。
