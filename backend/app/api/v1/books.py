@@ -117,7 +117,7 @@ async def _run_outline_job(job_id: str, book_id: str, domain_idx: int) -> None:
         title_by_id = {str(a.id): (a.title or "未命名") for a in articles_sorted}
 
         prompt = build_architect_prompt(domain_name, articles_block(skeletons), len(skeletons))
-        raw = await run_once(prompt, model=settings.draft_model, tier="high", max_tokens=8000)
+        raw = await run_once(prompt, model=settings.book_architect_model, tier="high", max_tokens=8000)
         outline = parse_outline(extract_json(raw, "object"), id_by_index)
         if not outline:
             raise RuntimeError("架構師回應無法解析成目錄，請再試一次")
@@ -202,6 +202,33 @@ async def create_book(payload: BookCreateIn, db: AsyncSession = Depends(get_db))
     job_id = _create_book_job("outline", book.id)
     asyncio.create_task(
         _run_outline_job(job_id, book.id, payload.domain_idx),
+        name=f"book-outline-{job_id}",
+    )
+    return {"job_id": job_id, "book_id": book.id}
+
+
+@router.post("/{book_id}/regenerate-outline", status_code=202)
+async def regenerate_outline(book_id: str, db: AsyncSession = Depends(get_db)):
+    """重跑架構師：清掉現有章節（含已生成內容）、重編一份目錄。
+
+    架構師每次會重新規劃，章數與切法都可能不同——這是「再抽一次籤」，
+    前端要在確認框講清楚已生成的章會被清掉。"""
+    book = await _get_book_or_404(db, book_id)
+    if book.domain_idx is None:
+        raise HTTPException(status_code=400, detail="這本書沒有來源領域，無法重編目錄")
+    if _book_job_running_for(book_id):
+        raise HTTPException(status_code=409, detail="這本書已有生成任務在跑，等它完成再試")
+
+    for ch in list(book.chapters):
+        await db.delete(ch)
+    book.status = "outline_generating"
+    book.last_error = None
+    book.updated_at = _now()
+    await db.commit()
+
+    job_id = _create_book_job("outline", book.id)
+    asyncio.create_task(
+        _run_outline_job(job_id, book.id, book.domain_idx),
         name=f"book-outline-{job_id}",
     )
     return {"job_id": job_id, "book_id": book.id}

@@ -339,6 +339,15 @@ class Settings:
             return 5
 
     @property
+    def book_architect_model(self) -> str:
+        """書籍架構師（編目錄）用的模型。編目錄是一本書一次性的規劃活、最吃判斷，
+        可單獨升級（如 "opus"）；章節寫手照舊吃 draft_model，不跟著變貴。
+        沒設就跟隨 draft_model。"""
+        return _normalize_anthropic_model(
+            get_setting("book_architect_model", ""), self.draft_model
+        )
+
+    @property
     def draft_word_target_min(self) -> int:
         """長文草稿目標字數下限（繁中）：素材夠時盡量寫到這個量，避免濃縮成摘要體。"""
         try:

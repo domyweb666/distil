@@ -297,7 +297,10 @@ async def run_stream(
         system_prompt=system,
         model=model,
         allowed_tools=[],
-        max_turns=1,
+        # max_turns=1 會被 Opus 的 thinking 前置 turn 吃掉、正文全無就拋
+        # "Reached maximum number of turns (1)"；工具全關時 turn 僅為輸出接續，
+        # 比照 run_once 放寬（2026-07-26）。
+        max_turns=_MAX_TURNS,
         # 逐字串流：沒開時 AssistantMessage 要等整段生成完才回來，
         # 前端會轉圈數十秒到數分鐘、看起來像卡死（2026-07-26）。
         include_partial_messages=True,

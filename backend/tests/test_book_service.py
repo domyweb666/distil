@@ -121,6 +121,37 @@ def test_chapter_prompt_first_chapter_has_no_prev():
     assert "上一章是" not in prompt and "下一章是" not in prompt
 
 
+def test_book_architect_model_follows_draft_model_when_unset(monkeypatch):
+    """沒設 book_architect_model 時要跟隨 draft_model，不能默默變成別顆。"""
+    import app.config as config_mod
+
+    def fake_get_setting(key, default=""):
+        if key == "book_architect_model":
+            return ""
+        if key == "draft_model":
+            return "sonnet"
+        return default
+
+    monkeypatch.setattr(config_mod, "get_setting", fake_get_setting)
+    assert config_mod.settings.book_architect_model == config_mod.settings.draft_model
+
+
+def test_book_architect_model_override(monkeypatch):
+    """設了 opus 就只有架構師用 opus；legacy ID 要回退到 draft_model。"""
+    import app.config as config_mod
+
+    values = {"book_architect_model": "opus", "draft_model": "sonnet"}
+
+    def fake_get_setting(key, default=""):
+        return values.get(key, default)
+
+    monkeypatch.setattr(config_mod, "get_setting", fake_get_setting)
+    assert config_mod.settings.book_architect_model == "opus"
+
+    values["book_architect_model"] = "claude-3-5-haiku-20241022"  # 已下架的 legacy ID
+    assert config_mod.settings.book_architect_model == config_mod.settings.draft_model
+
+
 def test_book_job_registry_blocks_concurrent_same_book():
     books_api._BOOK_JOBS.clear()
     job_id = books_api._create_book_job("chapter", "book-a", "ch-1")

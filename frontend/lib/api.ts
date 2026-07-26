@@ -385,6 +385,12 @@ export const api = {
       fetchAPI<Book>(`/api/v1/books/${id}/chapters/reorder`, {
         method: "POST", body: JSON.stringify({ chapter_ids: chapterIds }),
       }),
+    /** 重編目錄（再抽一次籤）：清掉現有章節重跑架構師；SSE book_outline_done/failed 通知 */
+    regenerateOutline: (id: string) =>
+      fetchAPI<{ job_id: string; book_id: string }>(`/api/v1/books/${id}/regenerate-outline`, {
+        method: "POST",
+        timeoutMs: 30_000,
+      }),
     /** 生成一章：入列即回（202），SSE book_chapter_done/failed 通知 */
     generateChapter: (id: string, chapterId: string) =>
       fetchAPI<{ job_id: string; book_id: string; chapter_id: string }>(

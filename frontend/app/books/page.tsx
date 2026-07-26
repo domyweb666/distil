@@ -107,6 +107,15 @@ export default function BooksPage() {
     },
   });
 
+  const { mutate: regenerateOutline } = useMutation({
+    mutationFn: () => api.books.regenerateOutline(activeId!),
+    onSuccess: () => {
+      refetchBook();
+      showToast("架構師重新編目錄中（約 3–6 分鐘），編好會通知");
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : "重編目錄啟動失敗"),
+  });
+
   const busy = !!book && (book.status === "outline_generating" || book.chapters.some((c) => c.status === "generating"));
 
   return (
@@ -168,6 +177,13 @@ export default function BooksPage() {
             busy={busy}
             onGenerate={(cid) => generateChapter(cid)}
             onChanged={refetchBook}
+            onRegenerate={() => {
+              const generated = book.chapters.filter((c) => c.content).length;
+              const warn = generated > 0 ? `已生成的 ${generated} 章內容會被清掉，` : "";
+              if (window.confirm(`重編目錄會重跑架構師（每次編排都不同），${warn}現有章節安排會整份換新。確定？`)) {
+                regenerateOutline();
+              }
+            }}
             onDelete={() => {
               if (window.confirm(`確定刪除《${book.title || "未命名書"}》？章節內容會一併刪除（來源文章不受影響）`)) {
                 deleteBook(book.id);
@@ -227,12 +243,13 @@ export default function BooksPage() {
 }
 
 function BookDetail({
-  book, busy, onGenerate, onChanged, onDelete, showToast,
+  book, busy, onGenerate, onChanged, onRegenerate, onDelete, showToast,
 }: {
   book: Book;
   busy: boolean;
   onGenerate: (chapterId: string) => void;
   onChanged: () => void;
+  onRegenerate: () => void;
   onDelete: () => void;
   showToast: (msg: string) => void;
 }) {
@@ -336,6 +353,16 @@ function BookDetail({
             {book.reader && <>寫給：{book.reader}　·　</>}來源領域：{book.domain_name}
           </div>
         </div>
+        <button
+          onClick={onRegenerate}
+          disabled={busy}
+          className="btn shrink-0 flex items-center gap-1"
+          style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)", opacity: busy ? 0.5 : 1 }}
+          title="重跑架構師、換一份章節編排（已生成的章內容會被清掉）"
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>casino</span>
+          重編目錄
+        </button>
         <a
           href={api.books.exportUrl(book.id)}
           className="btn shrink-0 flex items-center gap-1"
