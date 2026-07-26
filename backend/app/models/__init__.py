@@ -12,3 +12,4 @@ from app.models.learning_path import LearningPath
 from app.models.draft_prerequisite import DraftPrerequisite
 from app.models.leiden import LeidenAssignment, LeidenCommunity
 from app.models.writing_style import WritingStyle
+from app.models.book import Book, BookChapter

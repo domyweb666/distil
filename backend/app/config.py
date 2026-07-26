@@ -331,6 +331,14 @@ class Settings:
             return 60_000
 
     @property
+    def book_min_articles(self) -> int:
+        """一個領域至少要有幾篇子題文章才開放編書（太少編不出論證主線）。"""
+        try:
+            return max(2, min(100, int(get_setting("book_min_articles", "5"))))
+        except (TypeError, ValueError):
+            return 5
+
+    @property
     def draft_word_target_min(self) -> int:
         """長文草稿目標字數下限（繁中）：素材夠時盡量寫到這個量，避免濃縮成摘要體。"""
         try:

@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.db.session import init_db
-from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles, system, leiden, topic_writing, backup
+from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles, system, leiden, topic_writing, backup, books
 
 # 讓 app 所有模組的 log 都能顯示在 uvicorn 的 console
 logging.basicConfig(
@@ -104,6 +104,7 @@ app.include_router(system.router,                 prefix="/api/v1/system",      
 app.include_router(leiden.router,                 prefix="/api/v1/leiden",         tags=["leiden"])
 app.include_router(topic_writing.router,          prefix="/api/v1/topic-writing",  tags=["topic-writing"])
 app.include_router(backup.router,                 prefix="/api/v1/backup",         tags=["backup"])
+app.include_router(books.router,                  prefix="/api/v1/books",          tags=["books"])
 
 
 @app.get("/health")

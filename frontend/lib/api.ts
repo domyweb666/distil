@@ -353,6 +353,52 @@ export const api = {
     delete: (id: string) =>
       fetch(`${API_BASE}/api/v1/writing-styles/${id}`, { method: "DELETE" }),
   },
+  books: {
+    /** 可編書的領域（已命名且文章數達門檻的 Leiden 領域） */
+    domains: () => fetchAPI<BookDomainOption[]>("/api/v1/books/domains"),
+    list: () => fetchAPI<BookListItem[]>("/api/v1/books"),
+    get: (id: string) => fetchAPI<Book>(`/api/v1/books/${id}`),
+    /** 開一本書：入列即回（202），架構師在背景編目錄，SSE book_outline_done/failed 通知 */
+    create: (domainIdx: number) =>
+      fetchAPI<{ job_id: string; book_id: string }>("/api/v1/books", {
+        method: "POST",
+        body: JSON.stringify({ domain_idx: domainIdx }),
+        timeoutMs: 30_000,
+      }),
+    update: (id: string, body: { title?: string; thesis?: string; reader?: string }) =>
+      fetchAPI<Book>(`/api/v1/books/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    delete: (id: string) => fetch(`${API_BASE}/api/v1/books/${id}`, { method: "DELETE" }),
+    addChapter: (id: string, title: string, goal?: string) =>
+      fetchAPI<Book>(`/api/v1/books/${id}/chapters`, {
+        method: "POST", body: JSON.stringify({ title, goal }),
+      }),
+    updateChapter: (
+      id: string, chapterId: string,
+      body: { title?: string; goal?: string; gap?: string; content?: string; article_ids?: string[] },
+    ) =>
+      fetchAPI<Book>(`/api/v1/books/${id}/chapters/${chapterId}`, {
+        method: "PATCH", body: JSON.stringify(body),
+      }),
+    deleteChapter: (id: string, chapterId: string) =>
+      fetchAPI<Book>(`/api/v1/books/${id}/chapters/${chapterId}`, { method: "DELETE" }),
+    reorderChapters: (id: string, chapterIds: string[]) =>
+      fetchAPI<Book>(`/api/v1/books/${id}/chapters/reorder`, {
+        method: "POST", body: JSON.stringify({ chapter_ids: chapterIds }),
+      }),
+    /** 生成一章：入列即回（202），SSE book_chapter_done/failed 通知 */
+    generateChapter: (id: string, chapterId: string) =>
+      fetchAPI<{ job_id: string; book_id: string; chapter_id: string }>(
+        `/api/v1/books/${id}/chapters/${chapterId}/generate`,
+        { method: "POST", timeoutMs: 30_000 },
+      ),
+    /** SSE 斷線時的兜底：查背景 job 狀態 */
+    jobStatus: (jobId: string) =>
+      fetchAPI<{ status: "running" | "done" | "failed"; kind: string; book_id: string; chapter_id: string | null; error: string | null }>(
+        `/api/v1/books/jobs/${jobId}`
+      ),
+    /** 整本書匯出 markdown 的下載 URL */
+    exportUrl: (id: string) => `${API_BASE}/api/v1/books/${id}/export/md`,
+  },
   settings: {
     /** 讀後端設定（給需要顯示實際模型的頁面用，如聊天頁 footer；主題寫作頁用字數帶估篇幅） */
     get: () =>
@@ -648,6 +694,53 @@ export type WritingStyle = {
   status: "draft" | "ready";
   created_at: string;
   updated_at: string;
+};
+
+export type BookDomainOption = {
+  domain_idx: number;
+  name: string;
+  article_count: number;
+};
+
+export type BookListItem = {
+  id: string;
+  title: string | null;
+  domain_name: string | null;
+  status: string;
+  chapter_count: number;
+  ready_count: number;
+  updated_at: string;
+};
+
+export type BookChapterItem = {
+  id: string;
+  position: number;
+  title: string | null;
+  goal: string | null;
+  article_ids: string[];
+  /** 配給這章的文章 [{id, title}] */
+  articles: { id: string; title: string }[];
+  /** 架構師標的素材缺口；有值代表這章還沒素材 */
+  gap: string | null;
+  content: string | null;
+  status: "pending" | "generating" | "ready" | "error";
+  last_error: string | null;
+  updated_at: string;
+};
+
+export type Book = {
+  id: string;
+  title: string | null;
+  thesis: string | null;
+  reader: string | null;
+  domain_idx: number | null;
+  domain_name: string | null;
+  status: "outline_generating" | "ready" | "error";
+  last_error: string | null;
+  meta: { titles?: string[]; unused?: { draft_id: string; title: string; why: string }[] } | null;
+  created_at: string;
+  updated_at: string;
+  chapters: BookChapterItem[];
 };
 
 export type RelatedDraft = {

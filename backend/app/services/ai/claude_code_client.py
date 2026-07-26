@@ -19,6 +19,7 @@ from typing import AsyncIterator, Any
 import anyio
 from claude_agent_sdk import (
     query, ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock, RateLimitEvent,
+    StreamEvent,
 )
 
 logger = logging.getLogger(__name__)
@@ -297,12 +298,25 @@ async def run_stream(
         model=model,
         allowed_tools=[],
         max_turns=1,
+        # 逐字串流：沒開時 AssistantMessage 要等整段生成完才回來，
+        # 前端會轉圈數十秒到數分鐘、看起來像卡死（2026-07-26）。
+        include_partial_messages=True,
     )
+    streamed_partial = False
     async for msg in query(prompt=full_prompt, options=opts):
-        if isinstance(msg, AssistantMessage):
-            for block in msg.content:
-                if isinstance(block, TextBlock):
-                    yield block.text
+        if isinstance(msg, StreamEvent):
+            ev = msg.event
+            if ev.get("type") == "content_block_delta":
+                delta = ev.get("delta") or {}
+                if delta.get("type") == "text_delta" and delta.get("text"):
+                    streamed_partial = True
+                    yield delta["text"]
+        elif isinstance(msg, AssistantMessage):
+            # 已逐字吐過就不再重複整段（AssistantMessage 是同一內容的完成版）
+            if not streamed_partial:
+                for block in msg.content:
+                    if isinstance(block, TextBlock):
+                        yield block.text
         elif isinstance(msg, RateLimitEvent):
             # 聊天呼叫也更新額度快照（只記錄不攔截：串流失敗使用者當場看得到）
             _record_rate_limit(msg.rate_limit_info)
