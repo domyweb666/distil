@@ -170,13 +170,16 @@ def _content_preview(raw: str | None, limit: int = 200) -> str:
 
 
 async def _save_version(
-    db: AsyncSession, draft: Draft, version_type: str = "auto", label: str | None = None
+    db: AsyncSession, draft: Draft, version_type: str = "auto", label: str | None = None,
+    content: str | None = None,
 ):
-    """儲存一筆草稿版本；label 記該快照關聯的動作（如潤飾用的風格名）。"""
+    """儲存一筆草稿版本；label 記該快照關聯的動作（如潤飾用的風格名）。
+    `content` 可覆蓋快照內容——用於「成品沒套用到草稿、但要存進版本歷史」的場景
+    （例：改寫期間使用者編輯過，成品不能蓋掉編輯、又不能消失）。"""
     version = DraftVersion(
         draft_id=draft.id,
         title=draft.title,
-        content=draft.content,
+        content=draft.content if content is None else content,
         version_type=version_type,
         label=label,
     )
@@ -750,6 +753,7 @@ def _create_style_job(draft_id: str, style_name: str, mode: str) -> str:
         "style_name": style_name,
         "mode": mode,
         "error": None,
+        "warnings": [],
         "created_at": datetime.utcnow().isoformat(),
     }
     while len(_STYLE_JOBS) > _MAX_STYLE_JOBS:
@@ -791,6 +795,7 @@ async def _run_style_polish_job(
         # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
         body, sources_block = _split_sources(original_content)
         failure_reasons: list[str] = []
+        polish_warnings: list[str] = []
         styled_body = await polish_draft(
             style_profile,
             body,
@@ -798,10 +803,12 @@ async def _run_style_polish_job(
             mode=mode,
             user_rules=user_rules,
             failure_reasons=failure_reasons,
+            warnings=polish_warnings,
         )
         if not styled_body:
             # 死因透明化：籠統的「失敗」會讓使用者無從回報也無從閃避
-            #（例：逾時該直接再按一次、保護項目遺失該檢查原文格式）
+            #（例：逾時該直接再按一次、保護項目遺失該檢查原文格式）。
+            # 走到這裡代表真的沒有任何可保留的成品（呼叫全失敗／輸出全空或原樣）
             detail = "；".join(failure_reasons) or "未知原因"
             error_message = f"改寫失敗（已保留原文）：{detail}"
         else:
@@ -810,9 +817,18 @@ async def _run_style_polish_job(
                 draft = (await db.execute(select(Draft).where(Draft.id == draft_id))).scalar_one_or_none()
                 if not draft:
                     raise RuntimeError("草稿在潤飾期間被刪除")
-                # 潤飾期間使用者若編輯過，不能拿舊底稿的改寫結果蓋掉新修改
+                # 潤飾期間使用者若編輯過，不能拿舊底稿的改寫結果蓋掉新修改；
+                # 但成品也不能消失（使用者拍板）——存進版本歷史，要用可還原
                 if (draft.content or "") != original_content:
-                    error_message = "草稿在潤飾期間被編輯過，為避免蓋掉你的修改，這次結果未套用，請再潤一次"
+                    await _save_version(
+                        db, draft, version_type="style_polished",
+                        label=f"{style_name}（未套用）", content=styled,
+                    )
+                    await db.commit()
+                    error_message = (
+                        "改寫期間你編輯過這篇，成品沒有直接套用（避免蓋掉你的修改）；"
+                        f"已存進版本歷史（標籤「{style_name}（未套用）」），要用可從「版本」還原"
+                    )
                 else:
                     # 潤飾前備份 + 潤飾成品各存一版：成品以風格名命名，之後不管怎麼
                     # 還原、再潤飾，每一次的成品都找得回來（不再只活在下個動作的備份裡）
@@ -828,8 +844,13 @@ async def _run_style_polish_job(
                         "title": draft.title,
                         "style_name": style_name,
                         "mode": mode,
+                        # 有套用但沒完全通過內容保護時的風險清單（可能為空）
+                        "warnings": polish_warnings,
                     }
-                    logger.info("風格潤飾完成：draft=%s style=%s", draft_id[:8], style_name)
+                    logger.info(
+                        "風格潤飾完成：draft=%s style=%s%s", draft_id[:8], style_name,
+                        f"（帶風險：{'；'.join(polish_warnings)}）" if polish_warnings else "",
+                    )
     except ClaudeUsageLimitError as exc:
         error_message = str(exc) or "AI 額度已達上限，請等額度重置後再試一次"
     except Exception as exc:  # noqa: BLE001 — 背景 task 例外沒人接，必須自己收斂
@@ -839,7 +860,7 @@ async def _run_style_polish_job(
     job = _STYLE_JOBS.get(job_id)
     if done_payload:
         if job is not None:
-            job.update(status="done")
+            job.update(status="done", warnings=done_payload.get("warnings") or [])
         await notification_manager.broadcast(done_payload)
     else:
         if job is not None:

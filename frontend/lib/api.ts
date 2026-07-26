@@ -289,7 +289,7 @@ export const api = {
       }),
     /** SSE 斷線時的兜底：查背景潤飾 job 狀態 */
     styleJobStatus: (jobId: string) =>
-      fetchAPI<{ status: "running" | "done" | "failed"; draft_id: string; style_name: string; mode: string; error: string | null }>(
+      fetchAPI<{ status: "running" | "done" | "failed"; draft_id: string; style_name: string; mode: string; error: string | null; warnings?: string[] }>(
         `/api/v1/drafts/apply-style/jobs/${jobId}`
       ),
     /** 快速改寫選取的一段文字，回傳純文字結果（前端替換選取範圍） */

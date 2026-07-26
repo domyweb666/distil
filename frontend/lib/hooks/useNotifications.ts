@@ -29,7 +29,9 @@ export function useNotifications() {
     const messages: Record<string, string> = {
       article_ready: `草稿已就緒：「${event.title || "新草稿"}」`,
       topic_draft_failed: (event.message as string) || "主題寫作生成失敗",
-      style_polish_done: `風格潤飾完成：「${event.title || "草稿"}」`,
+      style_polish_done: Array.isArray(event.warnings) && event.warnings.length
+        ? `風格潤飾完成（有風險：${(event.warnings as string[]).join("；")}）：「${event.title || "草稿"}」`
+        : `風格潤飾完成：「${event.title || "草稿"}」`,
       style_polish_failed: (event.message as string) || "風格潤飾失敗",
       style_train_done: `風格訓練完成：「${event.style_name || "風格"}」抓到 ${Math.round(Number(event.readiness) || 0)}%`,
       style_train_failed: (event.message as string) || "風格訓練失敗",

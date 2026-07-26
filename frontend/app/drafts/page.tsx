@@ -1191,21 +1191,23 @@ export default function DraftsPage() {
     },
   });
 
-  // 潤飾完成：撈最新草稿刷新編輯器，並給一鍵還原
-  const finishStyleJob = useCallback(async (draftId: string) => {
+  // 潤飾完成：撈最新草稿刷新編輯器，並給一鍵還原。
+  // warnings＝成品有套用但沒完全通過內容保護（遺失了哪個數字…），要醒目提示且停久一點
+  const finishStyleJob = useCallback(async (draftId: string, warnings: string[] = []) => {
     setStyleJob(null);
+    const riskNote = warnings.length ? `⚠ 這次改寫有風險：${warnings.join("；")}。` : "";
     let updated: Draft;
     try {
       updated = await api.drafts.get(draftId);
     } catch {
       qc.invalidateQueries({ queryKey: ["drafts"] });
-      showToast("風格潤飾已完成並儲存，重新整理後可見");
+      showToast(`風格潤飾已完成並儲存，重新整理後可見。${riskNote}`, undefined, riskNote ? 20000 : undefined);
       return;
     }
     const isActive = applyUpdatedDraft(updated);
     // 潤飾期間已切到別篇：不搶編輯器，只提示已存好，回到那篇即是新內容
     if (!isActive) {
-      showToast(`「${updated.title ?? "另一篇草稿"}」的風格潤飾已完成並儲存，可從「版本」還原`);
+      showToast(`「${updated.title ?? "另一篇草稿"}」的風格潤飾已完成並儲存，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
       return;
     }
     // 撈出剛剛存的「潤飾前」快照，讓 toast 直接給一鍵還原
@@ -1216,12 +1218,12 @@ export default function DraftsPage() {
     } catch { /* 撈不到版本就退化成純提示，仍可從「版本」還原 */ }
     if (undoId) {
       showToast(
-        "已用風格重寫整篇",
+        riskNote ? `已用風格重寫整篇。${riskNote}不放心就還原` : "已用風格重寫整篇",
         { label: "↩ 還原原文", run: () => undoToVersion(updated.id, undoId!) },
-        12000
+        riskNote ? 30000 : 12000
       );
     } else {
-      showToast("已用風格重寫，原文已存進版本歷史，可從「版本」還原");
+      showToast(`已用風格重寫，原文已存進版本歷史，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
     }
   }, [applyUpdatedDraft, qc, showToast, undoToVersion]);
 
@@ -1232,7 +1234,7 @@ export default function DraftsPage() {
       const data = (e as CustomEvent).detail as Record<string, unknown> & { type: string };
       if (data.job_id !== styleJob.jobId) return;
       if (data.type === "style_polish_done") {
-        void finishStyleJob(styleJob.draftId);
+        void finishStyleJob(styleJob.draftId, (data.warnings as string[]) ?? []);
       } else if (data.type === "style_polish_failed") {
         setStyleJob(null);
         showToast(String(data.message || "風格潤飾失敗"));
@@ -1249,7 +1251,7 @@ export default function DraftsPage() {
       try {
         const job = await api.drafts.styleJobStatus(styleJob.jobId);
         if (job.status === "done") {
-          void finishStyleJob(styleJob.draftId);
+          void finishStyleJob(styleJob.draftId, job.warnings ?? []);
         } else if (job.status === "failed") {
           setStyleJob(null);
           showToast(job.error || "風格潤飾失敗");

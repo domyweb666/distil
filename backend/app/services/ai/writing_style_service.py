@@ -231,6 +231,18 @@ def _note_failure(reasons: list[str] | None, message: str) -> None:
         reasons.append(message)
 
 
+# 這兩種驗證問題代表「沒有可保留的成品」：空輸出沒東西可存，原樣吐回存了也沒意義。
+# 其餘問題（保護項目遺失、截短、標題不一致）都改走「套用＋警告」——使用者拍板：
+# 成品不管怎樣都不能消失，寧可帶風險提示（2026-07-26；改寫前原文永遠有版本備份）。
+_UNSALVAGEABLE_MARKERS = ("輸出為空", "輸出與原文完全相同")
+
+
+def _salvageable(issues: list[str], candidate: str) -> bool:
+    return bool(candidate) and not any(
+        issue.startswith(marker) for issue in issues for marker in _UNSALVAGEABLE_MARKERS
+    )
+
+
 async def polish_draft(
     style_profile: dict,
     draft_content: str,
@@ -239,11 +251,15 @@ async def polish_draft(
     user_rules: list[str] | None = None,
     token_stats: dict | None = None,
     failure_reasons: list[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> str | None:
-    """以忠實或強風格模式改寫；保護檢查兩次失敗就回 None。
+    """以忠實或強風格模式改寫。保護檢查沒過不再丟棄成品：只要有非空、
+    非原樣的產出，挑問題最少的那份回傳，並把問題寫進 `warnings`。
+    回 None 只剩「完全沒有可用產出」（呼叫全失敗／輸出全空或原樣）。
 
     `failure_reasons`：呼叫端給 list 就收集失敗的具體原因（逾時、哪個保護項目
-    遺失…），讓上層能把死因透明帶給使用者，而不是一句籠統的「失敗」。"""
+    遺失…），讓上層能把死因透明帶給使用者，而不是一句籠統的「失敗」。
+    `warnings`：成品有套用但帶風險時的具體問題清單（遺失了哪個數字…）。"""
     content = (draft_content or "").strip()
     if not content or mode not in {"faithful", "strong"}:
         _note_failure(failure_reasons, "草稿為空或改寫模式不支援")
@@ -296,12 +312,14 @@ async def polish_draft(
     # 走到重試的兩種路：呼叫失敗（沒有候選稿）或候選稿全沒過驗證。
     # issues 只在真的有候選稿時才有意義——呼叫失敗就別拿「輸出為空」去誤導重試
     issues: list[str] = []
+    salvage: list[tuple[list[str], str]] = []  # 沒過驗證但可保留的成品，墊底用
     for index, candidate in enumerate(candidates):
         issues = validate_polished_draft(content, candidate)
         if not issues:
             if index > 0:
                 logger.warning("聲音校對輸出未通過內容保護，退回第一次改寫")
             return candidate
+        salvage.append((issues, candidate))
 
     if not candidates:
         _note_failure(failure_reasons, f"模型呼叫失敗：{first_error or '未知錯誤'}")
@@ -309,6 +327,7 @@ async def polish_draft(
     else:
         _note_failure(failure_reasons, "內容保護未通過：" + "；".join(issues))
         logger.warning("風格潤飾未通過內容保護，重試一次：%s", "；".join(issues))
+    retried = ""
     try:
         retried = await call(
             build_polish_prompt(
@@ -319,10 +338,22 @@ async def polish_draft(
     except Exception as exc:
         logger.error("風格潤飾保護性重試失敗: %s", exc)
         _note_failure(failure_reasons, f"重試呼叫失敗：{exc}")
-        return None
-    retry_issues = validate_polished_draft(content, retried)
-    if retry_issues:
-        logger.error("風格潤飾重試仍未通過，保留原文：%s", "；".join(retry_issues))
+    if retried:
+        retry_issues = validate_polished_draft(content, retried)
+        if not retry_issues:
+            return retried
         _note_failure(failure_reasons, "重試仍未通過內容保護：" + "；".join(retry_issues))
-        return None
-    return retried
+        # 重試稿是看過修正回饋寫的，通常保護項目最完整——同分時優先選它
+        salvage.insert(0, (retry_issues, retried))
+
+    # 永不丟棄：兩輪都沒有乾淨成品，挑問題最少的那份套用＋警告，
+    # 空輸出與原樣吐回除外（沒東西可保留）。改寫前原文由呼叫端存版本備份。
+    usable = [(iss, cand) for iss, cand in salvage if _salvageable(iss, cand)]
+    if usable:
+        best_issues, best = min(usable, key=lambda pair: len(pair[0]))
+        if warnings is not None:
+            warnings.extend(best_issues)
+        logger.warning("風格潤飾未完全通過內容保護，仍套用成品（風險：%s）", "；".join(best_issues))
+        return best
+    logger.error("風格潤飾沒有任何可保留的成品，保留原文")
+    return None

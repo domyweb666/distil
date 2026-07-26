@@ -226,21 +226,57 @@ def test_content_protection_tolerates_merged_repeat_mentions():
 
 
 @pytest.mark.asyncio
-async def test_failure_reasons_report_validation_details(monkeypatch):
-    """死因透明化：兩次都沒過保護時，failure_reasons 要帶出具體遺失了什麼。"""
+async def test_flawed_output_is_kept_with_warnings(monkeypatch):
+    """成品永不丟棄（2026-07-26 使用者拍板）：兩次都沒過保護時，
+    只要產出非空、非原樣，就套用問題最少的那份，並在 warnings 帶出具體風險。"""
     original = "原稿保留數字 42%，而且內容長度足夠讓保護機制判斷模型是否意外改動了重要資料。" * 3
+    flawed = original.replace("42%", "99%")
 
     async def fake_run(prompt, **kwargs):
-        return original.replace("42%", "99%")
+        return flawed
 
     monkeypatch.setattr(service, "run_once", fake_run)
     reasons: list[str] = []
+    warnings: list[str] = []
     result = await service.polish_draft(
-        {"tone": "直接"}, original, failure_reasons=reasons
+        {"tone": "直接"}, original, failure_reasons=reasons, warnings=warnings
     )
-    assert result is None
+    assert result == flawed
+    assert any("42%" in warning for warning in warnings)
+    # failure_reasons 仍留過程紀錄供 log；成敗以回傳值與 warnings 為準
     assert any("42%" in reason for reason in reasons)
-    assert any("重試仍未通過" in reason for reason in reasons)
+
+
+@pytest.mark.asyncio
+async def test_truncated_output_is_kept_with_warning(monkeypatch):
+    """異常截短也不丟棄：套用＋警告（改寫前原文有版本備份可還原）。"""
+    original = "這段原文的長度刻意拉得很長，確保截短檢查會觸發，讓我們驗證截短成品仍會被保留並附上警告。" * 4
+    truncated = "只剩這麼一小段的改寫結果，明顯短於原文一半，用來觸發截短警告的字數。"
+
+    async def fake_run(prompt, **kwargs):
+        return truncated
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    warnings: list[str] = []
+    result = await service.polish_draft({"tone": "直接"}, original, warnings=warnings)
+    assert result == truncated
+    assert any("截短" in warning for warning in warnings)
+
+
+@pytest.mark.asyncio
+async def test_all_calls_failing_returns_none_with_reasons(monkeypatch):
+    """真的一無所獲（呼叫全逾時）才回 None，reasons 說清楚是呼叫失敗。"""
+    original = "這段內容夠長，用來確認兩次呼叫都逾時、完全沒有產出時，才會真的宣告失敗。" * 2
+
+    async def fake_run(prompt, **kwargs):
+        raise TimeoutError("Claude 呼叫超過 600s 未完成，放棄本次")
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    reasons: list[str] = []
+    result = await service.polish_draft({"tone": "直接"}, original, failure_reasons=reasons)
+    assert result is None
+    assert any("模型呼叫失敗" in reason for reason in reasons)
+    assert any("重試呼叫失敗" in reason for reason in reasons)
 
 
 @pytest.mark.asyncio
@@ -308,12 +344,15 @@ def test_strong_mode_prompt_allows_restructure_and_arbitrates_conflicts():
 
 
 @pytest.mark.asyncio
-async def test_second_validation_failure_preserves_original(monkeypatch):
-    original = "原稿保留數字 42%，而且內容長度足夠讓保護機制判斷模型是否意外改動了重要資料。" * 3
+async def test_identical_output_never_salvaged(monkeypatch):
+    """原樣吐回不在「永不丟棄」範圍：套用了等於沒改寫，仍算失敗。"""
+    original = "這段內容夠長，用來確認模型三次都把原文一字不動吐回來時，salvage 也不會撿它。" * 2
 
     async def fake_run(prompt, **kwargs):
-        return original.replace("42%", "99%")
+        return original
 
     monkeypatch.setattr(service, "run_once", fake_run)
-    result = await service.polish_draft({"tone": "直接"}, original)
+    reasons: list[str] = []
+    result = await service.polish_draft({"tone": "直接"}, original, failure_reasons=reasons)
     assert result is None
+    assert any("完全相同" in reason for reason in reasons)
