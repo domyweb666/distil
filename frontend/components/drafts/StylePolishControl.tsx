@@ -8,11 +8,12 @@ import { api } from "@/lib/api";
 const LAST_STYLE_KEY = "distil.lastStyleId";
 
 /** 依草稿字數估潤飾秒數：潤飾是整篇重寫，輸出越長、LLM 生成越久，所以隨字數線性成長。
- *  取保守偏高值，讓進度條不會太早卡在 95%。這只是 ETA 顯示用的估值，
- *  實際斷線時限在 api.ts 的 applyStyle timeout（依後端單次呼叫上限推算）。 */
+ *  取保守偏高值，讓進度條不會太早卡在 95%。這只是 ETA 顯示用的估值；
+ *  改寫在後端背景跑（202 即回＋SSE 通知），沒有前端斷線時限。
+ *  斜率照實測校準：2500 字草稿單次改寫呼叫 ~240s（2026-07-26）。 */
 export function estimatePolishSeconds(content: string | null | undefined): number {
   const chars = (content ?? "").trim().length;
-  return Math.min(160, Math.max(20, Math.round(chars / 22) + 12));
+  return Math.min(300, Math.max(20, Math.round(chars / 10) + 12));
 }
 
 /** 工具列上的「風格改寫」控制：左側顯示當前風格（可下拉切換），右側按鈕直接用當前風格重寫。

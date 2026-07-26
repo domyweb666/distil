@@ -196,11 +196,15 @@ def validate_polished_draft(original: str, candidate: str) -> list[str]:
         issues.append("輸出與原文完全相同，等於沒有改寫")
 
     # 只驗「原文的保護項目不能遺失」，不罰新增：改寫把「三個」寫成「3 個」
-    # 會多出一個數字 token，雙向相等會把這種正常改寫誤殺，逼模型愈改愈小
+    # 會多出一個數字 token，雙向相等會把這種正常改寫誤殺，逼模型愈改愈小。
+    # 且只驗「相異 token 是否存活」不驗出現次數：原文同一數字／註腳重複提及
+    # （[1]×5、50%×2），強風格重組段落合併重複提及是正常改寫，按次數比對
+    # 會整篇判死（2026-07-26 實測：失敗率極高的主因之一）。
     original_items = _protected_items(original)
     candidate_items = _protected_items(candidate)
     for label, expected in original_items.items():
-        missing = list((expected - candidate_items[label]).elements())
+        found = candidate_items[label]
+        missing = [token for token in expected if found[token] <= 0]
         if missing:
             issues.append(f"{label}不一致：遺失 " + "、".join(missing[:5]))
 
@@ -222,6 +226,11 @@ def _clean_markdown_output(value: str | None) -> str:
     return output.strip()
 
 
+def _note_failure(reasons: list[str] | None, message: str) -> None:
+    if reasons is not None:
+        reasons.append(message)
+
+
 async def polish_draft(
     style_profile: dict,
     draft_content: str,
@@ -229,13 +238,22 @@ async def polish_draft(
     mode: str = "faithful",
     user_rules: list[str] | None = None,
     token_stats: dict | None = None,
+    failure_reasons: list[str] | None = None,
 ) -> str | None:
-    """以忠實或強風格模式改寫；保護檢查兩次失敗就回 None。"""
+    """以忠實或強風格模式改寫；保護檢查兩次失敗就回 None。
+
+    `failure_reasons`：呼叫端給 list 就收集失敗的具體原因（逾時、哪個保護項目
+    遺失…），讓上層能把死因透明帶給使用者，而不是一句籠統的「失敗」。"""
     content = (draft_content or "").strip()
     if not content or mode not in {"faithful", "strong"}:
+        _note_failure(failure_reasons, "草稿為空或改寫模式不支援")
         return None
     if len(content) > settings.writing_style_max_chars:
         logger.warning("草稿長度 %d 超過潤飾上限，拒絕", len(content))
+        _note_failure(
+            failure_reasons,
+            f"草稿 {len(content)} 字超過潤飾上限 {settings.writing_style_max_chars} 字",
+        )
         return None
 
     profile_text = profile_to_text(style_profile)
@@ -248,16 +266,17 @@ async def polish_draft(
             model=settings.writing_style_model,
             max_tokens=max_out,
             token_stats=token_stats,
-            # 潤飾是同步 API、前端在等；不能吃全域 1800s 預設，否則前端早已斷線、
-            # 後端還在跑並默默覆寫草稿（frontend/lib/api.ts 的 timeout 依此推算）
+            # 背景 job 也要單次上限：吊死的 claude.exe 不能佔著 job 跑到全域 1800s
             timeout_seconds=settings.writing_style_call_timeout_seconds,
         )
         return _clean_markdown_output(result)
 
     first = ""
+    first_error: str | None = None
     try:
         first = await call(build_polish_prompt(profile_text, content, examples, mode, user_rules=user_rules))
     except Exception as exc:
+        first_error = str(exc)
         logger.error("風格潤飾第一次呼叫失敗: %s", exc)
 
     # 強風格：聲音校對優先；它若弄壞保護項目，退回第一次改寫，別白燒一次重試
@@ -274,7 +293,9 @@ async def polish_draft(
     if first:
         candidates.append(first)
 
-    issues = ["輸出為空"]
+    # 走到重試的兩種路：呼叫失敗（沒有候選稿）或候選稿全沒過驗證。
+    # issues 只在真的有候選稿時才有意義——呼叫失敗就別拿「輸出為空」去誤導重試
+    issues: list[str] = []
     for index, candidate in enumerate(candidates):
         issues = validate_polished_draft(content, candidate)
         if not issues:
@@ -282,19 +303,26 @@ async def polish_draft(
                 logger.warning("聲音校對輸出未通過內容保護，退回第一次改寫")
             return candidate
 
-    logger.warning("風格潤飾未通過內容保護，重試一次：%s", "；".join(issues))
+    if not candidates:
+        _note_failure(failure_reasons, f"模型呼叫失敗：{first_error or '未知錯誤'}")
+        logger.warning("風格潤飾第一次呼叫無產出，直接重試一次")
+    else:
+        _note_failure(failure_reasons, "內容保護未通過：" + "；".join(issues))
+        logger.warning("風格潤飾未通過內容保護，重試一次：%s", "；".join(issues))
     try:
         retried = await call(
             build_polish_prompt(
                 profile_text, content, examples, mode,
-                retry_issues=issues, user_rules=user_rules,
+                retry_issues=issues or None, user_rules=user_rules,
             )
         )
     except Exception as exc:
         logger.error("風格潤飾保護性重試失敗: %s", exc)
+        _note_failure(failure_reasons, f"重試呼叫失敗：{exc}")
         return None
     retry_issues = validate_polished_draft(content, retried)
     if retry_issues:
         logger.error("風格潤飾重試仍未通過，保留原文：%s", "；".join(retry_issues))
+        _note_failure(failure_reasons, "重試仍未通過內容保護：" + "；".join(retry_issues))
         return None
     return retried

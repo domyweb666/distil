@@ -203,6 +203,72 @@ def test_content_protection_ignores_added_numbers():
     assert not service.validate_polished_draft(original, rewritten)
 
 
+def test_content_protection_tolerates_merged_repeat_mentions():
+    """重複提及合併不判死：原文 50%×2、[1]×2，強風格重組後各只提一次是正常改寫。
+    整個 token 消失（42% 不見）才要擋（2026-07-26 失敗率過高的修正）。"""
+    original = (
+        "上半年成長 50%，其中如註腳所述 [1] 有 42% 來自舊客，"
+        "下半年一樣成長 50%，細節同樣見 [1]，內容長度需要足夠通過截短檢查。"
+    )
+    merged = (
+        "兩個半年都各成長 50%，其中有 42% 來自舊客，細節見 [1]，"
+        "內容長度需要足夠通過截短檢查，補足最短長度用的尾巴文字。"
+    )
+    assert not service.validate_polished_draft(original, merged)
+
+    # 相異 token 整個消失仍要抓：42% 不見了
+    dropped = (
+        "兩個半年都各成長 50%，細節見 [1]，內容長度需要足夠通過截短檢查，"
+        "補足最短長度用的尾巴文字，再多一點字數。"
+    )
+    issues = service.validate_polished_draft(original, dropped)
+    assert any("42%" in issue for issue in issues)
+
+
+@pytest.mark.asyncio
+async def test_failure_reasons_report_validation_details(monkeypatch):
+    """死因透明化：兩次都沒過保護時，failure_reasons 要帶出具體遺失了什麼。"""
+    original = "原稿保留數字 42%，而且內容長度足夠讓保護機制判斷模型是否意外改動了重要資料。" * 3
+
+    async def fake_run(prompt, **kwargs):
+        return original.replace("42%", "99%")
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    reasons: list[str] = []
+    result = await service.polish_draft(
+        {"tone": "直接"}, original, failure_reasons=reasons
+    )
+    assert result is None
+    assert any("42%" in reason for reason in reasons)
+    assert any("重試仍未通過" in reason for reason in reasons)
+
+
+@pytest.mark.asyncio
+async def test_call_failure_retries_without_misleading_feedback(monkeypatch):
+    """第一次呼叫逾時（沒有候選稿）時：重試 prompt 不該帶「上次輸出未通過內容保護」
+    的假回饋，failure_reasons 要說是模型呼叫失敗而不是內容保護。"""
+    original = "這段內容夠長，用來確認第一次呼叫逾時之後，保護性重試會用乾淨的提示詞重新改寫。" * 2
+    rewritten = original + "改寫後的收尾句。"
+    calls: list[str] = []
+
+    async def fake_run(prompt, **kwargs):
+        calls.append(prompt)
+        if len(calls) == 1:
+            raise TimeoutError("Claude 呼叫超過 600s 未完成，放棄本次")
+        return rewritten
+
+    monkeypatch.setattr(service, "run_once", fake_run)
+    reasons: list[str] = []
+    result = await service.polish_draft(
+        {"tone": "直接"}, original, failure_reasons=reasons
+    )
+    assert result == rewritten
+    assert len(calls) == 2
+    assert "上次輸出未通過內容保護" not in calls[1]
+    # 重試成功後 reasons 仍留有第一次失敗的紀錄，供上層 log；成功與否以回傳值為準
+    assert any("模型呼叫失敗" in reason for reason in reasons)
+
+
 def test_extraction_prompt_uses_long_rhythm_anchors():
     """對齊 my voice：錨點是 20-80 字的節奏原句，語氣零件直接抄原文用字。"""
     from app.services.ai.writing_style_prompts import STYLE_EXTRACTION_PROMPT

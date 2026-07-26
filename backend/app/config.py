@@ -450,11 +450,11 @@ class Settings:
 
     @property
     def writing_style_call_timeout_seconds(self) -> float:
-        """風格潤飾單次 LLM 呼叫逾時。潤飾是同步 API、前端在等回應，不能沿用全域
-        claude_call_timeout_seconds（1800s）——否則前端早已 timeout 報錯、後端還在跑
-        並默默覆寫草稿。前端 applyStyle 的 timeout 依此推算：忠實最壞 2 次呼叫、
-        強風格最壞 3 次（改寫＋校對＋保護性重試）。改這裡記得同步 frontend/lib/api.ts。"""
-        return _float_setting("writing_style_call_timeout_seconds", 240, lo=30.0)
+        """風格潤飾單次 LLM 呼叫逾時。潤飾已改背景 job（202 即回＋SSE 通知），
+        這裡只是「單一 claude.exe 吊死不能拖垮整個 job」的保險，不再受前端連線
+        時限綁架。舊值 240s 是同步 API 時代抓的，實測 2500 字草稿一次改寫呼叫
+        就要 ~240s（2026-07-26 貼線逾時，改寫失敗率高的主因之一），放寬到 600s。"""
+        return _float_setting("writing_style_call_timeout_seconds", 600, lo=30.0)
 
     # ── Cross-domain insight 旋鈕 ───────────────────────────
     # 跨叢集抽象連結的配對與筆記抽樣參數。詳見 docs/tuning.md。

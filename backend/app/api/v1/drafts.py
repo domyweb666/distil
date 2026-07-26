@@ -790,15 +790,20 @@ async def _run_style_polish_job(
 
         # 只潤飾正文；來源筆記區塊（[n] 註腳、note id）原封不動接回
         body, sources_block = _split_sources(original_content)
+        failure_reasons: list[str] = []
         styled_body = await polish_draft(
             style_profile,
             body,
             sample_text=sample_text,
             mode=mode,
             user_rules=user_rules,
+            failure_reasons=failure_reasons,
         )
         if not styled_body:
-            error_message = "風格潤飾未通過內容保護或模型呼叫失敗，已保留原文"
+            # 死因透明化：籠統的「失敗」會讓使用者無從回報也無從閃避
+            #（例：逾時該直接再按一次、保護項目遺失該檢查原文格式）
+            detail = "；".join(failure_reasons) or "未知原因"
+            error_message = f"改寫失敗（已保留原文）：{detail}"
         else:
             styled = f"{styled_body}\n\n{sources_block}" if sources_block else styled_body
             async with AsyncSessionLocal() as db:
