@@ -17,9 +17,6 @@ export function useNotifications() {
   const [articleReadyDraft, setArticleReadyDraft] = useState<ArticleReadyDraft | null>(null);
 
   const handleEvent = useCallback((event: Record<string, unknown> & { type: string }) => {
-    // 站間進度不彈 toast（每站一則會轟炸）；草稿頁自己聽這個事件更新進度條
-    if (event.type === "rewrite_pipeline_progress") return;
-
     const id = Math.random().toString(36).slice(2);
 
     if (event.type === "article_ready") {
@@ -34,8 +31,6 @@ export function useNotifications() {
       topic_draft_failed: (event.message as string) || "主題寫作生成失敗",
       style_polish_done: `風格潤飾完成：「${event.title || "草稿"}」`,
       style_polish_failed: (event.message as string) || "風格潤飾失敗",
-      rewrite_pipeline_done: `改稿完成：「${event.title || "草稿"}」`,
-      rewrite_pipeline_failed: (event.message as string) || "改稿流水線失敗",
       style_train_done: `風格訓練完成：「${event.style_name || "風格"}」抓到 ${Math.round(Number(event.readiness) || 0)}%`,
       style_train_failed: (event.message as string) || "風格訓練失敗",
       new_connection: "發現新的筆記連結",
