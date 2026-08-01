@@ -979,7 +979,7 @@ export default function SettingsPage() {
             <div>
               <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>協定</label>
               <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                DeepSeek、OpenRouter、Groq、Ollama、LM Studio 等選 <strong>OpenAI 相容</strong>；Anthropic 相容中轉站選 <strong>Anthropic 相容</strong>。
+                Google Gemini、DeepSeek、OpenRouter、Groq、Ollama、LM Studio 等選 <strong>OpenAI 相容</strong>；Anthropic 相容中轉站選 <strong>Anthropic 相容</strong>。
               </p>
               <select
                 value={apiProtocol}
@@ -996,7 +996,8 @@ export default function SettingsPage() {
             <div>
               <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>Base URL</label>
               <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://api.deepseek.com</code>。留空則用該協定官方端點。
+                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://api.deepseek.com</code>；
+                Gemini 填 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://generativelanguage.googleapis.com</code>（金鑰 AIza 開頭，路徑後端會自動補）。留空則用該協定官方端點。
               </p>
               <PaperInput
                 type="text"
@@ -1028,7 +1029,7 @@ export default function SettingsPage() {
               {!apiAdvanced ? (
                 <>
                   <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
+                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-2.5-flash</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
                   </p>
                   <PaperInput
                     type="text"

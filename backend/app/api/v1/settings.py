@@ -347,9 +347,11 @@ async def test_connection():
     else:
         model_used = ""
     try:
+        # api 模式給 1024：Gemini 2.5 這類思考型模型的思考量會先吃掉配額，
+        # 16 個 token 的上限讓正文永遠是空的、測試必失敗。CLI 模式不吃這個參數，維持 16。
         reply = await claude_code_client.run_once(
             _PING_PROMPT,
-            max_tokens=16,
+            max_tokens=1024 if mode == "api" else 16,
             tier="low" if mode == "codex_cli" else None,
             timeout_seconds=30 if mode == "codex_cli" else None,
         )

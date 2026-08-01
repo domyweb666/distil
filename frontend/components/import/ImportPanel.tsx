@@ -329,9 +329,13 @@ export default function ImportPanel() {
         ]);
         let count = 0;
         for (const file of Array.from(files)) {
-          const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+          const relPath = file.webkitRelativePath || file.name;
+          // 跳過隱藏資料夾（.obsidian/.git/.trash…）：Obsidian vault 的設定 json
+          // 會被當成 Readwise 匯出解析，進來全是垃圾筆記
+          if (relPath.split("/").some((seg) => seg.startsWith("."))) continue;
+          const ext = extOf(file.name);
           if (SUPPORTED.has(ext)) {
-            zip.file(file.webkitRelativePath || file.name, file);
+            zip.file(relPath, file);
             count++;
           }
         }
@@ -341,7 +345,8 @@ export default function ImportPanel() {
         }
         const blob = await zip.generateAsync({ type: "blob" });
         const dirName = files[0].webkitRelativePath?.split("/")[0] || "folder";
-        await uploadBulk(blob, `${dirName}（${count} 個檔案）`);
+        // 後端 /import 靠副檔名認格式，實際上傳檔名必須以 .zip 結尾（顯示名另計）
+        await uploadBulk(blob, `${dirName}（${count} 個檔案）`, "import-folder.zip");
       } catch (e) {
         addResult({ ok: false, message: `資料夾處理失敗：${(e as Error).message}` });
       } finally {
