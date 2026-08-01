@@ -58,5 +58,22 @@ def test_gemini_family_suggested():
     assert out["high"] == "models/gemini-2.5-pro"
 
 
+def test_gemini_latest_alias_preferred():
+    """Google 對新金鑰關閉舊版模型（404 no longer available to new users），
+    清單裡有 -latest 別名時必須優先建議別名，不建議版本號。"""
+    models = [
+        "models/gemini-2.5-pro",
+        "models/gemini-2.5-flash",
+        "models/gemini-2.5-flash-lite",
+        "models/gemini-flash-latest",
+        "models/gemini-flash-lite-latest",
+        "models/gemini-pro-latest",
+    ]
+    out = suggest_tiers(models)
+    assert out["low"] == "models/gemini-flash-lite-latest"
+    assert out["mid"] == "models/gemini-flash-latest"
+    assert out["high"] == "models/gemini-pro-latest"
+
+
 def test_unknown_endpoint_returns_empty():
     assert suggest_tiers(["deepseek-chat", "deepseek-reasoner"]) == {}

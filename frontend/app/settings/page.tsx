@@ -1029,7 +1029,7 @@ export default function SettingsPage() {
               {!apiAdvanced ? (
                 <>
                   <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-2.5-flash</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
+                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-flash-latest</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
                   </p>
                   <PaperInput
                     type="text"

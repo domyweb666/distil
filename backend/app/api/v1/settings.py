@@ -445,7 +445,7 @@ async def detect_models():
         ok=True, mode=mode,
         models=models[:100],
         suggestion=custom_api_client.suggest_tiers(models),
-        hint="清單依新→舊排序；suggestion 是各檔位目前最新的 Claude 模型。",
+        hint="清單依新→舊排序；已從清單挑出各檔位的建議模型。",
     )
 
 

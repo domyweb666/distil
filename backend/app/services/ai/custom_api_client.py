@@ -222,14 +222,23 @@ def suggest_tiers(models: list[str]) -> dict[str, str]:
         )
 
     gems = [m for m in models if _chatty(m)]
-    for tier, pick in (
-        ("low", lambda low: "flash-lite" in low),
-        ("mid", lambda low: "flash" in low and "lite" not in low),
-        ("high", lambda low: "pro" in low),
+    # 先挑 -latest 別名：Google 會把舊版模型對新金鑰關閉（404 no longer available
+    # to new users），版本號模型不保證能用，別名永遠指向現役版。沒有別名才退回版本號。
+    for tier, keywords in (
+        ("low", ("flash-lite-latest", "flash-lite")),
+        ("mid", ("flash-latest",)),
+        ("high", ("pro-latest", "pro")),
     ):
-        hit = next((m for m in gems if pick(m.lower())), "")
+        for kw in keywords:
+            hit = next((m for m in gems if kw in m.lower()), "")
+            if hit:
+                out[tier] = hit
+                break
+    # mid 的版本號退路要另外算：「flash 但不是 lite」沒辦法用單一關鍵字表達
+    if "mid" not in out:
+        hit = next((m for m in gems if "flash" in m.lower() and "lite" not in m.lower()), "")
         if hit:
-            out[tier] = hit
+            out["mid"] = hit
     return out
 
 
