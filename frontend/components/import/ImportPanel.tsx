@@ -13,6 +13,13 @@ const BULK_EXTS = new Set([".zip", ".enex", ".json", ".csv"]);
 // 其餘檔案（.md/.docx/.rtf/.html…）它一律回 415，必須打包 zip 走 /import
 const SINGLE_UPLOAD_EXTS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"]);
 
+// 後端 /import 一次最多吃 200MB（整包讀進記憶體），大 vault 的附件很容易超過，
+// 所以資料夾匯入按累計原始大小切批：每批壓到 150MB 以下，留壓縮率與 zip 開銷的餘裕
+const BATCH_LIMIT = 150 * 1024 * 1024;
+
+// 「只匯入文字」模式要略過的副檔名（vault 裡的圖片多半是截圖附件，OCR 進來是孤立雜訊）
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+
 function extOf(name: string): string {
   const i = name.lastIndexOf(".");
   return i >= 0 ? name.slice(i).toLowerCase() : "";
@@ -188,6 +195,8 @@ function ImportPreviewCard({
 export default function ImportPanel() {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // 資料夾匯入「只匯入文字」：略過圖片不打包、不 OCR。純文字 vault 是主要情境，預設開
+  const [textOnly, setTextOnly] = useState(true);
   const [results, setResults] = useState<{ ok: boolean; message: string; result?: ImportResult }[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dirInputRef = useRef<HTMLInputElement>(null);
@@ -316,18 +325,19 @@ export default function ImportPanel() {
     [uploadSingleFile, uploadBulk]
   );
 
-  // Directory upload: pack all supported files into a ZIP and bulk import
+  // Directory upload: pack all supported files into ZIPs and bulk import.
   const handleDirectory = useCallback(
     async (files: FileList | null) => {
       if (!files?.length) return;
       setUploading(true);
       try {
-        const zip = new JSZip();
         const SUPPORTED = new Set([
           ".md", ".markdown", ".txt", ".html", ".htm", ".pdf", ".json", ".csv", ".docx", ".rtf",
           ".png", ".jpg", ".jpeg", ".webp", ".gif",
         ]);
-        let count = 0;
+        const accepted: { relPath: string; file: File }[] = [];
+        const oversized: string[] = [];
+        let skippedImages = 0;
         for (const file of Array.from(files)) {
           const relPath = file.webkitRelativePath || file.name;
           const segs = relPath.split("/");
@@ -338,26 +348,66 @@ export default function ImportPanel() {
           // 不濾掉會整批匯成過期重複筆記。只看第一層以下，避免誤殺名叫 logseq 的 vault 根目錄
           if (segs.slice(1, -1).includes("logseq")) continue;
           const ext = extOf(file.name);
-          if (SUPPORTED.has(ext)) {
-            zip.file(relPath, file);
-            count++;
+          if (!SUPPORTED.has(ext)) continue;
+          if (textOnly && IMAGE_EXTS.has(ext)) {
+            skippedImages++;
+            continue;
           }
+          // 單檔就超過上限的（通常是 PDF/圖片），單獨成批也塞不進後端，直接略過並回報
+          if (file.size > BATCH_LIMIT) {
+            oversized.push(relPath);
+            continue;
+          }
+          accepted.push({ relPath, file });
         }
-        if (count === 0) {
-          addResult({ ok: false, message: "資料夾中沒有找到可匯入的文字檔案" });
+        if (skippedImages > 0) {
+          addResult({ ok: true, message: `• 只匯入文字模式：已略過 ${skippedImages} 個圖片檔` });
+        }
+        if (oversized.length) {
+          addResult({
+            ok: false,
+            message: `${oversized.length} 個檔案超過單檔上限（150MB）已略過：${oversized.slice(0, 3).join("、")}${oversized.length > 3 ? "…" : ""}`,
+          });
+        }
+        if (accepted.length === 0) {
+          if (!oversized.length) addResult({ ok: false, message: "資料夾中沒有找到可匯入的文字檔案" });
           return;
         }
-        const blob = await zip.generateAsync({ type: "blob" });
+
+        // 按累計原始大小切批
+        const batches: { relPath: string; file: File }[][] = [];
+        let cur: { relPath: string; file: File }[] = [];
+        let curSize = 0;
+        for (const item of accepted) {
+          if (cur.length && curSize + item.file.size > BATCH_LIMIT) {
+            batches.push(cur);
+            cur = [];
+            curSize = 0;
+          }
+          cur.push(item);
+          curSize += item.file.size;
+        }
+        if (cur.length) batches.push(cur);
+
         const dirName = files[0].webkitRelativePath?.split("/")[0] || "folder";
-        // 後端 /import 靠副檔名認格式，實際上傳檔名必須以 .zip 結尾（顯示名另計）
-        await uploadBulk(blob, `${dirName}（${count} 個檔案）`, "import-folder.zip");
+        for (let i = 0; i < batches.length; i++) {
+          const zip = new JSZip();
+          for (const { relPath, file } of batches[i]) zip.file(relPath, file);
+          const blob = await zip.generateAsync({ type: "blob" });
+          const label =
+            batches.length === 1
+              ? `${dirName}（${batches[i].length} 個檔案）`
+              : `${dirName}（第 ${i + 1}/${batches.length} 批，${batches[i].length} 個檔案）`;
+          // 後端 /import 靠副檔名認格式，實際上傳檔名必須以 .zip 結尾（顯示名另計）
+          await uploadBulk(blob, label, "import-folder.zip");
+        }
       } catch (e) {
         addResult({ ok: false, message: `資料夾處理失敗：${(e as Error).message}` });
       } finally {
         setUploading(false);
       }
     },
-    [uploadBulk]
+    [uploadBulk, textOnly]
   );
 
   return (
@@ -412,6 +462,18 @@ export default function ImportPanel() {
           <span className="material-symbols-outlined" style={{ fontSize: 18 }}>folder_open</span>
           選取整個資料夾（Obsidian · Logseq vault）
         </button>
+        <label
+          className="flex items-center gap-2 mt-2 px-1 text-[12px] cursor-pointer select-none"
+          style={{ color: "var(--ink-3)" }}
+        >
+          <input
+            type="checkbox"
+            checked={textOnly}
+            onChange={(e) => setTextOnly(e.target.checked)}
+            className="accent-[var(--accent)]"
+          />
+          只匯入文字檔（略過圖片，不做 OCR）
+        </label>
         <input
           ref={dirInputRef}
           type="file"
