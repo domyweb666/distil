@@ -330,9 +330,13 @@ export default function ImportPanel() {
         let count = 0;
         for (const file of Array.from(files)) {
           const relPath = file.webkitRelativePath || file.name;
+          const segs = relPath.split("/");
           // 跳過隱藏資料夾（.obsidian/.git/.trash…）：Obsidian vault 的設定 json
           // 會被當成 Readwise 匯出解析，進來全是垃圾筆記
-          if (relPath.split("/").some((seg) => seg.startsWith("."))) continue;
+          if (segs.some((seg) => seg.startsWith("."))) continue;
+          // Logseq 的設定資料夾叫 logseq/（沒有點），裡面 bak/ 放每頁的舊版備份 .md，
+          // 不濾掉會整批匯成過期重複筆記。只看第一層以下，避免誤殺名叫 logseq 的 vault 根目錄
+          if (segs.slice(1, -1).includes("logseq")) continue;
           const ext = extOf(file.name);
           if (SUPPORTED.has(ext)) {
             zip.file(relPath, file);
