@@ -111,7 +111,9 @@ async def system_resume():
         cleared.append("circuit_open")
 
     from app.services.ai import embedder
-    if embedder.embedding_service_paused():
+    # 只清「呼叫失敗被停用」；缺金鑰造成的暫停 reset 不掉（要去設定頁填），
+    # 否則這裡會回報清除成功但狀態燈馬上又亮起來。
+    if embedder.embedding_paused_by_error():
         embedder.reset()
         cleared.append("embedding_paused")
 

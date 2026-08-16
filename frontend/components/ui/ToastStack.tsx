@@ -69,7 +69,10 @@ export function ToastStack({ toasts, onDismiss }: Props) {
             >
               {icon}
             </span>
-            <span className="flex-1 leading-snug">{t.message}</span>
+            <span className="flex-1 leading-snug">
+              {t.message}
+              {t.count && t.count > 1 ? ` ×${t.count}` : ""}
+            </span>
             <button
               onClick={() => onDismiss(t.id)}
               className="shrink-0 opacity-50 hover:opacity-100"

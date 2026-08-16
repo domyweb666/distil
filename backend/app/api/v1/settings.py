@@ -140,6 +140,9 @@ async def update_settings(payload: SettingsPayload):
         cfg["anthropic_api_key"] = payload.anthropic_api_key
     if payload.openai_api_key:
         cfg["openai_api_key"] = payload.openai_api_key
+        # 換金鑰後把「金鑰無效／額度不足」的停用狀態清掉，否則新金鑰要等重啟才生效
+        from app.services.ai import embedder
+        embedder.reset()
 
     # Validate custom data dir if provided.
     # 只在明確送非空路徑時才設；不再對空字串 pop（前端傻瓜化後寫死 data_dir 會靜默
