@@ -92,7 +92,11 @@ def test_status_warns_when_openai_key_missing(monkeypatch):
     assert embedder.embedding_service_paused()
     assert not embedder.embedding_paused_by_error()   # 缺金鑰不是「失敗停用」
     out = asyncio.run(system_api.system_status())
-    assert "embedding_paused" in [r["code"] for r in out["reasons"]]
+    codes = [r["code"] for r in out["reasons"]]
+    # 缺金鑰要報 no_embedding_key（引導卡認這個碼），不是可按「恢復」的 embedding_paused
+    assert "no_embedding_key" in codes
+    assert "embedding_paused" not in codes
+    assert next(r for r in out["reasons"] if r["code"] == "no_embedding_key")["recoverable"] is False
 
 
 # ── POST /system/resume ─────────────────────────────────────
