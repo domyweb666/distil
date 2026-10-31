@@ -1582,8 +1582,8 @@ export default function DraftsPage() {
           <>
             {/* ── Toolbar ── */}
             <div
-              className="shrink-0 px-3 hairline-b flex items-center gap-2"
-              style={{ background: "var(--paper)", height: 44 }}
+              className="shrink-0 px-3 py-1.5 hairline-b flex items-center gap-2 flex-wrap"
+              style={{ background: "var(--paper)", minHeight: 44 }}
             >
               {/* Left panel toggle */}
               <button
@@ -1620,12 +1620,12 @@ export default function DraftsPage() {
                 </span>
               )}
 
-              <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
+              <span className="hidden mid:inline font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
                 引用 {activeDraft.note_count} 則
               </span>
               <button
                 onClick={cycleWordGoal}
-                className="font-mono text-[11px] shrink-0 rounded px-1 hover:bg-black/5"
+                className="hidden mid:inline font-mono text-[11px] shrink-0 rounded px-1 hover:bg-black/5"
                 style={{ color: wordGoal && wordCount >= wordGoal ? "var(--accent)" : "var(--ink-4)" }}
                 title="點擊切換字數目標（關閉 / 600 / 1200 / 2400）"
               >
@@ -1736,7 +1736,7 @@ export default function DraftsPage() {
             {/* Article body */}
             <div
               ref={scrollRef}
-              className="flex-1 overflow-y-auto"
+              className="flex-1 overflow-y-auto relative"
               style={{ scrollBehavior: "smooth" }}
               onClick={(e) => {
                 // Intercept anchor-link clicks inside the scroll container.
