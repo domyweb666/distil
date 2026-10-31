@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Book, type BookChapterItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { Icon } from "@/components/ui/Icon";
 
 const STATUS_LABEL: Record<string, string> = {
   outline_generating: "編目錄中…",
@@ -138,7 +139,7 @@ export default function BooksPage() {
             className="btn btn-ink flex items-center gap-1"
             style={{ fontSize: 12 }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>add</span>
+            <Icon name="add" style={{ fontSize: 14 }} />
             新書
           </button>
         </div>
@@ -244,9 +245,7 @@ export default function BooksPage() {
                       style={{ opacity: booked ? 0.55 : 1 }}
                       title={booked ? `已編過：《${d.book_title || "未命名書"}》` : undefined}
                     >
-                      <span className="material-symbols-outlined" style={{ fontSize: 16, color: booked ? "var(--ink-4)" : "var(--accent)" }}>
-                        {booked ? "check_circle" : "menu_book"}
-                      </span>
+                      <Icon name={booked ? "check_circle" : "menu_book"} style={{ fontSize: 16, color: booked ? "var(--ink-4)" : "var(--accent)" }} />
                       <span className="flex-1 truncate text-[13px]" style={{ color: "var(--ink)" }}>{d.name}</span>
                       {booked && (
                         <span className="chip shrink-0" style={{ fontSize: 10.5, background: "var(--canvas-dim)", color: "var(--ink-4)" }}>
@@ -346,7 +345,7 @@ function BookDetail({
   if (book.status === "outline_generating") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <span className="material-symbols-outlined animate-spin" style={{ fontSize: 28, color: "var(--accent)" }}>progress_activity</span>
+        <Icon name="progress_activity" className="animate-spin" style={{ fontSize: 28, color: "var(--accent)" }} />
         <div className="text-[14px]" style={{ color: "var(--ink-2)" }}>
           架構師正在讀「{book.domain_name}」的所有文章、編排目錄⋯
         </div>
@@ -358,7 +357,7 @@ function BookDetail({
   if (book.status === "error") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <span className="material-symbols-outlined" style={{ fontSize: 28, color: "var(--warn, #b4552d)" }}>error</span>
+        <Icon name="error" style={{ fontSize: 28, color: "var(--warn, #b4552d)" }} />
         <div className="text-[13.5px] leading-relaxed max-w-md" style={{ color: "var(--ink-2)" }}>
           {book.last_error || "目錄生成失敗"}
         </div>
@@ -369,9 +368,9 @@ function BookDetail({
 
   return (
     <div className="max-w-3xl mx-auto px-8 py-8">
-      {/* 書頭 */}
-      <div className="flex items-start gap-3">
-        <div className="flex-1 min-w-0">
+      {/* 書頭：窄視窗時按鈕列換到下一行，標題不被擠成一條 */}
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="flex-1 min-w-[240px]">
           <h2
             className="font-serif font-semibold cursor-pointer hover:opacity-70"
             style={{ fontSize: 24, color: "var(--ink)" }}
@@ -394,7 +393,7 @@ function BookDetail({
           style={{ fontSize: 12, opacity: busy || book.chapters.every((c) => !!c.content) ? 0.5 : 1 }}
           title="還沒生成的章一次全部依序生成（已生成的跳過、統整章壓最後）"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>auto_mode</span>
+          <Icon name="auto_mode" style={{ fontSize: 14 }} />
           全部生成
         </button>
         <button
@@ -404,7 +403,7 @@ function BookDetail({
           style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)", opacity: busy ? 0.5 : 1 }}
           title="重跑架構師、換一份章節編排（已生成的章內容會被清掉）"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>casino</span>
+          <Icon name="casino" style={{ fontSize: 14 }} />
           重編目錄
         </button>
         <a
@@ -413,7 +412,7 @@ function BookDetail({
           style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
           title="整本書匯出成 Markdown（未生成的章會標註）"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>download</span>
+          <Icon name="download" style={{ fontSize: 14 }} />
           匯出
         </a>
         <button
@@ -421,7 +420,7 @@ function BookDetail({
           className="btn shrink-0 flex items-center gap-1"
           style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>
+          <Icon name="delete" style={{ fontSize: 14 }} />
           刪除
         </button>
       </div>
@@ -499,13 +498,13 @@ function BookDetail({
                 )}
                 <div className="flex-1" />
                 <button onClick={() => move(ch, -1)} disabled={busy} className="w-6 h-6 rounded hover:bg-black/5" title="上移" style={{ color: "var(--ink-4)" }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>arrow_upward</span>
+                  <Icon name="arrow_upward" style={{ fontSize: 15 }} />
                 </button>
                 <button onClick={() => move(ch, 1)} disabled={busy} className="w-6 h-6 rounded hover:bg-black/5" title="下移" style={{ color: "var(--ink-4)" }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>arrow_downward</span>
+                  <Icon name="arrow_downward" style={{ fontSize: 15 }} />
                 </button>
                 <button onClick={() => removeChapter(ch)} disabled={busy} className="w-6 h-6 rounded hover:bg-black/5" title="刪除這章" style={{ color: "var(--ink-4)" }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>
+                  <Icon name="delete" style={{ fontSize: 15 }} />
                 </button>
                 {ch.content && (
                   <button

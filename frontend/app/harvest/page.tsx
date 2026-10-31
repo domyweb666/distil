@@ -234,6 +234,38 @@ export default function HarvestPage() {
         </section>
       )}
 
+      <section className="flex flex-col gap-4" aria-label="收成之後">
+        <h2 className="m-0 text-[17px] font-bold">收成之後</h2>
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
+          <Link
+            href="/books"
+            className="flex items-start gap-4 p-5 rounded-2xl transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+            style={{ background: "var(--paper)", border: "1px solid var(--line-2)", color: "var(--ink)", textDecoration: "none" }}
+          >
+            <Icon name="menu_book" size={22} style={{ color: "var(--accent)", marginTop: 2 }} />
+            <div className="flex flex-col gap-1 min-w-0">
+              <div className="text-[16px] font-bold">編成一本書</div>
+              <div className="text-[14px] leading-[1.7]" style={{ color: "var(--ink-3)" }}>
+                挑一個長得夠多的領域，排目錄、逐章寫出來。
+              </div>
+            </div>
+          </Link>
+          <Link
+            href="/write"
+            className="flex items-start gap-4 p-5 rounded-2xl transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+            style={{ background: "var(--paper)", border: "1px solid var(--line-2)", color: "var(--ink)", textDecoration: "none" }}
+          >
+            <Icon name="edit_square" size={22} style={{ color: "var(--accent)", marginTop: 2 }} />
+            <div className="flex flex-col gap-1 min-w-0">
+              <div className="text-[16px] font-bold">出個題目寫一篇</div>
+              <div className="text-[14px] leading-[1.7]" style={{ color: "var(--ink-3)" }}>
+                你給題目，從筆記裡找材料，馬上寫成一篇文章。
+              </div>
+            </div>
+          </Link>
+        </div>
+      </section>
+
       {toast && (
         <div
           role="status"

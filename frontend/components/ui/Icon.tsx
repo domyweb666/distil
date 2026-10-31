@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import {
-  Plus, ArrowLeft, ArrowRight, ArrowUp, FileText, Sparkles, BookOpen, RefreshCw, Zap,
+  Plus, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Dices, FileText, Sparkles, BookOpen, RefreshCw, Zap,
   Paintbrush, Shapes, MessageCircle, Check, SquareCheck, CircleCheck, ChevronLeft, ChevronRight,
   X, CloudCheck, Code, ArrowLeftRight, ClipboardList, Trash2, Download, Pencil, PenLine,
   CircleAlert, ChevronDown, Puzzle, ClipboardCheck, FolderOpen, Bold, Italic, List, Quote,
@@ -25,9 +25,13 @@ const MAP: Record<string, LucideIcon> = {
   arrow_back: ArrowLeft,
   arrow_forward: ArrowRight,
   arrow_upward: ArrowUp,
+  arrow_downward: ArrowDown,
   article: FileText,
   auto_awesome: Sparkles,
+  auto_mode: WandSparkles,
   auto_stories: BookOpen,
+  casino: Dices,
+  menu_book: Library,
   autorenew: RefreshCw,
   refresh: RefreshCw,
   bolt: Zap,
