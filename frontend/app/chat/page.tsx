@@ -353,7 +353,7 @@ function ChatPageInner() {
                         const remaining = convs.filter((x) => x.id !== c.id);
                         setActiveId(remaining[0]?.id ?? fresh.id);
                       }}
-                      className="opacity-0 group-hover:opacity-100 w-4 h-4 flex items-center justify-center rounded"
+                      aria-label="刪除這段對話" className="opacity-40 hover:opacity-100 focus-visible:opacity-100 w-6 h-6 flex items-center justify-center rounded"
                       style={{ color: "var(--ink-4)" }}
                     >
                       <Icon name="close" style={{ fontSize: 13 }} />

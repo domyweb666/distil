@@ -12,7 +12,7 @@ import {
   Hourglass, SquarePen, Archive, Lightbulb, Link, Mic, Circle, Sprout, Wheat, SparklesIcon, WandSparkles,
   SquareIcon, Minimize2, ChevronUp, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, Library, Brain as Neurology,
   FilePlus, PanelRightClose, PanelRightOpen, Save, SearchX, StickyNote, RefreshCcw, ToggleLeft, ToggleRight,
-  Compass, Eye, RadioTower, type LucideIcon,
+  Compass, Eye, RadioTower, Ellipsis, FileText as Description, type LucideIcon,
 } from "lucide-react";
 
 /**
@@ -119,6 +119,8 @@ const MAP: Record<string, LucideIcon> = {
   upload: Upload,
   visibility: Eye,
   wifi_tethering: RadioTower,
+  more_horiz: Ellipsis,
+  description: Description,
   // 筍記新增
   sprout: Sprout,
   harvest: Wheat,
