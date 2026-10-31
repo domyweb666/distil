@@ -23,12 +23,28 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_TOKENS = 4096
 
+_GEMINI_HOST = "generativelanguage.googleapis.com"
+
+
+def _normalize_base_url(protocol: str, base_url: str) -> str:
+    """Google Gemini 的 OpenAI 相容層掛在 /v1beta/openai/，但使用者幾乎都只填主機名
+    （或填到 /v1beta 就停），SDK 打 {base}/chat/completions 直接 404。
+    這裡認得 Gemini 的主機就自動補路徑；其他端點原樣通過。"""
+    u = (base_url or "").strip().rstrip("/")
+    if protocol != "openai" or _GEMINI_HOST not in u:
+        return u
+    if u.endswith("/openai"):
+        return u
+    if u.endswith("/v1beta"):
+        return u + "/openai"
+    return u + "/v1beta/openai"
+
 
 def _resolve(tier: str | None = None) -> tuple[str, str, str, str]:
     """回傳 (protocol, base_url, model, api_key)；缺 model / key 時丟出明確錯誤。
     tier（low/mid/high）在進階模式下決定用哪一檔模型，未開進階時退回單一 api_model。"""
     protocol = settings.api_protocol
-    base_url = settings.api_base_url
+    base_url = _normalize_base_url(protocol, settings.api_base_url)
     model = settings.api_model_for_tier(tier)
     api_key = settings.anthropic_api_key  # 共用既有的金鑰欄位
     if not model:
@@ -165,7 +181,7 @@ async def list_models() -> list[str]:
     只需要 API Key，不需要先填 Model name（要偵測的正是它）。
     """
     protocol = settings.api_protocol
-    base_url = settings.api_base_url
+    base_url = _normalize_base_url(protocol, settings.api_base_url)
     api_key = settings.anthropic_api_key
     if not api_key:
         raise RuntimeError("自訂 API 模式未設定 API Key，請到設定頁填寫後再偵測")
@@ -186,7 +202,7 @@ async def list_models() -> list[str]:
 def suggest_tiers(models: list[str]) -> dict[str, str]:
     """從模型清單挑出各檔位建議值（清單已是新→舊，第一個命中的就是最新版）。
 
-    只認得 Claude 家族的關鍵字；DeepSeek 之類的端點會回空 dict，
+    認得 Claude 與 Gemini 兩個家族的關鍵字；DeepSeek 之類的端點會回空 dict，
     此時前端只列清單讓使用者自己選，不亂猜。
     """
     out: dict[str, str] = {}
@@ -194,6 +210,35 @@ def suggest_tiers(models: list[str]) -> dict[str, str]:
         hit = next((m for m in models if keyword in m.lower()), "")
         if hit:
             out[tier] = hit
+    if out:
+        return out
+
+    # Gemini：清單裡混著 embedding/tts/image 等非對話模型，先濾掉再挑。
+    # 只在 id 含 gemini 時才套（"pro"/"flash" 太通用，別的端點會誤中）。
+    def _chatty(m: str) -> bool:
+        low = m.lower()
+        return "gemini" in low and not any(
+            bad in low for bad in ("embedding", "tts", "image", "audio", "live", "veo", "imagen")
+        )
+
+    gems = [m for m in models if _chatty(m)]
+    # 先挑 -latest 別名：Google 會把舊版模型對新金鑰關閉（404 no longer available
+    # to new users），版本號模型不保證能用，別名永遠指向現役版。沒有別名才退回版本號。
+    for tier, keywords in (
+        ("low", ("flash-lite-latest", "flash-lite")),
+        ("mid", ("flash-latest",)),
+        ("high", ("pro-latest", "pro")),
+    ):
+        for kw in keywords:
+            hit = next((m for m in gems if kw in m.lower()), "")
+            if hit:
+                out[tier] = hit
+                break
+    # mid 的版本號退路要另外算：「flash 但不是 lite」沒辦法用單一關鍵字表達
+    if "mid" not in out:
+        hit = next((m for m in gems if "flash" in m.lower() and "lite" not in m.lower()), "")
+        if hit:
+            out["mid"] = hit
     return out
 
 

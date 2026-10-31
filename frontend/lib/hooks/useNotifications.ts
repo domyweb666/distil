@@ -7,9 +7,13 @@ export type ToastNotification = {
   type: string;
   message: string;
   payload: Record<string, unknown>;
+  count?: number;
 };
 
 export type ArticleReadyDraft = { draft_id: string; title: string };
+
+/** 每篇筆記各發一次的高頻事件：同型別只留一則並累加次數，不要疊成一整排。 */
+const COALESCED_TYPES = new Set(["processing_complete", "new_connection"]);
 
 /** SSE-backed toast + banner state. */
 export function useNotifications() {
@@ -46,10 +50,26 @@ export function useNotifications() {
       error: "處理時發生錯誤",
     };
 
-    setToasts((prev) => [
-      ...prev.slice(-4),
-      { id, type: event.type, message: messages[event.type] || event.type, payload: event },
-    ]);
+    // 白名單：SSE 也送 note_status_changed 這種每篇筆記每個步驟都發的進度事件，
+    // 過去 fallback 成 `event.type` 直接把型別名當文案彈出來——匯入時每秒好幾則、
+    // 關掉一則立刻補一則，看起來就是關不掉（2026-08-16）。沒有對應文案就不彈。
+    const message = messages[event.type];
+    if (!message) return;
+
+    setToasts((prev) => {
+      if (COALESCED_TYPES.has(event.type)) {
+        const existing = prev.find((t) => t.type === event.type);
+        if (existing) {
+          // 沿用同一個 id，讓既有的 5 秒計時器繼續負責關閉，不會越累加越關不掉
+          return prev.map((t) =>
+            t.id === existing.id
+              ? { ...t, message, payload: event, count: (t.count ?? 1) + 1 }
+              : t,
+          );
+        }
+      }
+      return [...prev.slice(-4), { id, type: event.type, message, payload: event }];
+    });
 
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));

@@ -160,6 +160,25 @@
 
 ## 🔴 Worker / 狀態機
 
+### 依賴靜默回 `None` → 筆記被無限重撿，worker 零間隔熱迴圈（2026-08-16）
+
+- **現象**：筆記永遠顯示「連結中」；同時右上角通知每秒好幾則、關掉一則立刻補一則，看起來關不掉
+- **根因**：三段各自「合理」的邏輯串起來變成死循環——
+  1. `embedder.generate_embedding()` 沒有 OpenAI 金鑰時直接 `return None`，**不設 `_disabled`、不記錄任何狀態**
+  2. Stage 2 拿不到向量就跳過連結偵測，照樣把筆記標成 `ready`，`embedding` 留 NULL
+  3. `_pick_one_unlinked()` 把「`ready` 且 `embedding IS NULL`」當舊版待連結**重撿**
+  → linking worker 的煞車 `embedding_service_paused()` 永遠是 False，`note_id` 又永遠有值（不會走到 `sleep`），變成零間隔熱迴圈。每繞一圈還廣播 4 個 `note_status_changed` SSE，前端通知被洗版（= 那個「關不掉的提示」的真身）
+- **觸發條件**：`ai_mode` 是 `codex_cli` 或 `api`（Gemini 等）而沒填 OpenAI 金鑰。這兩種模式的使用者**本來就沒有理由持有 OpenAI 金鑰**，所以是預設會踩到的路徑，不是邊緣情況
+- **做法**：
+  - 缺金鑰／冷卻中都算 `embedding_service_paused()`，且用**即時判定**（讀 `settings.openai_api_key`）而非 sticky 旗標——填了金鑰立刻恢復，不用重啟也不用 `/system/resume`
+  - 非致命失敗（網路、5xx、逾時）連續 3 次進 120 秒冷卻再自動恢復。只靠致命錯誤（401/403/quota）設 `_disabled` 擋不住這類熱迴圈
+  - 區分「缺金鑰暫停」與「呼叫失敗停用」：`embedding_paused_by_error()` 給 `/system/resume` 用，否則它會回報清除成功但狀態燈馬上又亮
+  - 前端通知走白名單，`messages[event.type]` 查不到就不彈。原本 fallback 成 `event.type`，等於把內部進度訊號當文案推到使用者臉上
+- **禁忌**：
+  - 任何「取不到就 `return None`」的依賴，都要問一句**它的呼叫端會不會被重撿**。靜默降級 + 冪等重撿 = 熱迴圈，兩邊單看都沒錯
+  - worker 迴圈裡「撿到東西就不 sleep」的寫法，前提是「處理過的東西不會再被撿到」。這個前提一旦破掉就是 100% CPU 空轉，而且症狀會偽裝成別的東西（這次偽裝成前端通知 bug）
+- **參考**：`embedder.py` / `queue_manager.py:_pick_one_unlinked` / `useNotifications.ts`；測試見 `tests/test_embedder_pause.py`
+
 ### 卡住的 note 不要直接 `DELETE`
 
 - **現象**：note 停在 `processing` 或 `linking_pending` 很久沒動

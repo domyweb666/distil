@@ -351,6 +351,9 @@ export default function SettingsPage() {
   const [fetchError, setFetchError] = useState("");
   const [saveError, setSaveError] = useState("");
 
+  /* OpenAI 金鑰是必填：沒存過、這次也沒輸入 → 提示欄位未完成 */
+  const openaiMissing = !settings?.openai_api_key_set && !openaiKey.trim();
+
   /* 測試連線 */
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -979,7 +982,7 @@ export default function SettingsPage() {
             <div>
               <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>協定</label>
               <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                DeepSeek、OpenRouter、Groq、Ollama、LM Studio 等選 <strong>OpenAI 相容</strong>；Anthropic 相容中轉站選 <strong>Anthropic 相容</strong>。
+                Google Gemini、DeepSeek、OpenRouter、Groq、Ollama、LM Studio 等選 <strong>OpenAI 相容</strong>；Anthropic 相容中轉站選 <strong>Anthropic 相容</strong>。
               </p>
               <select
                 value={apiProtocol}
@@ -996,7 +999,8 @@ export default function SettingsPage() {
             <div>
               <label className="text-[13px] font-medium block mb-1" style={{ color: "var(--ink)" }}>Base URL</label>
               <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://api.deepseek.com</code>。留空則用該協定官方端點。
+                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://api.deepseek.com</code>；
+                Gemini 填 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://generativelanguage.googleapis.com</code>（金鑰 AIza 開頭，路徑後端會自動補）。留空則用該協定官方端點。
               </p>
               <PaperInput
                 type="text"
@@ -1028,7 +1032,7 @@ export default function SettingsPage() {
               {!apiAdvanced ? (
                 <>
                   <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
+                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-flash-latest</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
                   </p>
                   <PaperInput
                     type="text"
@@ -1107,11 +1111,15 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* OpenAI key */}
-        <div className="paper rounded-2xl px-5 py-4">
+        {/* OpenAI key — 必填。embedding 只有 OpenAI 這條路，缺了它整條
+            Note → Cluster → Draft 資料流都不會動，不能再標成「選填」 */}
+        <div
+          className="paper rounded-2xl px-5 py-4"
+          style={openaiMissing ? { borderColor: "oklch(0.80 0.12 65)", background: "oklch(0.985 0.012 80)" } : undefined}
+        >
           <div className="flex items-center justify-between mb-1">
             <label className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>
-              OpenAI <span className="font-normal text-[12px]" style={{ color: "var(--ink-3)" }}>（選填）</span>
+              OpenAI API Key（必填）
             </label>
             {settings?.openai_api_key_set && (
               <span className="flex items-center gap-1 text-[12px]" style={{ color: "var(--accent)" }}>
@@ -1120,7 +1128,22 @@ export default function SettingsPage() {
               </span>
             )}
           </div>
-          <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>語意搜尋與筆記連結偵測</p>
+          <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
+            筆記連結、主題叢集、草稿生成與語意搜尋都靠它產生語意向量。
+            這把金鑰要到 platform.openai.com 申請，跟 ChatGPT 或 Codex 的訂閱是兩回事——
+            訂閱不含這項功能，上面選了哪個 AI 引擎都一樣要填。
+          </p>
+          {openaiMissing && (
+            <p
+              className="text-[12px] mb-2 flex items-start gap-1.5"
+              style={{ color: "oklch(0.45 0.13 55)" }}
+            >
+              <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 14, marginTop: 1 }}>
+                warning
+              </span>
+              <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或草稿。</span>
+            </p>
+          )}
           <PaperInput
             type={showOpenai ? "text" : "password"}
             placeholder={settings?.openai_api_key_set ? "輸入新金鑰以更換" : "sk-..."}

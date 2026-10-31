@@ -140,6 +140,9 @@ async def update_settings(payload: SettingsPayload):
         cfg["anthropic_api_key"] = payload.anthropic_api_key
     if payload.openai_api_key:
         cfg["openai_api_key"] = payload.openai_api_key
+        # 換金鑰後把「金鑰無效／額度不足」的停用狀態清掉，否則新金鑰要等重啟才生效
+        from app.services.ai import embedder
+        embedder.reset()
 
     # Validate custom data dir if provided.
     # 只在明確送非空路徑時才設；不再對空字串 pop（前端傻瓜化後寫死 data_dir 會靜默
@@ -347,9 +350,11 @@ async def test_connection():
     else:
         model_used = ""
     try:
+        # api 模式給 1024：Gemini 2.5 這類思考型模型的思考量會先吃掉配額，
+        # 16 個 token 的上限讓正文永遠是空的、測試必失敗。CLI 模式不吃這個參數，維持 16。
         reply = await claude_code_client.run_once(
             _PING_PROMPT,
-            max_tokens=16,
+            max_tokens=1024 if mode == "api" else 16,
             tier="low" if mode == "codex_cli" else None,
             timeout_seconds=30 if mode == "codex_cli" else None,
         )
@@ -443,7 +448,7 @@ async def detect_models():
         ok=True, mode=mode,
         models=models[:100],
         suggestion=custom_api_client.suggest_tiers(models),
-        hint="清單依新→舊排序；suggestion 是各檔位目前最新的 Claude 模型。",
+        hint="清單依新→舊排序；已從清單挑出各檔位的建議模型。",
     )
 
 
