@@ -1,4 +1,4 @@
-# Handoff：筍記 Windows 手感審查第二輪——殼層 10 項、第 1 批（8 條）、第 2 批（6 條）已做完，下一個會話從第 3 批「回饋系統（Toaster）」開始
+# Handoff：筍記 Windows 手感審查第二輪——殼層 10 項、第 1 批（8 條）、第 2 批（6 條）、第 3 批（6 條）已做完，下一個會話從第 4 批「字與詞」開始
 
 > 產出時間：2026-11-01 02:39
 > 接續上一份（2026-07-05 自動生成提速）：.vibe/handoff/archive/2026-07-05-1608.md
@@ -9,7 +9,8 @@
 - 殼層 10 項在另一個 session 做完合進 master（879108c、9f80a92、3be6861、8b28570、fc664bb，merge f82854b）：固定埠 8710＋色調與問問對話搬後端、`.disable_drag_drop_handler()`、`.visible(false)` 防白幀、user-select、F5／Ctrl+R／P／S／F 攔截、zoom 熱鍵關、文字大小跟系統、深淺色三選一。42 條裡 #25、#62、#63、#64 因此已修，#51 已加但待發行版實拖。
 - 手感第 1 批 commit ccaec53：#24/#49 格子預設展開＋進頁聚焦、#26 草稿存 sessionStorage、#27 橫幅 404 路徑、#38 `lib/kbd.ts` 快捷鍵字樣、#44 焦點框去 radius、#45 輸入框容器掛 `.field`、#54 字型接 next/font 變數。dev server 用 JS 驗過。
 - 手感第 2 批（五種狀態）：#42 按下態、#43 `--hover`／`--pressed` token＋六種清單列改 `.row`＋35 處 `hover:bg-black/5` 換 `.ui-hover`、#34 z-index 階梯變數、#35 scrollbar-gutter、#47 `lib/escapeStack.ts`、#48 `.ui-hit` 點擊範圍。
-- 剩 20 條怎麼分、哪四處不照文檔數字做，寫在 `.uiux-win/改法評估-2026-11-01.md`。
+- 手感第 3 批（回饋系統，e0cb880）：#60/#65 `lib/toast.ts`＋`Toaster.tsx` 一套 toast（ToastStack 刪了）、#58 背景事件不彈、#28 文章頁頁尾拿掉、#32 問問跟捲＋焦點、#46 筆記面板 dialog＋焦點鎖定。
+- 剩 14 條怎麼分、哪四處不照文檔數字做，寫在 `.uiux-win/改法評估-2026-11-01.md`。
 - 多米已勾完技術選型六項（全「補」）。下面第 3、4、5 步已過時，直接看「下一步從哪繼續」的新版。
 > 同一天還有另一個 session（Domi Windows skill UI/UX，02:01–02:15）在同一資料夾跑 feel 線，多米在那邊定了「留 Tauri 逐項補」。開工前先 `ls -lt .uiux-win/04-互動`，確認沒人在寫。
 
@@ -54,12 +55,12 @@
 
 ## ⏭️ 下一步從哪繼續
 
-1. 讀 `.uiux-win/改法評估-2026-11-01.md` 第二節，第 3 批「回饋系統」：#60 新 `components/ui/Toaster.tsx` 掛 AppShell，六套 toast（harvest／notes／books／writing-styles／drafts／SSE 右上）收成一套：底中、最多疊 3、滑過暫停、`aria-live="polite"`、進場 167 ms 離場 83 ms；時長先沿用現值只收位置與疊數。#58 SSE 的「分析完成」「發現新連結」不彈。#65 role=status。#28 文章頁自動存檔不顯示頁尾。#32 問問跟捲＋焦點。#46 筆記面板焦點鎖定＋role=dialog＋關閉回 opener。
-2. 動到 10 個以上的檔，動前先 `git commit -m "backup before toaster unification"`（CLAUDE.md 規則 1）。
+1. 讀 `.uiux-win/改法評估-2026-11-01.md` 第二節，第 4 批「字與詞」：#39 草稿→文章全站換詞（程式內部 draft 不動；對照 `05-設計代號/詞彙表-暫定.md`）、#40 筆記面板狀態列只留「連結 N 則 · N 字」、#59 `Icon.tsx` 對照表補 pdf／text／youtube／image／podcast／key／smart_toy／build／title／arrow_outward 並把 key 做成型別、#53 只定 `--lh-read`／`--lh-ui` 兩個 token 填現值不改數字。
+2. 第 5 批零碎：#61、#41、#36、#33、#31、#55、#50、#37、#29、#30（#30 的 7 處 confirm 要改延後刪＋復原，單獨一個 commit）；順手把 `clusters/page.tsx` 與 `AnalysisDiagnostic.tsx` 的 toast 換成 `toast()`。
 3. `ls -lt .uiux-win/`，確認沒有別的 session 正在寫；要寫任何 `.uiux-win` 檔一律先讀再追加。
-4. 每批：`cd frontend && npx tsc --noEmit`，dev server 用 `.claude/launch.json` 的 frontend（第 3 批要看 toast 得連後端一起開，backend 設定也在 launch.json），別在 dev server 開著時跑 `next build`；一批一個 commit。
-5. 新的 CSS 約定：清單列用 `.row`、可滑過的鈕用 `.ui-hover`（inline 底色要寫 `backgroundColor` 不要寫 `background`，否則疊層被蓋掉）、小圖示鈕加 `.ui-hit`、層級用 `var(--z-modal)` 這組變數、Escape 用 `useEscape()`，別再各自掛 window 監聽。
-6. 多米在發行版要驗的四件沒變：拖 .md 進格子（#51）、Windows 文字大小 125%、系統深淺色即時切、release 啟動白幀。加一件：夜筍下每顆鈕的滑過看不看得見（#43、#61）。
+4. 每批：`cd frontend && npx tsc --noEmit`，dev server 用 `.claude/launch.json` 的 frontend／backend，別在 dev server 開著時跑 `next build`；一批一個 commit。
+5. 新的約定：任何訊息用 `toast(msg, { tone, action, duration, key })`（`lib/toast.ts`），不要再在頁面裡自己擺 fixed div；清單列用 `.row`、可滑過的鈕用 `.ui-hover`（inline 底色寫 `backgroundColor`）、小圖示鈕加 `.ui-hit`、層級用 `var(--z-*)`、Escape 用 `useEscape()`。
+6. 多米在發行版要驗的：拖 .md 進格子（#51）、Windows 文字大小 125%、系統深淺色即時切、release 啟動白幀、夜筍下每顆鈕的滑過（#43、#61）、問問長回答串流跟不跟捲（#32）、文章頁打字時版面還跳不跳（#28）。
 
 ## 🗑️ 這次會話的雜訊（下次別重新討論）
 
