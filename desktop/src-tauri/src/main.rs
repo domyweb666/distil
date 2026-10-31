@@ -179,7 +179,7 @@ fn main() {
                 let main_win = tauri::WebviewWindowBuilder::new(&handle, "main", tauri::WebviewUrl::External(url))
                     .title("筍記")
                     .inner_size(1360.0, 880.0)
-                    .min_inner_size(960.0, 640.0)
+                    .min_inner_size(480.0, 560.0)
                     .center()
                     .build();
                 if main_win.is_err() {

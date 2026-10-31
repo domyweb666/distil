@@ -3,81 +3,108 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { SystemStatusLight } from "./SystemStatusLight";
 import { Icon } from "@/components/ui/Icon";
+import { SystemStatusLight } from "./SystemStatusLight";
 
-/** Map design route-ids to Next.js path prefixes */
-const NAV_ALL = [
-  { id: "notes",  href: "/notes",   icon: "inventory_2",  label: "筆記"    },
-  { id: "write",  href: "/write",   icon: "edit_square",  label: "主題寫作" },
-  { id: "drafts", href: "/drafts",  icon: "auto_stories", label: "草稿"    },
-  { id: "map",    href: "/map",     icon: "map",          label: "地圖"    },
-  { id: "chat",   href: "/chat",    icon: "chat",         label: "AI 對話" },
+/**
+ * 筍記導覽：照筍的生長順序排——收成（長出來的文章）、種下（丟筆記）、長出（主題）、問問（AI 對話）。
+ * 1008 epx 以上顯示字；以下收成 56 epx 圖示欄，最窄 480 還塞得下。快捷鍵寫在慢路旁邊（Ctrl+1–4）。
+ */
+export const NAV_ALL = [
+  { id: "harvest", href: "/harvest", icon: "auto_stories", label: "收成", key: "1" },
+  { id: "notes",   href: "/notes",   icon: "sprout",       label: "種下", key: "2" },
+  { id: "map",     href: "/map",     icon: "hub",          label: "長出", key: "3" },
+  { id: "chat",    href: "/chat",    icon: "chat",         label: "問問", key: "4" },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
+  if (href === "/harvest") return pathname === "/" || pathname.startsWith("/harvest") || pathname.startsWith("/drafts");
   return pathname.startsWith(href);
 }
 
-/** 導覽列（icon + 文字）。active 時整列填墨色底。 */
 function NavRow({
-  href, icon, label, active,
-}: { href: string; icon: string; label: string; active: boolean }) {
+  href, icon, label, active, shortcut, onClick,
+}: { href: string; icon: string; label: string; active: boolean; shortcut?: string; onClick?: () => void }) {
+  const title = shortcut ? `${label}　Ctrl+${shortcut}` : label;
   return (
     <Link
       href={href}
-      aria-label={label}
+      aria-label={title}
+      title={title}
       aria-current={active ? "page" : undefined}
-      className="flex items-center gap-3 h-10 px-3 rounded-xl transition-colors"
+      onClick={onClick}
+      className="flex items-center gap-3 h-10 rounded-xl transition-colors justify-center nav:justify-start px-0 nav:px-3 nav-row"
       style={{
-        background: active ? "var(--ink)" : "transparent",
-        color: active ? "var(--paper)" : "var(--ink-2)",
+        background: active ? "var(--accent-soft)" : "transparent",
+        color: active ? "var(--accent-ink)" : "var(--ink-2)",
         textDecoration: "none",
+        fontWeight: active ? 700 : 500,
       }}
     >
-      <Icon name={icon} className={" shrink-0" + (active ? "" : "")} filled style={{ fontSize: 20 }} />
-      <span className="text-[13.5px] font-medium">{label}</span>
+      <Icon name={icon} size={20} />
+      <span className="hidden nav:inline text-[14px]">{label}</span>
+      {shortcut && (
+        <span className="hidden nav:inline ml-auto text-[11px] font-medium" style={{ color: "var(--ink-4)" }}>
+          Ctrl {shortcut}
+        </span>
+      )}
     </Link>
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const pathname = usePathname();
 
   return (
     <aside
       aria-label="主要導覽"
-      className="fixed left-0 top-0 h-full w-[200px] flex flex-col py-6 px-3 gap-1 z-50"
-      style={{ background: "transparent" }}
+      className="fixed left-0 top-0 h-full w-[56px] nav:w-[220px] flex flex-col py-4 nav:py-6 px-2 nav:px-3 gap-1 z-50"
+      style={{
+        background: "var(--sidebar)",
+        backdropFilter: "blur(18px)",
+        WebkitBackdropFilter: "blur(18px)",
+        borderRight: "1px solid var(--line-2)",
+      }}
     >
       {/* Brand */}
       <Link
-        href="/notes"
-        aria-label="Distil 首頁"
-        className="flex items-center gap-2.5 px-2 h-10 mb-4"
+        href="/harvest"
+        aria-label="筍記 首頁"
+        className="flex items-center gap-2.5 h-10 mb-3 justify-center nav:justify-start nav:px-2"
         style={{ textDecoration: "none" }}
       >
-        <span className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
-          <Image src="/distil-mark.svg" alt="" width={36} height={36} className="object-contain" />
+        <span className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0">
+          <Image src="/sunji-mark.svg" alt="" width={32} height={32} className="object-contain" />
         </span>
-        <span className="font-serif" style={{ fontSize: 18, color: "var(--ink)", letterSpacing: "-0.01em" }}>Distil</span>
+        <span className="hidden nav:inline" style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)" }}>筍記</span>
       </Link>
 
-      {/* Nav items */}
-      {NAV_ALL.map(({ href, icon, label }) => (
-        <NavRow key={href} href={href} icon={icon} label={label} active={isActive(pathname, href)} />
+      {/* 搜尋：窄時只剩圖示，寬時是一顆帶快捷鍵的按鈕 */}
+      <button
+        type="button"
+        onClick={onSearch}
+        aria-label="搜尋　Ctrl+K"
+        title="搜尋　Ctrl+K"
+        className="flex items-center gap-3 h-10 rounded-xl mb-2 justify-center nav:justify-start px-0 nav:px-3 transition-colors"
+        style={{ background: "var(--paper)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
+      >
+        <Icon name="search" size={18} />
+        <span className="hidden nav:inline text-[13px] flex-1 text-left">搜尋</span>
+        <span className="hidden nav:inline text-[11px]" style={{ color: "var(--ink-4)" }}>Ctrl K</span>
+      </button>
+
+      {NAV_ALL.map(({ href, icon, label, key }) => (
+        <NavRow key={href} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} />
       ))}
 
       <div className="flex-1" />
 
-      {/* Footer: 狀態燈 + 設定 + 使用者 */}
       <div className="flex flex-col gap-1 pt-2" style={{ borderTop: "1px solid var(--line)" }}>
-        <div className="flex items-center gap-2 px-1">
+        <div className="flex items-center gap-2 justify-center nav:justify-start nav:px-1">
           <SystemStatusLight />
-          <span className="text-[12px]" style={{ color: "var(--ink-4)" }}>系統狀態</span>
+          <span className="hidden nav:inline text-[12px]" style={{ color: "var(--ink-4)" }}>系統狀態</span>
         </div>
-
         <NavRow href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} />
       </div>
     </aside>

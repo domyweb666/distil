@@ -96,9 +96,8 @@ body {
   letter-spacing: -0.003em;
 }
 
-/* Default page padding so the fixed top search pill (56px tall incl. margin) doesn't overlap. */
 main[data-layout="with-pill"] {
-  padding-top: 76px;
+  padding-top: 0;
 }
 
 .font-serif {

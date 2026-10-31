@@ -17,6 +17,12 @@ const config: Config = {
   darkMode: ["class", '[data-palette="nocturne"]'],
   theme: {
     extend: {
+      screens: {
+        // 側欄從圖示欄變成帶字：對應 Windows 版面分界 1008 epx（W2-4）
+        nav: "1008px",
+        // 640 以下：單欄版面
+        mid: "641px",
+      },
       colors: {
         canvas: ink("canvas"),
         "canvas-dim": ink("canvas-dim"),
