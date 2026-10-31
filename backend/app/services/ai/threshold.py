@@ -37,7 +37,10 @@ async def assign_cluster_and_check_threshold(db: AsyncSession, note: Note):
         logger.info("🎉 叢集 %s 達到門檻！進入靜默期，等待自動合併成草稿...", cluster.id[:8])
 
     # Auto-name the cluster once it has ≥ 3 notes and no name yet
-    if not cluster.name:
+    # 跟 supercluster worker 的自動命名用同一個開關（2026-11-01）：文章早已全走 Leiden，
+    # 舊叢集的名字沒有人讀；以前這裡不看開關，每次大量匯入都會在背景替用不到的叢集燒命名費。
+    # 沒命名的叢集也不會被指派進領域（assign_to_supercluster 只收 name IS NOT NULL），所以整條就安靜了。
+    if settings.auto_cluster_maintenance and not cluster.name:
         note_count_row = (await db.execute(
             select(func.count()).select_from(TopicClusterNote)
             .where(TopicClusterNote.cluster_id == cluster.id)
