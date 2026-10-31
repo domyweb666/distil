@@ -74,7 +74,7 @@ export default function GuidePage() {
       <Section label="這個工具在幹嘛">
         <div className="paper rounded-2xl px-5 py-4">
           <p className="text-[13.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
-            Distil 幫你把散在各處的筆記變成能用的東西。你把資料丟進來，它自己讀懂內容、自動歸類、把講同一件事的筆記接起來；等某個主題累積得夠多，它會直接幫你生一篇草稿。你要做的只有兩件事：把東西丟進來，然後偶爾回來看它整理成什麼。
+            筍記幫你把散在各處的筆記變成能用的東西。你把資料丟進來，它自己讀懂內容、自動歸類、把講同一件事的筆記接起來；等某個主題累積得夠多，它會直接幫你生一篇草稿。你要做的只有兩件事：把東西丟進來，然後偶爾回來看它整理成什麼。
           </p>
         </div>
       </Section>

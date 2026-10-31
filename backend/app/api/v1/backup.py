@@ -127,7 +127,7 @@ def _validate_and_extract(zip_tmp: Path, workdir: Path) -> tuple[Path, Path | No
     with zf:
         names = zf.namelist()
         if "ainote.db" not in names:
-            raise HTTPException(status_code=400, detail="zip 裡沒有 ainote.db，不是 Distil 的備份檔")
+            raise HTTPException(status_code=400, detail="zip 裡沒有 ainote.db，不是筍記的備份檔")
 
         restore_dir = workdir / "restore"
         restore_dir.mkdir()
@@ -148,7 +148,7 @@ def _validate_and_extract(zip_tmp: Path, workdir: Path) -> tuple[Path, Path | No
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='notes'"
             ).fetchone()
             if not has_notes:
-                raise HTTPException(status_code=400, detail="備份的資料庫裡沒有 notes 表，不是 Distil 的資料")
+                raise HTTPException(status_code=400, detail="備份的資料庫裡沒有 notes 表，不是筍記的資料")
         finally:
             conn.close()
 

@@ -34,9 +34,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Distil",
-  description: "Notes in. Essays out. AI 幫你蒸餾筆記成觀點。",
-  icons: { icon: "/distil-mark.svg" },
+  title: "筍記",
+  description: "筆記丟進來，文章長出來。",
+  icons: { icon: "/sunji-mark.svg" },
 };
 
 export default function RootLayout({

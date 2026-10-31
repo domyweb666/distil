@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Distil", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="筍記 (Distil)", version="2.0.0", lifespan=lifespan)
 
 # 本機前端（任意埠）與 Chrome 擴充功能的合法來源。CORS 與 drive-by 防護共用此規則。
 _ALLOWED_ORIGIN_RE = re.compile(

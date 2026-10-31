@@ -166,7 +166,7 @@ function ClipperCard() {
         <div className="flex-1">
           <div className="text-[14px] font-medium" style={{ color: "var(--ink)" }}>Chrome 剪藏外掛</div>
           <div className="text-[12.5px] mt-0.5" style={{ color: "var(--ink-3)" }}>
-            在網頁上劃線右鍵就存進筆記庫。Distil 沒開也能先存，開了自動補匯入。
+            在網頁上劃線右鍵就存進筆記庫。筍記沒開也能先存，開了自動補匯入。
           </div>
         </div>
         <Icon name="chevron_right" className="shrink-0"
@@ -181,7 +181,7 @@ function ClipperCard() {
           <ol className="mt-3 space-y-2 text-[12.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
             <li>1. 網址列輸入 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome://extensions</code>（不能從這裡自動跳，請自己貼上）</li>
             <li>2. 打開右上角「開發人員模式」</li>
-            <li>3. 點「載入未封裝項目」，選你存放 Distil 專案資料夾裡的 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome-extension</code> 子資料夾</li>
+            <li>3. 點「載入未封裝項目」，選你存放筍記專案資料夾裡的 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome-extension</code> 子資料夾</li>
           </ol>
           <div className="mt-3 flex items-center gap-2">
             <code
@@ -200,7 +200,7 @@ function ClipperCard() {
             </button>
           </div>
           <div className="text-[11.5px] mt-3" style={{ color: "var(--ink-3)" }}>
-            載入後在任何網頁選一段文字 → 右鍵「存到 Distil」。第一次會自動把後端設成
+            載入後在任何網頁選一段文字 → 右鍵「存到筍記」。第一次會自動把後端設成
             <code className="font-mono mx-1">http://127.0.0.1:8000</code>，要改點外掛圖示。
           </div>
         </div>
@@ -892,7 +892,7 @@ export default function SettingsPage() {
 
             {aiMode !== "api" && (
               <p className="mt-2.5 text-[11.5px]" style={{ color: "var(--ink-4)" }}>
-                測到失敗？先確認 CLI 已登入；如果剛安裝完，請把 Distil 關掉重開，讓後端重新讀取 PATH。
+                測到失敗？先確認 CLI 已登入；如果剛安裝完，請把筍記關掉重開，讓後端重新讀取 PATH。
               </p>
             )}
           </div>
@@ -1313,7 +1313,7 @@ export default function SettingsPage() {
           >
             <div>
               <div className="font-serif font-medium text-[14px] mb-0.5">聯絡作者多米</div>
-              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Distil 是多米做的。有問題或想回報，來這裡找我。</div>
+              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>筍記是多米做的。有問題或想回報，來這裡找我。</div>
             </div>
             <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ink-4)" }} />
           </a>
@@ -1326,7 +1326,7 @@ export default function SettingsPage() {
           >
             <div>
               <div className="font-serif font-medium text-[14px] mb-0.5">請多米喝杯咖啡 ☕</div>
-              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>覺得 Distil 好用？請多米喝杯咖啡，支持它繼續做下去。</div>
+              <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>覺得筍記好用？請多米喝杯咖啡，支持它繼續做下去。</div>
             </div>
             <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ink-4)" }} />
           </a>

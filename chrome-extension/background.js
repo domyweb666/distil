@@ -80,7 +80,7 @@ async function flushQueue(reason) {
       (data.skipped ?? 0) ? `略過無效 ${data.skipped}` : "",
     ].filter(Boolean).join("、");
     notify(
-      "✅ 已補匯入 Distil",
+      "✅ 已補匯入筍記",
       `暫存的 ${snapshot.length} 則已沖出，新增 ${created} 則${extra ? `（${extra}）` : ""}`
     );
   } catch (err) {
@@ -94,7 +94,7 @@ async function flushQueue(reason) {
 chrome.runtime.onInstalled.addListener(async () => {
   chrome.contextMenus.create({
     id: MENU_ID,
-    title: "存到 Distil",
+    title: "存到筍記",
     contexts: ["selection"],
   });
   const { backendUrl } = await chrome.storage.sync.get("backendUrl");
@@ -141,7 +141,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (res.status === 201) {
       const data = await res.json().catch(() => ({}));
       const preview = (data.title || data.summary || text).slice(0, 60);
-      notify("✅ 已存入 Distil", preview);
+      notify("✅ 已存入筍記", preview);
       flushQueue("after-clip"); // Distil 確定活著，順手把先前積的一起沖掉
       return;
     }
@@ -160,7 +160,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     await enqueue(payload);
     const n = (await getQueue()).length;
     notify(
-      "📦 已暫存，等 Distil 開機",
+      "📦 已暫存，等筍記開機",
       `Distil 目前沒開，這則先存進暫存區（累積 ${n} 則）。下次你打開 Distil 會自動補匯入。`
     );
     console.error("[Distil Clipper]", err);

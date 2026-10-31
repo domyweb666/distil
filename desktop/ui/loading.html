@@ -2,23 +2,19 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
-<title>Distil</title>
+<title>筍記</title>
 <style>
   html, body { margin: 0; height: 100%; }
   body {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 18px; background: #1e293b; color: #faf7f0;
+    gap: 18px; background: #faf8f1; color: #1d1d1b;
     font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
     user-select: none; cursor: default;
   }
-  .mark {
-    width: 72px; height: 72px; border-radius: 18px; background: #faf7f0;
-    color: #1e293b; font-size: 44px; font-weight: 700;
-    display: flex; align-items: center; justify-content: center;
-  }
+  .mark { width: 72px; height: 72px; }
   .spin {
     width: 26px; height: 26px; border-radius: 50%;
-    border: 3px solid rgba(250,247,240,.25); border-top-color: #faf7f0;
+    border: 3px solid rgba(74,122,31,.2); border-top-color: #4a7a1f;
     animation: r 0.9s linear infinite;
   }
   @keyframes r { to { transform: rotate(360deg); } }
@@ -26,8 +22,8 @@
 </style>
 </head>
 <body>
-  <div class="mark">D</div>
+  <svg class="mark" viewBox="0 0 120 120" aria-label="筍記"><rect width="120" height="120" rx="28" fill="#eaf1dc"/><path d="M60 14 C52.5 29 47 46 47 65 L73 65 C73 46 67.5 29 60 14 Z" fill="#7fa83f"/><path d="M60 37 C45 52 36 69 36 88 Q36 103 51 105 L60 105 Z" fill="#c99a52"/><path d="M60 37 C75 52 84 69 84 88 Q84 103 69 105 L60 105 Z" fill="#b5833d"/><path d="M60 58 C50.5 69.5 45 81 45 94 Q46.5 105 60 105 Q73.5 105 75 94 C75 81 69.5 69.5 60 58 Z" fill="#e3c58a"/></svg>
   <div class="spin"></div>
-  <div class="hint">正在啟動你的知識庫⋯（第一次開啟約需 10–30 秒）</div>
+  <div class="hint">筍記正在醒來⋯（第一次開啟約需 10–30 秒）</div>
 </body>
 </html>
