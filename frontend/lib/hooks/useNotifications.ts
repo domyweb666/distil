@@ -86,5 +86,12 @@ export function useNotifications() {
   const dismissArticleReady = useCallback(() => setArticleReadyDraft(null), []);
   const dismissToast = useCallback((id: string) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
 
-  return { toasts, articleReadyDraft, dismissArticleReady, dismissToast };
+  /** app 自己要說一句話（例如 Ctrl+S 的「已儲存」）：同型別只留一則，2.5 秒自己收 */
+  const notify = useCallback((message: string) => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts((prev) => [...prev.filter((t) => t.type !== "local").slice(-4), { id, type: "local", message, payload: {} }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 2500);
+  }, []);
+
+  return { toasts, articleReadyDraft, dismissArticleReady, dismissToast, notify };
 }

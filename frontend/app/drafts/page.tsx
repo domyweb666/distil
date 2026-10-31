@@ -1354,6 +1354,12 @@ export default function DraftsPage() {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [toggleSelToolbar, selToolbarOpen]);
+  // Ctrl+S（AppShell 攔下瀏覽器的「另存網頁」後廣播）：排隊中的自動存檔立刻寫回
+  useEffect(() => {
+    const h = () => autosaveRef.current?.flush();
+    window.addEventListener("sunji:save", h);
+    return () => window.removeEventListener("sunji:save", h);
+  }, []);
 
   // 底部「問這篇文章」：送出就打開右欄並把問題交給寫作夥伴
   const [askDraftText, setAskDraftText] = useState("");
