@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>書</title><link rel="stylesheet" href="wire.css">
+<style>
+.md{flex:1;display:flex;min-height:0}
+.lst{width:300px;flex:none;border-right:1px solid #ccc;padding:16px;overflow:auto}
+.lst .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.lst .b{border:1px solid #ccc;border-radius:10px;padding:12px;margin-bottom:8px;min-height:56px}
+.det{flex:1;min-width:0;padding:24px 32px;overflow:auto}
+.det .empty{height:100%;display:flex;align-items:center;justify-content:center;color:#777}
+.back{display:none}
+@media (max-width:640px){
+  .lst{width:100%;border:0}
+  .det{display:none}
+  body.detail .lst{display:none}
+  body.detail .det{display:block;padding:16px 20px}
+  .back{display:inline-flex}
+}
+</style></head><body class="">
+<div class="titlebar"><span>筍記</span><span class="drag"></span><span class="sys"><span>— 系統</span><span>□ 系統</span><span>✕ 系統</span></span></div>
+<div class="app">
+<aside aria-label="主要導覽">
+  <div class="row hit"><span class="ico">筍</span><span class="lbl">筍記</span></div>
+  <div class="row hit" style="border:1px solid #999;background:#fff"><span class="ico">Q</span><span class="lbl">搜尋</span><span class="key">Ctrl K</span></div>
+  <div class="row on hit"><span class="ico">收</span><span class="lbl">收成</span><span class="key">Ctrl 1</span></div>
+  <div class="row hit"><span class="ico">種</span><span class="lbl">種下</span><span class="key">Ctrl 2</span></div>
+  <div class="row hit"><span class="ico">長</span><span class="lbl">長出</span><span class="key">Ctrl 3</span></div>
+  <div class="row hit"><span class="ico">問</span><span class="lbl">問問</span><span class="key">Ctrl 4</span></div>
+  <div class="spacer"></div>
+  <div class="row"><span class="ico">●</span><span class="lbl muted">系統狀態</span></div>
+  <div class="row hit"><span class="ico">設</span><span class="lbl">設定</span></div>
+</aside>
+<main>
+<div class="md">
+  <div class="lst">
+    <div class="h"><b style="font-size:18px">書</b><a class="btn primary hit">＋ 新書 <span class="cmd" style="color:#222">新書（開對話框選領域）</span></a></div>
+    <div class="b hit"><b>看清自己這件事</b><br><span class="muted">可編輯　14/15 章完成　　3 個月前</span></div>
+    <div class="b hit"><b>問對問題</b><br><span class="muted">可編輯　13/13 章完成　　3 個月前</span></div>
+    <div class="b hit"><b>先成為專業人士</b><br><span class="muted">可編輯　15/15 章完成　　3 個月前</span></div>
+    <div class="b hit"><b>戰略的主語搞錯了：企業為什麼存在，誰說了算</b><br><span class="muted">可編輯　14/14 章完成　　3 個月前</span></div>
+  </div>
+  <div class="det">
+    <a class="btn back hit" onclick="document.body.classList.remove('detail')">← 書 <span class="cmd">返回清單（只在 ≤640）</span></a>
+    <div class="empty">選一本書，或按「新書」開始<br><span class="muted">（這行現在在 DOM 裡但畫面看不到，審查 #8）</span></div>
+  </div>
+</div>
+</main>
+</div>
+<div class="note" onclick="this.classList.add('off')">書：≥641 主從（清單 300 ＋ 詳情）；≤640 清單與詳情互切，詳情頂端有「← 書」返回鍵（左上、不隱藏）。點清單任一本＝切到詳情。<button onclick="document.body.classList.toggle('detail')">切換 ≤640 的詳情狀態</button></div>
+</body></html>

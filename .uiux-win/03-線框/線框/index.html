@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>線框 寬度檢視器</title>
+<style>
+body{margin:0;font:13px/1.4 "Segoe UI","Noto Sans TC",sans-serif;background:#ddd;color:#222}
+.bar{position:sticky;top:0;background:#fff;border-bottom:1px solid #aaa;padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:2}
+.bar a{padding:4px 8px;border:1px solid #888;border-radius:6px;background:#f4f4f4;text-decoration:none;color:#222}
+.bar a.on{background:#333;color:#fff}
+.grid{display:flex;gap:16px;padding:16px;align-items:flex-start;overflow:auto}
+.f{flex:none}
+.f .l{font-size:12px;margin-bottom:4px;color:#444}
+iframe{border:1px solid #666;background:#fff;display:block}
+</style></head><body>
+<div class="bar">
+  <b>線框</b>
+  <a href="#收成-A" data-f="收成-A.html">收成 A 格子在頂</a>
+  <a href="#收成-B" data-f="收成-B.html">收成 B 底欄常駐</a>
+  <a href="#收成-C" data-f="收成-C.html">收成 C 按鈕開面板</a>
+  <a href="#問問" data-f="問問.html">問問</a>
+  <a href="#書" data-f="書.html">書</a>
+  <a href="#筆記詳情" data-f="筆記詳情.html">筆記詳情</a>
+  <span style="margin-left:auto;color:#666">四個寬度並排是查漏用；真的判斷要把單張開在可拖的視窗裡拖。</span>
+</div>
+<div class="grid" id="g"></div>
+<script>
+const W=[["大 1360×880",1360,880],["中 820×880",820,880],["小 600×700",600,700],["最窄 480×560",480,560]];
+function load(f){document.querySelectorAll('.bar a').forEach(a=>a.classList.toggle('on',a.dataset.f===f));
+ const g=document.getElementById('g');g.innerHTML='';
+ for(const [l,w,h] of W){const d=document.createElement('div');d.className='f';d.innerHTML=`<div class="l">${l}　<a href="${f}" target="_blank">單張開新視窗</a></div><iframe src="${f}" width="${w}" height="${h}"></iframe>`;g.appendChild(d);}}
+document.querySelectorAll('.bar a').forEach(a=>a.onclick=e=>{e.preventDefault();location.hash=a.hash;load(a.dataset.f)});
+const h=decodeURIComponent(location.hash.slice(1));load((h?h:'收成-A')+'.html');
+</script>
+</body></html>

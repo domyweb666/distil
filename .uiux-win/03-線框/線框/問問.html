@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>問問</title><link rel="stylesheet" href="wire.css">
+<style>
+.chat{flex:1;display:flex;min-height:0}
+.hist{width:220px;flex:none;border-right:1px solid #ccc;padding:16px 12px;display:none;flex-direction:column;gap:8px}
+.hist .item{border:1px solid #ccc;border-radius:8px;padding:10px;min-height:48px}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0}
+.pane .top{height:44px;border-bottom:1px solid #ccc;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:12px;color:#555;white-space:nowrap;overflow:hidden}
+.pane .msgs{flex:1;overflow:auto;padding:24px 16px;max-width:640px;width:100%;margin:0 auto}
+.bubble{border:1px solid #bbb;border-radius:12px;padding:12px 14px;margin-bottom:16px}
+.sugg{display:grid;grid-template-columns:1fr;gap:10px}
+.sugg div{border:1px solid #bbb;border-radius:10px;padding:12px;min-height:48px}
+.compose{border-top:1px solid #ccc;padding:12px 16px}
+.compose .box{display:flex;gap:10px;border:1px solid #999;border-radius:12px;padding:8px 12px;min-height:56px}
+.compose textarea{flex:1;border:0;font:inherit;resize:none}
+.compose .send{width:40px;height:40px;border:1px solid #777;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center}
+.histbtn{display:inline-flex}
+@media (min-width:641px){.hist{display:flex}.histbtn{display:none}.sugg{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<div class="titlebar"><span>筍記</span><span class="drag"></span><span class="sys"><span>— 系統</span><span>□ 系統</span><span>✕ 系統</span></span></div>
+<div class="app">
+<aside aria-label="主要導覽">
+  <div class="row hit"><span class="ico">筍</span><span class="lbl">筍記</span></div>
+  <div class="row hit" style="border:1px solid #999;background:#fff"><span class="ico">Q</span><span class="lbl">搜尋</span><span class="key">Ctrl K</span></div>
+  <div class="row hit"><span class="ico">收</span><span class="lbl">收成</span><span class="key">Ctrl 1</span></div>
+  <div class="row hit"><span class="ico">種</span><span class="lbl">種下</span><span class="key">Ctrl 2</span></div>
+  <div class="row hit"><span class="ico">長</span><span class="lbl">長出</span><span class="key">Ctrl 3</span></div>
+  <div class="row on hit"><span class="ico">問</span><span class="lbl">問問</span><span class="key">Ctrl 4</span></div>
+  <div class="spacer"></div>
+  <div class="row"><span class="ico">●</span><span class="lbl muted">系統狀態</span></div>
+  <div class="row hit"><span class="ico">設</span><span class="lbl">設定</span></div>
+</aside>
+<main>
+<div class="chat">
+  <div class="hist">
+    <a class="btn hit">＋ 新對話 <span class="cmd">新對話</span></a>
+    <div class="muted">歷史</div>
+    <div class="item hit"><b>新對話</b><br><span class="muted">剛剛</span> <span class="cmd">開啟對話</span> <span class="cmd">刪除這段對話（× 在列尾）</span></div>
+  </div>
+  <div class="pane">
+    <div class="top">
+      <a class="btn histbtn hit" style="min-height:32px;padding:0 10px">☰ 歷史 <span class="cmd">開歷史抽屜（≤640 才出現）</span></a>
+      <span>與你的知識庫對話</span><span>・</span><span>13,389 則已索引</span>
+    </div>
+    <div class="msgs">
+      <div class="bubble">你好，我是你的知識庫助手。你的 13,389 則筆記都在我的索引裡。問我任何問題，我會從裡面找出最相關的幾則來回答。</div>
+      <div class="muted" style="margin-bottom:8px">試試看</div>
+      <div class="sugg">
+        <div class="hit">最近我在想哪些重複出現的主題？</div>
+        <div class="hit">哪些筆記互相矛盾，我應該重新審視？</div>
+        <div class="hit">根據我的筆記，有什麼我應該深入研究的？</div>
+        <div class="hit">幫我把最近的筆記整理成一個知識摘要</div>
+      </div>
+    </div>
+    <div class="compose">
+      <div class="box hit"><textarea autofocus placeholder="問關於你的知識庫的任何問題⋯"></textarea><div class="send hit">↑ <span class="cmd">問問題</span></div></div>
+      <div class="muted" style="margin-top:4px">↵ 送出 ・ Shift+↵ 換行 ・ Esc 停止生成</div>
+    </div>
+  </div>
+</div>
+</main>
+</div>
+<div class="note" onclick="this.classList.add('off')">問問：≥641 兩欄（歷史 220 ＋ 對話）；≤640 一欄，歷史收成頂列的「☰ 歷史」按鈕開抽屜。標題列一行，塞不下就截「問知識庫」。</div>
+</body></html>

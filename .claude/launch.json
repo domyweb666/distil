@@ -4,16 +4,35 @@
     {
       "name": "backend",
       "runtimeExecutable": ".venv/Scripts/python",
-      "runtimeArgs": ["-X", "utf8", "run_dev.py"],
+      "runtimeArgs": [
+        "-X",
+        "utf8",
+        "run_dev.py"
+      ],
       "cwd": "backend",
       "port": 8000
     },
     {
       "name": "frontend",
       "runtimeExecutable": "C:\\Windows\\System32\\cmd.exe",
-      "runtimeArgs": ["/c", "set PATH=C:\\Program Files\\nodejs;%PATH%&&npm run dev"],
+      "runtimeArgs": [
+        "/c",
+        "set PATH=C:\\Program Files\\nodejs;%PATH%&&npm run dev"
+      ],
       "cwd": "frontend",
       "port": 3200
+    },
+    {
+      "name": "wireframes",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--directory",
+        ".uiux-win/03-\u7dda\u6846/\u7dda\u6846"
+      ],
+      "port": 8765
     }
   ]
 }

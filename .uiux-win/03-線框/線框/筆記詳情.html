@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>筆記詳情</title><link rel="stylesheet" href="wire.css">
+<style>
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;padding:16px}
+.panel{background:#fff;border:1px solid #777;border-radius:12px;width:min(720px,100%);max-height:100%;overflow:auto;padding:20px 24px;display:flex;flex-direction:column;gap:12px}
+.panel .top{display:flex;justify-content:space-between;align-items:center}
+.panel .top .x{width:40px;height:40px;border:1px solid #777;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.meta{border:1px solid #ddd;border-radius:8px;padding:8px 12px;font-size:12px;color:#555;display:flex;gap:16px;flex-wrap:wrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.acts .gap{flex:1;min-width:24px}
+.ghost{position:absolute;inset:0;padding:24px 32px;color:#bbb}
+</style></head><body>
+<div class="titlebar"><span>筍記</span><span class="drag"></span><span class="sys"><span>— 系統</span><span>□ 系統</span><span>✕ 系統</span></span></div>
+<div class="app">
+<aside aria-label="主要導覽">
+  <div class="row hit"><span class="ico">筍</span><span class="lbl">筍記</span></div>
+  <div class="row hit" style="border:1px solid #999;background:#fff"><span class="ico">Q</span><span class="lbl">搜尋</span><span class="key">Ctrl K</span></div>
+  <div class="row hit"><span class="ico">收</span><span class="lbl">收成</span><span class="key">Ctrl 1</span></div>
+  <div class="row on hit"><span class="ico">種</span><span class="lbl">種下</span><span class="key">Ctrl 2</span></div>
+  <div class="row hit"><span class="ico">長</span><span class="lbl">長出</span><span class="key">Ctrl 3</span></div>
+  <div class="row hit"><span class="ico">問</span><span class="lbl">問問</span><span class="key">Ctrl 4</span></div>
+  <div class="spacer"></div>
+  <div class="row"><span class="ico">●</span><span class="lbl muted">系統狀態</span></div>
+  <div class="row hit"><span class="ico">設</span><span class="lbl">設定</span></div>
+</aside>
+<main>
+<div class="ghost"><div>13,483 則，全部分析完成</div><h1 style="color:#bbb">種下</h1><div>（底下清單，面板開著時焦點鎖在面板內，Esc 回到剛才那一列）</div></div>
+<div class="scrim">
+  <div class="panel" role="dialog" aria-modal="true">
+    <div class="top"><span class="muted">3 個月前</span><span style="display:flex;gap:6px"><span class="x hit" title="放大">⤢ <span class="cmd">放大</span></span><span class="x hit" title="關閉">✕ <span class="cmd">關閉 Esc</span></span></span></div>
+    <div class="meta"><span>文字清理：是</span><span>向量：已向量化</span><span>連結：8 則</span><span>字數：165</span></div>
+    <h1 style="font-size:20px;margin:0">身份與環境如何塑造你的習慣</h1>
+    <div class="muted" style="font-style:italic">一個人的習慣形成，不靠意志力而靠身份認同、價值觀、情緒與環境的系統互動。因此改變行為應著手於調整身份或環境結構，而非單純加強自律。</div>
+    <div>身份認同決定你願意採納什麼價值觀（「我是一個創作者」會讓你重視原創性）。價值觀決定你的信念和情緒反應的方向（重視自主的人，被命令時會本能抗拒）。情緒是內在訊號，告訴你現在的處境和你的價值觀／信念匹不匹配。系統／環境是外部結構（你的房間擺設、你身邊的人、你手機桌面），它在你不用意志力的時候默默推動你。</div>
+    <div class="muted">相關筆記 <span class="cmd">重新搜尋</span></div>
+    <div class="muted">尚未發現相關筆記。</div>
+    <div class="acts">
+      <a class="btn hit">編輯 <span class="cmd">編輯筆記</span></a>
+      <a class="btn primary hit">問 AI 關於這則 <span class="cmd" style="color:#222">問 AI</span></a>
+      <a class="btn hit">清理文字 <span class="cmd">清理文字</span></a>
+      <span class="gap"></span>
+      <a class="btn hit">⋯ 更多 <span class="cmd">重新分析、刪除（延後刪＋復原）</span></a>
+    </div>
+  </div>
+</div>
+</main>
+</div>
+<div class="note" onclick="this.classList.add('off')">筆記詳情：模態面板，寬 ≤720。刪除與重新分析從底排移進「⋯ 更多」，跟常用三顆隔開（審查 #16）。≤640 面板滿版、按鈕換行。</div>
+</body></html>
