@@ -4,13 +4,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import ImportPanel from "@/components/import/ImportPanel";
 import { Icon } from "@/components/ui/Icon";
+import { api } from "@/lib/api";
+import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
 
 /* ─── Design system ─────────────────────────────────────────── */
-type Palette = "sanctuary" | "nocturne";
-
-const PALETTES: { k: Palette; label: string; desc: string; bg: string; ink: string }[] = [
-  { k: "sanctuary", label: "筍肉", desc: "象牙白底、筍尖綠", bg: "#faf8f1", ink: "#1d1d1b" },
-  { k: "nocturne",  label: "夜筍", desc: "深色底、嫩綠強調", bg: "#16170f", ink: "#ece8dc" },
+// 色調三選一，預設跟系統（Windows 設定 → 個人化 → 色彩）；存在後端 config.json 的 ui_theme
+const THEMES: { k: Theme; label: string; desc: string; bg: string; ink: string }[] = [
+  { k: "system", label: "跟系統", desc: "Windows 切深色就跟著切", bg: "linear-gradient(135deg, #faf8f1 50%, #16170f 50%)", ink: "#4a7a1f" },
+  { k: "light",  label: "筍肉", desc: "象牙白底、筍尖綠", bg: "#faf8f1", ink: "#1d1d1b" },
+  { k: "dark",   label: "夜筍", desc: "深色底、嫩綠強調", bg: "#16170f", ink: "#ece8dc" },
 ];
 
 /* 文章長度快捷 */
@@ -308,7 +310,8 @@ function BackupCard() {
 /* ─── Main page ─────────────────────────────────────────────── */
 export default function SettingsPage() {
   /* Design prefs */
-  const [palette, setPalette] = useState<Palette>("sanctuary");
+  const [theme, setTheme] = useState<Theme>("system");
+  const [themeError, setThemeError] = useState("");
 
   /* Backend settings */
   const [settings, setSettings] = useState<SettingsData | null>(null);
@@ -356,10 +359,12 @@ export default function SettingsPage() {
   const [detectResult, setDetectResult] = useState<{ ok: boolean; msg: string; models: string[] } | null>(null);
   const [npmCopied, setNpmCopied] = useState(false);
 
-  /* Load design prefs */
+  /* Load design prefs：先用快取讓格子不跳，再以後端為準 */
   useEffect(() => {
-    const p = localStorage.getItem("palette");
-    if (p === "sanctuary" || p === "nocturne") setPalette(p);
+    setTheme(readCachedTheme());
+    api.settings.get()
+      .then((s) => { if (isTheme(s.ui_theme)) { setTheme(s.ui_theme); applyTheme(s.ui_theme); } })
+      .catch(() => { /* 後端沒醒就維持快取 */ });
   }, []);
 
   /* Load backend settings */
@@ -403,10 +408,11 @@ export default function SettingsPage() {
       });
   }, []);
 
-  const applyPalette = (p: Palette) => {
-    setPalette(p);
-    localStorage.setItem("palette", p);
-    document.documentElement.setAttribute("data-palette", p);
+  const pickTheme = (t: Theme) => {
+    setTheme(t);
+    applyTheme(t);  // 立刻換，不用按儲存
+    setThemeError("");
+    api.settings.setTheme(t).catch(() => setThemeError("色調這次沒存到後端，下次打開可能跳回舊的。"));
   };
 
   const save = async () => {
@@ -661,26 +667,29 @@ export default function SettingsPage() {
 
       {/* ── 色調 ── */}
       <SettingSection title="色調">
-        <div className="flex gap-3">
-          {PALETTES.map(({ k, label, desc, bg, ink }) => (
+        <div className="flex gap-3" role="radiogroup" aria-label="色調">
+          {THEMES.map(({ k, label, desc, bg, ink }) => (
             <button
               key={k}
-              onClick={() => applyPalette(k)}
+              role="radio"
+              aria-checked={theme === k}
+              onClick={() => pickTheme(k)}
               className="flex-1 rounded-xl p-4 text-left transition-all hover-lift"
               style={{
                 background: bg, color: ink,
-                outline: palette === k ? "2px solid var(--ink)" : "1px solid var(--line-2)",
-                outlineOffset: palette === k ? -2 : 0,
+                outline: theme === k ? "2px solid var(--ink)" : "1px solid var(--line-2)",
+                outlineOffset: theme === k ? -2 : 0,
               }}
             >
-              <div className="font-mono text-[11px] font-medium mb-1">{label}</div>
-              <div style={{ fontSize: 12, opacity: 0.7 }}>{desc}</div>
-              {palette === k && (
-                <Icon name="check_circle" className="mt-2 block" filled style={{ fontSize: 16 }} />
+              <div className="font-mono text-[11px] font-medium mb-1" style={k === "system" ? { background: "var(--paper)", color: "var(--ink)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : undefined}>{label}</div>
+              <div style={k === "system" ? { fontSize: 12, background: "var(--paper)", color: "var(--ink-2)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : { fontSize: 12, opacity: 0.7 }}>{desc}</div>
+              {theme === k && (
+                <Icon name="check_circle" className="mt-2 block" filled style={{ fontSize: 16, color: k === "system" ? "var(--ink)" : undefined }} />
               )}
             </button>
           ))}
         </div>
+        {themeError && <p className="text-[12.5px] mt-3" style={{ color: "oklch(0.50 0.18 25)" }}>{themeError}</p>}
       </SettingSection>
 
       {/* ── API 設定 ── */}
