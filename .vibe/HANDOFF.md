@@ -1,8 +1,15 @@
-# Handoff：筍記 Windows 手感審查第二輪（42 條）寫完，下一個會話從改程式批次 A 開始
+# Handoff：筍記 Windows 手感審查第二輪——殼層 10 項與第 1 批（8 條）已做完，下一個會話從第 2 批「五種狀態」開始
 
 > 產出時間：2026-11-01 02:39
 > 接續上一份（2026-07-05 自動生成提速）：.vibe/handoff/archive/2026-07-05-1608.md
-> 分支 master，最後 commit 65554e6（10/31 審查第一輪）。**本輪沒有 commit**：`.uiux-win/` 六檔已改、`04-互動/` 整個目錄 untracked（含另一個 session 的四檔）。
+> 分支 master，最後 commit ccaec53（11/01 手感第 1 批）。下面「這次完成了什麼」是 02:39 審查線寫的；之後同一天又做了兩件事，見最上面的「11/01 04:30 後補」。
+
+## 📌 11/01 04:30 後補（比下面的內容新）
+
+- 殼層 10 項在另一個 session 做完合進 master（879108c、9f80a92、3be6861、8b28570、fc664bb，merge f82854b）：固定埠 8710＋色調與問問對話搬後端、`.disable_drag_drop_handler()`、`.visible(false)` 防白幀、user-select、F5／Ctrl+R／P／S／F 攔截、zoom 熱鍵關、文字大小跟系統、深淺色三選一。42 條裡 #25、#62、#63、#64 因此已修，#51 已加但待發行版實拖。
+- 手感第 1 批 commit ccaec53：#24/#49 格子預設展開＋進頁聚焦、#26 草稿存 sessionStorage、#27 橫幅 404 路徑、#38 `lib/kbd.ts` 快捷鍵字樣、#44 焦點框去 radius、#45 輸入框容器掛 `.field`、#54 字型接 next/font 變數。dev server 用 JS 驗過。
+- 剩 26 條怎麼分、哪四處不照文檔數字做，寫在 `.uiux-win/改法評估-2026-11-01.md`。
+- 多米已勾完技術選型六項（全「補」）。下面第 3、4、5 步已過時，直接看「下一步從哪繼續」的新版。
 > 同一天還有另一個 session（Domi Windows skill UI/UX，02:01–02:15）在同一資料夾跑 feel 線，多米在那邊定了「留 Tauri 逐項補」。開工前先 `ls -lt .uiux-win/04-互動`，確認沒人在寫。
 
 ## ✅ 這次完成了什麼
@@ -17,7 +24,7 @@
 
 ## 🚧 還沒做完 / 待決定
 
-- **程式碼一行沒改。** 改法總表 A–G 全部待做（見下一步）。
+- ~~程式碼一行沒改~~ → 殼層 10 項與第 1 批 8 條已做（見上面後補）。剩第 2～5 批。
 - 多米要勾 `技術選型決定.md` 底部六項（補／不補／以後）。固定埠 vs 搬後端：建議兩個都做，單做一個都還有破口。
 - 閘門狀態：閘門 1「成功的感覺」仍空（嚴重度全是照暫定卡打的）；閘門 2 收成頁方向 A 是「未測先選」，B、C 線框留著；閘門 3 未開（最差機器規格未填、四種輸入延遲未量、觸控那格卡上未答）；閘門 4 三條（10/31）仍待多米回。
 - 待實機（發行版才驗得到）：#25 重開後色調與問問對話在不在、#51 拖 .md 進格子收不收得到、#64 F5／Ctrl+S 的 preventDefault 在 WebView2 擋不擋得住、#54 沒裝 Noto Sans TC 的機器看字。
@@ -46,13 +53,11 @@
 
 ## ⏭️ 下一步從哪繼續
 
-1. 讀 `.vibe/HANDOFF.md`（這份），再讀 `.uiux-win/審查紀錄.md` 從第 104 行起的「改法總表」。
-2. `ls -lt .uiux-win/04-互動`，確認沒有別的 session 正在寫；要寫任何 `.uiux-win` 檔一律先讀再追加。
-3. 多米先勾 `技術選型決定.md` 底部六項，至少「穩定的儲存 origin」那列（批次 B 要用）。
-4. `git add -A && git commit -m "docs(uiux-win): 手感審查第二輪 + feel 暫定檔"`，把這輪的文件先存成還原點（CLAUDE.md 規則 1）。
-5. **從批次 A「種的三條路」開始**：`Capture.tsx` 預設展開、進收成頁即聚焦、收合只留給使用者按；`harvest/page.tsx` 的 `sunji:capture` 先展開再聚焦；`AppShell.tsx` 用 pending 旗標取代 60 ms 計時器；格子與所有輸入框容器加 `.field`，`:focus-within` 2 px 強調色（`globals.css`）；格子草稿存 sessionStorage；`main.rs` 主視窗加 `.disable_drag_drop_handler()`（先在發行版拖一個 .md 驗 #51）。參數照參數表附錄 A、B、E。
-6. 驗證：`cd frontend && npx tsc --noEmit`，再開 dev server 用鍵盤走一次「Ctrl+N → 打字 → Ctrl+Enter → 看到種下了」。別在 dev server 開著時跑 `next build`。殼層改動要重新 `tauri build` 才驗得到。
-7. 接著批次 B（不丟東西、不騙人）、批次 C（五種狀態 token），每批做完填 `互動測試紀錄.md` 第 1 輪對應列；每批一個 commit。
+1. 讀 `.uiux-win/改法評估-2026-11-01.md` 第二節，第 2 批「五種狀態」：globals.css 一處定 `--hover`／`--pressed`／`:active`／z-index 階梯／`scrollbar-gutter: stable`，側欄、文章清單、問問歷史、書列、風格列改用 class；35 處 `hover:bg-black/5` 用 sed 一次換；一個 Escape 堆疊；toast／橫幅／標籤 ×／歷史刪除的點擊範圍撐到 32。`:active` 的 scale 只套按鈕，清單列只換底色。
+2. `ls -lt .uiux-win/`，確認沒有別的 session 正在寫；要寫任何 `.uiux-win` 檔一律先讀再追加。
+3. 每批：`cd frontend && npx tsc --noEmit`，dev server 用 `.claude/launch.json` 的 frontend（後端不開也能驗 CSS 與焦點），別在 dev server 開著時跑 `next build`；一批一個 commit。
+4. 第 3 批 Toaster 動到 10 個以上的檔，動前先 `git commit -m "backup before toaster unification"`。
+5. 多米在發行版要驗的四件沒變：拖 .md 進格子（#51）、Windows 文字大小 125%、系統深淺色即時切、release 啟動白幀。
 
 ## 🗑️ 這次會話的雜訊（下次別重新討論）
 
