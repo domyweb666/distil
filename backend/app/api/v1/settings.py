@@ -32,7 +32,8 @@ class SettingsPayload(BaseModel):
     draft_small_cluster_model: str | None = None
     draft_small_cluster_threshold: int | None = None
     chat_model: str | None = None
-    ai_mode: str = "claude_code"  # "claude_code" | "codex_cli" | "api"
+    # None＝前端沒送就不動：色調那種單欄小更新不能把 ai_mode 洗回 claude_code
+    ai_mode: str | None = None  # "claude_code" | "codex_cli" | "api"
     codex_model: str | None = None
     codex_model_low: str | None = None
     codex_model_mid: str | None = None
@@ -44,6 +45,9 @@ class SettingsPayload(BaseModel):
     api_model_low: str | None = None
     api_model_mid: str | None = None
     api_model_high: str | None = None
+    # 介面色調：system（跟系統）| light（筍肉）| dark（夜筍）。存後端而不是 localStorage，
+    # 桌面版 WebView2 的 localStorage 跟著 origin 走，以前換埠就歸零（2026-11-01）。
+    ui_theme: str | None = None
 
 
 class SettingsResponse(BaseModel):
@@ -84,6 +88,15 @@ class SettingsResponse(BaseModel):
     api_model_low: str = ""
     api_model_mid: str = ""
     api_model_high: str = ""
+    ui_theme: str = "system"
+
+
+UI_THEMES = ("system", "light", "dark")
+
+
+def _ui_theme(cfg: dict) -> str:
+    v = cfg.get("ui_theme", "system")
+    return v if v in UI_THEMES else "system"
 
 
 @router.get("", response_model=SettingsResponse)
@@ -129,6 +142,7 @@ async def get_settings():
         api_model_low=settings.api_model_low,
         api_model_mid=settings.api_model_mid,
         api_model_high=settings.api_model_high,
+        ui_theme=_ui_theme(cfg),
     )
 
 
@@ -241,6 +255,11 @@ async def update_settings(payload: SettingsPayload):
             else:
                 cfg.pop(_key, None)
 
+    if payload.ui_theme is not None:
+        if payload.ui_theme not in UI_THEMES:
+            raise HTTPException(status_code=400, detail="ui_theme 只能是 system / light / dark")
+        cfg["ui_theme"] = payload.ui_theme
+
     # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
     await asyncio.to_thread(save_config, cfg)
 
@@ -288,6 +307,7 @@ async def update_settings(payload: SettingsPayload):
         api_model_low=settings.api_model_low,
         api_model_mid=settings.api_model_mid,
         api_model_high=settings.api_model_high,
+        ui_theme=_ui_theme(cfg),
     )
 
 

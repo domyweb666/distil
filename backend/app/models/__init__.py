@@ -13,3 +13,4 @@ from app.models.draft_prerequisite import DraftPrerequisite
 from app.models.leiden import LeidenAssignment, LeidenCommunity
 from app.models.writing_style import WritingStyle
 from app.models.book import Book, BookChapter
+from app.models.chat_conversation import ChatConversation
