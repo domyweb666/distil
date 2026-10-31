@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type WritingStyle } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { Icon } from "@/components/ui/Icon";
 
 function readinessColor(pct: number): string {
   if (pct >= 80) return "oklch(0.56 0.16 38)";
@@ -205,7 +206,7 @@ export default function WritingStylesPage() {
         </div>
         <div className="flex-1" />
         <button onClick={() => createStyle()} className="btn btn-ink shrink-0" style={{ fontSize: 12.5 }}>
-          <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>add</span>
+          <Icon name="add" filled style={{ fontSize: 15 }} />
           新增風格
         </button>
       </div>
@@ -219,14 +220,14 @@ export default function WritingStylesPage() {
 
       {list.length === 0 ? (
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>
-          <span className="material-symbols-outlined mb-4 block" style={{ fontSize: 40, color: "var(--accent)" }}>brush</span>
+          <Icon name="brush" className="mb-4 block" style={{ fontSize: 40, color: "var(--accent)" }} />
           <div className="font-serif" style={{ fontSize: 20 }}>還沒有任何風格</div>
           <div className="text-[13px] mt-2 leading-relaxed">
             貼上你自己寫的幾篇文稿，AI 會抓出你的用詞、句式與語氣，<br />
             之後就能在草稿一鍵改寫成你的聲音。
           </div>
           <button onClick={() => createStyle()} className="btn btn-ink mt-5" style={{ fontSize: 12.5 }}>
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>add</span>建立第一個風格
+            <Icon name="add" filled style={{ fontSize: 15 }} />建立第一個風格
           </button>
         </div>
       ) : (
@@ -330,7 +331,7 @@ export default function WritingStylesPage() {
                     <input ref={fileRef} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={onPickFile} />
                     <button onClick={() => fileRef.current?.click()} className="btn shrink-0"
                       style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}>
-                      <span className="material-symbols-outlined" style={{ fontSize: 15 }}>upload_file</span>
+                      <Icon name="upload_file" style={{ fontSize: 15 }} />
                       上傳 .md / .txt
                     </button>
                     <div className="flex-1" />
@@ -341,9 +342,7 @@ export default function WritingStylesPage() {
                       style={{ fontSize: 12.5 }}
                       title={sampleInput.trim().length < 50 ? "樣本至少 50 字" : undefined}
                     >
-                      <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>
-                        {training ? "hourglass_top" : "neurology"}
-                      </span>
+                      <Icon name={training ? "hourglass_top" : "neurology"} filled style={{ fontSize: 15 }} />
                       {training ? "訓練中…約 2–3 分鐘，可先離開此頁" : selected.style_profile ? "重新訓練" : "儲存並訓練"}
                     </button>
                   </div>
@@ -396,7 +395,7 @@ export default function WritingStylesPage() {
                     className="btn shrink-0"
                     style={{ fontSize: 12, background: "transparent", color: "oklch(0.5 0.18 25)", border: "1px solid var(--line-2)" }}
                   >
-                    <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除此風格
+                    <Icon name="delete" style={{ fontSize: 15 }} />刪除此風格
                   </button>
                 </div>
               </div>

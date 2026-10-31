@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import ImportPanel from "@/components/import/ImportPanel";
+import { Icon } from "@/components/ui/Icon";
 
 /* ─── Design system ─────────────────────────────────────────── */
 type Palette = "sanctuary" | "nocturne";
@@ -160,7 +161,7 @@ function ClipperCard() {
           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
           style={{ background: "var(--accent-soft)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 20, color: "var(--accent)" }}>extension</span>
+          <Icon name="extension" filled style={{ fontSize: 20, color: "var(--accent)" }} />
         </div>
         <div className="flex-1">
           <div className="text-[14px] font-medium" style={{ color: "var(--ink)" }}>Chrome 剪藏外掛</div>
@@ -168,12 +169,8 @@ function ClipperCard() {
             在網頁上劃線右鍵就存進筆記庫。Distil 沒開也能先存，開了自動補匯入。
           </div>
         </div>
-        <span
-          className="material-symbols-outlined shrink-0"
-          style={{ fontSize: 20, color: "var(--ink-4)", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }}
-        >
-          chevron_right
-        </span>
+        <Icon name="chevron_right" className="shrink-0"
+          style={{ fontSize: 20, color: "var(--ink-4)", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
       </div>
 
       {open && (
@@ -198,7 +195,7 @@ function ClipperCard() {
               className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-lg text-[12px] hover-lift"
               style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
             >
-              <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>{copied ? "check" : "content_copy"}</span>
+              <Icon name={copied ? "check" : "content_copy"} filled style={{ fontSize: 15 }} />
               {copied ? "已複製" : "複製資料夾名稱"}
             </button>
           </div>
@@ -277,18 +274,14 @@ function BackupCard() {
           className="btn btn-ghost inline-flex items-center gap-1.5"
           style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: exporting ? 0.6 : 1 }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-            {exporting ? "hourglass_top" : "download"}
-          </span>
+          <Icon name={exporting ? "hourglass_top" : "download"} filled style={{ fontSize: 16 }} />
           {exporting ? "打包中…" : "匯出完整備份"}
         </button>
         <label
           className="btn btn-ghost inline-flex items-center gap-1.5 cursor-pointer"
           style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: importing ? 0.6 : 1 }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-            {importing ? "hourglass_top" : "upload"}
-          </span>
+          <Icon name={importing ? "hourglass_top" : "upload"} filled style={{ fontSize: 16 }} />
           {importing ? "匯入中…" : "匯入備份檔"}
           <input
             type="file"
@@ -654,13 +647,13 @@ export default function SettingsPage() {
           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
           style={{ background: "var(--accent-soft)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 20, color: "var(--accent)" }}>school</span>
+          <Icon name="school" filled style={{ fontSize: 20, color: "var(--accent)" }} />
         </div>
         <div className="flex-1">
           <div className="text-[14px] font-medium" style={{ color: "var(--ink)" }}>新手教學</div>
           <div className="text-[12.5px] mt-0.5" style={{ color: "var(--ink-3)" }}>第一次用？一頁看懂每個地方在幹嘛。</div>
         </div>
-        <span className="material-symbols-outlined shrink-0" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
+        <Icon name="chevron_right" className="shrink-0" style={{ fontSize: 20, color: "var(--ink-4)" }} />
       </Link>
 
       {/* ── Chrome 剪藏外掛 ── */}
@@ -683,7 +676,7 @@ export default function SettingsPage() {
               <div className="font-mono text-[11px] font-medium mb-1">{label}</div>
               <div style={{ fontSize: 12, opacity: 0.7 }}>{desc}</div>
               {palette === k && (
-                <span className="material-symbols-outlined msf mt-2 block" style={{ fontSize: 16 }}>check_circle</span>
+                <Icon name="check_circle" className="mt-2 block" filled style={{ fontSize: 16 }} />
               )}
             </button>
           ))}
@@ -773,7 +766,7 @@ export default function SettingsPage() {
                       className="shrink-0 flex items-center gap-1 px-2.5 py-2 rounded-lg text-[12px] hover-lift"
                       style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
                     >
-                      <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>{npmCopied ? "check" : "content_copy"}</span>
+                      <Icon name={npmCopied ? "check" : "content_copy"} filled style={{ fontSize: 15 }} />
                       {npmCopied ? "已複製" : "複製"}
                     </button>
                   </span>
@@ -834,9 +827,7 @@ export default function SettingsPage() {
                 className="btn btn-ghost inline-flex items-center gap-1.5"
                 style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: testing ? 0.6 : 1 }}
               >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-                  {testing ? "hourglass_top" : "wifi_tethering"}
-                </span>
+                <Icon name={testing ? "hourglass_top" : "wifi_tethering"} filled style={{ fontSize: 16 }} />
                 {testing ? "測試中…" : "測試連線"}
               </button>
               <button
@@ -845,9 +836,7 @@ export default function SettingsPage() {
                 className="btn btn-ghost inline-flex items-center gap-1.5"
                 style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: detecting ? 0.6 : 1 }}
               >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-                  {detecting ? "hourglass_top" : "travel_explore"}
-                </span>
+                <Icon name={detecting ? "hourglass_top" : "travel_explore"} filled style={{ fontSize: 16 }} />
                 {detecting ? "偵測中…" : "偵測最新模型"}
               </button>
               <span className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
@@ -864,9 +853,7 @@ export default function SettingsPage() {
                     : { background: "oklch(0.96 0.02 25)", border: "1px solid oklch(0.80 0.10 25)", color: "oklch(0.45 0.18 25)" }
                 }
               >
-                <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
-                  {testResult.ok ? "check_circle" : "error"}
-                </span>
+                <Icon name={testResult.ok ? "check_circle" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
                 <span>
                   {testResult.ok ? "✅ " : ""}
                   {testResult.msg}
@@ -884,9 +871,7 @@ export default function SettingsPage() {
                 }
               >
                 <div className="flex items-start gap-2">
-                  <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
-                    {detectResult.ok ? "travel_explore" : "error"}
-                  </span>
+                  <Icon name={detectResult.ok ? "travel_explore" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
                   <span>{detectResult.msg}</span>
                 </div>
                 {detectResult.models.length > 0 && (
@@ -916,7 +901,7 @@ export default function SettingsPage() {
         {fetchError && (
           <div className="paper rounded-xl px-4 py-3 mb-5 flex items-start gap-2 text-[13px]"
             style={{ border: "1px solid oklch(0.75 0.12 25)", background: "oklch(0.96 0.02 25)", color: "oklch(0.45 0.18 25)" }}>
-            <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>error</span>
+            <Icon name="error" className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
             <span>{fetchError}</span>
           </div>
         )}
@@ -931,9 +916,7 @@ export default function SettingsPage() {
                 : { background: "oklch(0.97 0.03 80)", border: "1px solid oklch(0.85 0.09 80)", color: "oklch(0.50 0.12 65)" }
             }
           >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-              {isReady ? "check_circle" : "warning"}
-            </span>
+            <Icon name={isReady ? "check_circle" : "warning"} filled style={{ fontSize: 16 }} />
             {aiMode === "claude_code"
               ? "使用 Claude Code 模式（本機 claude CLI），無需 API 金鑰"
               : aiMode === "codex_cli"
@@ -1022,9 +1005,7 @@ export default function SettingsPage() {
                   className="flex items-center gap-1 text-[12px]"
                   style={{ color: apiAdvanced ? "var(--accent)" : "var(--ink-3)" }}
                 >
-                  <span className="material-symbols-outlined" style={{ fontSize: 17 }}>
-                    {apiAdvanced ? "toggle_on" : "toggle_off"}
-                  </span>
+                  <Icon name={apiAdvanced ? "toggle_on" : "toggle_off"} style={{ fontSize: 17 }} />
                   進階模式
                 </button>
               </div>
@@ -1089,7 +1070,7 @@ export default function SettingsPage() {
                 <label className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>API Key（必填）</label>
                 {settings?.anthropic_api_key_set && (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: "var(--accent)" }}>
-                    <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>check</span>
+                    <Icon name="check" filled style={{ fontSize: 13 }} />
                     {settings.anthropic_key_preview}
                   </span>
                 )}
@@ -1101,9 +1082,7 @@ export default function SettingsPage() {
                 onChange={setAnthropicKey}
                 suffix={
                   <button onClick={() => setShowAnthropic(v => !v)} style={{ color: "var(--ink-4)" }}>
-                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                      {showAnthropic ? "visibility_off" : "visibility"}
-                    </span>
+                    <Icon name={showAnthropic ? "visibility_off" : "visibility"} style={{ fontSize: 16 }} />
                   </button>
                 }
               />
@@ -1123,7 +1102,7 @@ export default function SettingsPage() {
             </label>
             {settings?.openai_api_key_set && (
               <span className="flex items-center gap-1 text-[12px]" style={{ color: "var(--accent)" }}>
-                <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>check</span>
+                <Icon name="check" filled style={{ fontSize: 13 }} />
                 {settings.openai_key_preview}
               </span>
             )}
@@ -1138,9 +1117,7 @@ export default function SettingsPage() {
               className="text-[12px] mb-2 flex items-start gap-1.5"
               style={{ color: "oklch(0.45 0.13 55)" }}
             >
-              <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 14, marginTop: 1 }}>
-                warning
-              </span>
+              <Icon name="warning" className="shrink-0" filled style={{ fontSize: 14, marginTop: 1 }} />
               <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或草稿。</span>
             </p>
           )}
@@ -1151,9 +1128,7 @@ export default function SettingsPage() {
             onChange={setOpenaiKey}
             suffix={
               <button onClick={() => setShowOpenai(v => !v)} style={{ color: "var(--ink-4)" }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {showOpenai ? "visibility_off" : "visibility"}
-                </span>
+                <Icon name={showOpenai ? "visibility_off" : "visibility"} style={{ fontSize: 16 }} />
               </button>
             }
           />
@@ -1203,9 +1178,7 @@ export default function SettingsPage() {
           className="btn btn-ink w-full justify-center py-3"
           style={{ opacity: saving ? 0.6 : 1 }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-            {saving ? "hourglass_top" : saved ? "check" : "save"}
-          </span>
+          <Icon name={saving ? "hourglass_top" : saved ? "check" : "save"} filled style={{ fontSize: 16 }} />
           {saving ? "儲存中…" : saved ? "儲存成功" : "儲存設定"}
         </button>
       </SettingSection>
@@ -1221,7 +1194,7 @@ export default function SettingsPage() {
             className="btn btn-ghost inline-flex items-center gap-1.5"
             style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", textDecoration: "none" }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>brush</span>
+            <Icon name="brush" style={{ fontSize: 16 }} />
             開啟寫作風格訓練 →
           </Link>
         </div>
@@ -1248,7 +1221,7 @@ export default function SettingsPage() {
             <div className="font-serif font-medium text-[14px] mb-0.5">第三方服務連接</div>
             <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Readwise · Notion</div>
           </div>
-          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>chevron_right</span>
+          <Icon name="chevron_right" style={{ fontSize: 20, color: "var(--ink-4)" }} />
         </Link>
       </SettingSection>
 
@@ -1342,7 +1315,7 @@ export default function SettingsPage() {
               <div className="font-serif font-medium text-[14px] mb-0.5">聯絡作者多米</div>
               <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>Distil 是多米做的。有問題或想回報，來這裡找我。</div>
             </div>
-            <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>open_in_new</span>
+            <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ink-4)" }} />
           </a>
           <a
             href="https://portaly.cc/domyweb/support"
@@ -1355,7 +1328,7 @@ export default function SettingsPage() {
               <div className="font-serif font-medium text-[14px] mb-0.5">請多米喝杯咖啡 ☕</div>
               <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>覺得 Distil 好用？請多米喝杯咖啡，支持它繼續做下去。</div>
             </div>
-            <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-4)" }}>open_in_new</span>
+            <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ink-4)" }} />
           </a>
         </div>
       </SettingSection>

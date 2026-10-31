@@ -14,6 +14,7 @@ import { SetupBanner } from "@/components/home/SetupBanner";
 import { ToastStack } from "@/components/ui/ToastStack";
 import { ArticleReadyBanner } from "@/components/home/ArticleReadyBanner";
 import { useNotifications } from "@/lib/hooks/useNotifications";
+import { Icon } from "@/components/ui/Icon";
 
 // 每頁筆數固定：原本 20/50/100/200 四選一沒人會調，砍成常數
 const PAGE_SIZE = 50;
@@ -371,15 +372,15 @@ function NotesPageContent() {
         <div className="flex items-center gap-2 flex-wrap justify-end">
           {!selectMode ? (
             <button onClick={() => setSelectMode(true)} className="btn btn-ghost">
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check_box</span>選取
+              <Icon name="check_box" style={{ fontSize: 16 }} />選取
             </button>
           ) : (
             <button onClick={exitSelect} className="btn btn-ghost">
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span>取消
+              <Icon name="close" style={{ fontSize: 16 }} />取消
             </button>
           )}
           <Link href="/import" className="btn btn-ghost">
-            <span className="material-symbols-outlined" style={{ fontSize: 17 }}>download</span>匯入
+            <Icon name="download" style={{ fontSize: 17 }} />匯入
           </Link>
         </div>
       </div>
@@ -389,12 +390,8 @@ function NotesPageContent() {
         className="paper mb-4 flex items-center gap-3 px-4 py-3 rounded-xl"
         style={{ border: "1px solid var(--line-2)" }}
       >
-        <span
-          className={`material-symbols-outlined shrink-0${autoStatus?.running ? " animate-spin" : ""}`}
-          style={{ fontSize: 20, color: autoOn ? "var(--accent)" : "var(--ink-4)" }}
-        >
-          {autoStatus?.running ? "progress_activity" : autoOn ? "auto_awesome" : "auto_awesome_off"}
-        </span>
+        <Icon name={autoStatus?.running ? "progress_activity" : autoOn ? "auto_awesome" : "auto_awesome_off"} className={` shrink-0${autoStatus?.running ? " animate-spin" : ""}`}
+          style={{ fontSize: 20, color: autoOn ? "var(--accent)" : "var(--ink-4)" }} />
         <div className="flex-1 min-w-0">
           <div className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>自動把筆記變成文章</div>
           <div className="text-[12px] mt-0.5" style={{ color: "var(--ink-3)" }}>
@@ -403,9 +400,7 @@ function NotesPageContent() {
           {/* 失敗原因：不再無聲空轉——額度耗盡、逾時等原因直接攤在這裡 */}
           {autoErrorLine && (
             <div className="text-[12px] mt-0.5 flex items-start gap-1" style={{ color: "var(--warn)" }}>
-              <span className="material-symbols-rounded shrink-0" style={{ fontSize: 14, lineHeight: "16px" }}>
-                warning
-              </span>
+              <Icon name="warning" size={14} style={{ marginTop: 1 }} />
               <span className="min-w-0">{autoErrorLine}</span>
             </div>
           )}
@@ -443,9 +438,7 @@ function NotesPageContent() {
             style={{ border: "1px solid var(--line-2)", opacity: checkingNow ? 0.6 : 1 }}
             title="立即掃描一次成熟主題並開始生成，不用等 30 分鐘的自動排程"
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
-              {checkingNow ? "hourglass_top" : "bolt"}
-            </span>
+            <Icon name={checkingNow ? "hourglass_top" : "bolt"} style={{ fontSize: 14 }} />
             {checkingNow ? "檢查中…" : "立即檢查"}
           </button>
         )}
@@ -479,9 +472,7 @@ function NotesPageContent() {
           className="paper mb-4 flex items-center gap-3 px-4 py-3 rounded-xl"
           style={{ background: "oklch(0.97 0.03 80)", border: "1px solid oklch(0.85 0.09 80)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 18, color: "oklch(0.50 0.12 65)" }}>
-            build_circle
-          </span>
+          <Icon name="build_circle" filled style={{ fontSize: 18, color: "oklch(0.50 0.12 65)" }} />
           <span className="text-[13px] flex-1" style={{ color: "oklch(0.40 0.10 65)" }}>
             {stats!.error.toLocaleString()} 篇筆記分析失敗。點一下重試，系統會自動排回佇列。
           </span>
@@ -491,9 +482,7 @@ function NotesPageContent() {
             className="btn btn-ink shrink-0"
             style={{ opacity: repairing ? 0.6 : 1 }}
           >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>
-              {repairing ? "hourglass_top" : "auto_awesome"}
-            </span>
+            <Icon name={repairing ? "hourglass_top" : "auto_awesome"} filled style={{ fontSize: 15 }} />
             {repairing ? "排入中…" : "一鍵重試"}
           </button>
         </div>
@@ -501,7 +490,7 @@ function NotesPageContent() {
 
       {/* ── Search ── */}
       <div className="paper mb-4 flex items-center gap-2 px-4 py-2.5" style={{ border: "1px solid var(--line-2)" }}>
-        <span className="material-symbols-outlined" style={{ fontSize: 19, color: "var(--ink-3)" }}>search</span>
+        <Icon name="search" style={{ fontSize: 19, color: "var(--ink-3)" }} />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -509,8 +498,8 @@ function NotesPageContent() {
           className="flex-1 bg-transparent outline-none text-[14px]"
         />
         {q && (
-          <button onClick={() => setQ("")} className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--ink-4)" }}>
-            close
+          <button onClick={() => setQ("")} aria-label="清除搜尋" className="w-8 h-8 flex items-center justify-center rounded-lg" style={{ color: "var(--ink-4)" }}>
+            <Icon name="close" size={16} />
           </button>
         )}
       </div>
@@ -545,7 +534,7 @@ function NotesPageContent() {
               border: "1px solid var(--line-2)",
             }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>tune</span>
+            <Icon name="tune" style={{ fontSize: 15 }} />
             檢視 · {sort === "recent" ? "最近" : sort === "links" ? "連結數" : "字數"}
           </button>
           {viewMenuOpen && (
@@ -562,10 +551,10 @@ function NotesPageContent() {
               <div className="font-mono text-[10px] uppercase tracking-[0.15em] mb-2" style={{ color: "var(--ink-4)" }}>版面</div>
               <div className="flex rounded-lg p-0.5" style={{ background: "var(--canvas-dim)" }}>
                 <SegBtn active={view === "grid"} onClick={() => setView("grid")}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>grid_view</span>
+                  <Icon name="grid_view" style={{ fontSize: 15 }} />
                 </SegBtn>
                 <SegBtn active={view === "list"} onClick={() => setView("list")}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>view_list</span>
+                  <Icon name="view_list" style={{ fontSize: 15 }} />
                 </SegBtn>
               </div>
             </div>
@@ -591,13 +580,13 @@ function NotesPageContent() {
             onClick={() => reanalyzeBulk(Array.from(selected))}
             className="flex items-center gap-1.5 px-3 h-8 rounded text-[12px]"
             style={{ color: selected.size > 0 ? "var(--paper)" : "rgba(255,255,255,.35)" }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>auto_awesome</span>重新分析
+            <Icon name="auto_awesome" style={{ fontSize: 15 }} />重新分析
           </button>
           <button disabled={selected.size === 0}
             onClick={() => { if (!confirm(`確定刪除 ${selected.size} 則筆記？`)) return; deleteNotes(Array.from(selected)); }}
             className="flex items-center gap-1.5 px-3 h-8 rounded text-[12px]"
             style={{ color: selected.size > 0 ? "#f0a59c" : "rgba(255,255,255,.35)" }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>delete</span>刪除
+            <Icon name="delete" style={{ fontSize: 15 }} />刪除
           </button>
         </div>
       )}
@@ -640,7 +629,7 @@ function NotesPageContent() {
                 <div className="w-5 h-5 rounded flex items-center justify-center shrink-0"
                   style={{ background: selected.has(n.id) ? "var(--ink)" : "var(--paper)",
                     border: "1.5px solid " + (selected.has(n.id) ? "var(--ink)" : "var(--line-2)") }}>
-                  {selected.has(n.id) && <span className="material-symbols-outlined" style={{ fontSize: 13, color: "var(--paper)" }}>check</span>}
+                  {selected.has(n.id) && <Icon name="check" style={{ fontSize: 13, color: "var(--paper)" }} />}
                 </div>
               )}
               <span className="font-mono text-[10px] w-24 shrink-0" style={{ color: "var(--ink-4)" }}>
@@ -660,7 +649,7 @@ function NotesPageContent() {
                 {n.word_count > 0 && <span>{n.word_count}字</span>}
                 {n.connection_count > 0 && (
                   <span className="flex items-center gap-0.5">
-                    <span className="material-symbols-outlined" style={{ fontSize: 12 }}>star</span>
+                    <Icon name="star" style={{ fontSize: 12 }} />
                     {n.connection_count}
                   </span>
                 )}
@@ -679,7 +668,7 @@ function NotesPageContent() {
             className="btn btn-ghost"
             style={{ opacity: page <= 1 ? 0.4 : 1 }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_left</span>
+            <Icon name="chevron_left" style={{ fontSize: 18 }} />
             上一頁
           </button>
           {/* 頁碼可直接輸入跳頁：270 頁只靠前後鍵翻不完 */}
@@ -712,7 +701,7 @@ function NotesPageContent() {
             style={{ opacity: page >= totalPages ? 0.4 : 1 }}
           >
             下一頁
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_right</span>
+            <Icon name="chevron_right" style={{ fontSize: 18 }} />
           </button>
         </div>
       )}
@@ -721,9 +710,7 @@ function NotesPageContent() {
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 paper px-4 py-2.5 flex items-center gap-2 z-50"
           style={{ background: "var(--ink)", color: "var(--paper)", border: "none", boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)" }}>
-          <span className="material-symbols-outlined msf" style={{ fontSize: 15, color: toast.ok ? "var(--accent)" : "#f0a59c" }}>
-            {toast.ok ? "check_circle" : "info"}
-          </span>
+          <Icon name={toast.ok ? "check_circle" : "info"} filled style={{ fontSize: 15, color: toast.ok ? "var(--accent)" : "#f0a59c" }} />
           <span className="text-[13px]">{toast.msg}</span>
         </div>
       )}

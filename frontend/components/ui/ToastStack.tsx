@@ -1,6 +1,7 @@
 "use client";
 
 import type { ToastNotification } from "@/lib/hooks/useNotifications";
+import { Icon } from "@/components/ui/Icon";
 
 const TOAST_ICON: Record<string, string> = {
   article_ready: "bolt",
@@ -63,12 +64,8 @@ export function ToastStack({ toasts, onDismiss }: Props) {
               pointerEvents: "auto",
             }}
           >
-            <span
-              className="material-symbols-outlined msf shrink-0"
-              style={{ fontSize: 16, color: s.iconColor, marginTop: 1 }}
-            >
-              {icon}
-            </span>
+            <Icon name={icon} className="shrink-0" filled
+              style={{ fontSize: 16, color: s.iconColor, marginTop: 1 }} />
             <span className="flex-1 leading-snug">
               {t.message}
               {t.count && t.count > 1 ? ` ×${t.count}` : ""}
@@ -78,7 +75,7 @@ export function ToastStack({ toasts, onDismiss }: Props) {
               className="shrink-0 opacity-50 hover:opacity-100"
               aria-label="關閉通知"
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>close</span>
+              <Icon name="close" style={{ fontSize: 14 }} />
             </button>
           </div>
         );

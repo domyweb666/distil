@@ -4,6 +4,7 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import JSZip from "jszip";
 import { api } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 interface CaptureProps {
   onToast?: (msg: string, ok?: boolean) => void;
@@ -184,7 +185,7 @@ export function Capture({ onToast }: CaptureProps) {
           className="w-full flex items-center gap-3 text-left"
           style={{ padding: "13px 20px", color: "var(--ink-4)" }}
         >
-          <span className="material-symbols-outlined shrink-0" style={{ fontSize: 20 }}>edit_note</span>
+          <Icon name="edit_note" className="shrink-0" style={{ fontSize: 20 }} />
           <span className="text-[14px] flex-1 truncate">放置想法、貼網址、拖檔案⋯</span>
           <span className="font-mono text-[11px] shrink-0">＋</span>
         </button>
@@ -215,9 +216,7 @@ export function Capture({ onToast }: CaptureProps) {
                 className="btn btn-ink"
                 style={{ opacity: !val.trim() || busy ? 0.5 : 1 }}
               >
-                <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>
-                  {isUrl ? "link" : "auto_awesome"}
-                </span>
+                <Icon name={isUrl ? "link" : "auto_awesome"} filled style={{ fontSize: 16 }} />
                 {busy ? "傳送中…" : isUrl ? "抓取網址" : "擷取並分析"}
               </button>
             </div>

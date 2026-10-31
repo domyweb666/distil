@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { API_PUBLIC_BASE } from "@/lib/api";
 import { parseUTC } from "@/lib/time";
+import { Icon } from "@/components/ui/Icon";
 
 const API_BASE = API_PUBLIC_BASE;
 
@@ -119,12 +120,8 @@ function ServiceCard({ integration }: { integration: Integration }) {
       style={{ borderLeft: `3px solid ${integration.connected ? "var(--accent)" : "var(--line)"}` }}
     >
       <div className="flex items-start gap-3">
-        <span
-          className="material-symbols-outlined mt-0.5 shrink-0"
-          style={{ fontSize: 24, color: integration.connected ? "var(--accent)" : "var(--ink-4)" }}
-        >
-          {info.icon}
-        </span>
+        <Icon name={info.icon} className="mt-0.5 shrink-0"
+          style={{ fontSize: 24, color: integration.connected ? "var(--accent)" : "var(--ink-4)" }} />
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
@@ -204,9 +201,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 className="btn btn-ghost text-[12px] px-3 py-1.5 rounded-xl flex items-center gap-1"
                 style={{ border: "1px solid var(--line)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
-                  {sync.isPending ? "hourglass_top" : "sync"}
-                </span>
+                <Icon name={sync.isPending ? "hourglass_top" : "sync"} style={{ fontSize: 14 }} />
                 {sync.isPending ? "同步中…" : "立即同步"}
               </button>
               <button

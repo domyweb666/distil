@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type ClusterInfo, type ClusterNoteItem, type SuperCluster, type LearningPath } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { Icon } from "@/components/ui/Icon";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -107,7 +108,7 @@ function ClusterNoteRow({
           className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors"
           style={{ color: "var(--ink-4)" }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>remove_circle_outline</span>
+          <Icon name="remove_circle_outline" style={{ fontSize: 16 }} />
         </button>
       )}
     </div>
@@ -251,9 +252,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
             className="btn btn-ghost text-[11px] px-2.5 py-1 rounded-lg"
             style={{ color: "var(--accent)", border: "1px solid var(--line-2)" }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
-              {generating ? "hourglass_top" : "auto_awesome"}
-            </span>
+            <Icon name={generating ? "hourglass_top" : "auto_awesome"} style={{ fontSize: 13 }} />
             {generating ? "生成中…" : lp ? "重新生成" : "生成學習路徑"}
           </button>
         </div>
@@ -269,9 +268,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
 
       {!isLoading && !lp && !generating && (
         <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
-          <span className="material-symbols-outlined mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }}>
-            school
-          </span>
+          <Icon name="school" className="mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }} />
           <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
             尚未生成學習路徑<br />點擊右上角按鈕讓 AI 排定閱讀順序
           </p>
@@ -292,7 +289,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
           className="rounded-xl px-4 py-2.5 text-[11.5px] leading-snug flex items-start gap-2"
           style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}
         >
-          <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 14, color: "var(--accent)", marginTop: 1 }}>info</span>
+          <Icon name="info" className="shrink-0" filled style={{ fontSize: 14, color: "var(--accent)", marginTop: 1 }} />
           {lpToast}
         </div>
       )}
@@ -316,9 +313,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
                 <div className="flex-1 min-w-0">
                   <p className="font-serif font-medium text-[13.5px] leading-snug mb-1 flex items-center gap-1.5">
                     <span className="flex-1 min-w-0">{step.title ?? "(無標題)"}</span>
-                    <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 13, color: "var(--ink-4)" }}>
-                      arrow_outward
-                    </span>
+                    <Icon name="arrow_outward" className="shrink-0" filled style={{ fontSize: 13, color: "var(--ink-4)" }} />
                   </p>
                   {step.explanation && (
                     <p className="font-mono text-[11px] leading-relaxed" style={{ color: "var(--ink-3)" }}>
@@ -371,7 +366,7 @@ function GapsPanel({ superclusterId, scName }: { superclusterId: string; scName:
 
           {data.items.length === 0 ? (
             <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
-              <span className="material-symbols-outlined mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }}>search_insights</span>
+              <Icon name="search_insights" className="mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }} />
               <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
                 這個領域還沒有缺漏／矛盾分析<br />等叢集成熟產出草稿後會自動出現
               </p>
@@ -459,9 +454,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
           className="btn btn-ghost text-[11px] px-2.5 py-1 rounded-lg"
           style={{ color: "var(--accent)", border: "1px solid var(--line-2)" }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
-            {isPending ? "hourglass_top" : "fact_check"}
-          </span>
+          <Icon name={isPending ? "hourglass_top" : "fact_check"} style={{ fontSize: 13 }} />
           {isPending ? "盤點中…" : report ? "重新盤點" : "開始盤點"}
         </button>
       </div>
@@ -469,7 +462,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
       {toast && (
         <div className="rounded-xl px-4 py-2.5 text-[11.5px] leading-snug flex items-start gap-2"
           style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>
-          <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 14, color: "var(--accent)", marginTop: 1 }}>info</span>
+          <Icon name="info" className="shrink-0" filled style={{ fontSize: 14, color: "var(--accent)", marginTop: 1 }} />
           {toast}
         </div>
       )}
@@ -478,7 +471,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
 
       {!isLoading && !report && !isPending && (
         <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
-          <span className="material-symbols-outlined mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }}>fact_check</span>
+          <Icon name="fact_check" className="mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }} />
           <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
             尚未盤點此領域<br />點右上角，讓 AI 從外部視角列出你還沒碰的面向
           </p>
@@ -560,7 +553,7 @@ function DomainDetailPanel({ superclusterId, scName }: { superclusterId: string;
                 color: tab === t.id ? "var(--paper)" : "var(--ink-3)",
               }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>{t.icon}</span>
+              <Icon name={t.icon} style={{ fontSize: 13 }} />
               {t.label}
             </button>
           ))}
@@ -695,12 +688,8 @@ export default function ClustersPage() {
 
           {/* 搜尋欄 */}
           <div className="relative mt-2">
-            <span
-              className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2"
-              style={{ fontSize: 14, color: "var(--ink-4)", pointerEvents: "none" }}
-            >
-              search
-            </span>
+            <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2"
+              style={{ fontSize: 14, color: "var(--ink-4)", pointerEvents: "none" }} />
             <input
               type="text"
               value={search}
@@ -766,9 +755,7 @@ export default function ClustersPage() {
             ))}
             {!isLoading && clusters.length === 0 && (
               <div className="px-3 py-8 text-center">
-                <span className="material-symbols-outlined mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }}>
-                  {search ? "search_off" : "category"}
-                </span>
+                <Icon name={search ? "search_off" : "category"} className="mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }} />
                 <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
                   {search ? `找不到「${search}」` : "還沒有叢集。筆記累積後，AI 會自動把相近的主題聚成叢集。"}
                 </p>
@@ -836,7 +823,7 @@ export default function ClustersPage() {
                     }}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined msf" style={{ fontSize: 13, color: "var(--accent)" }}>category</span>
+                      <Icon name="category" filled style={{ fontSize: 13, color: "var(--accent)" }} />
                       <span className="text-[13px] font-medium flex-1 truncate" style={{ color: "var(--ink)" }}>
                         {sc.name || "(未命名領域)"}
                       </span>
@@ -844,15 +831,17 @@ export default function ClustersPage() {
                         {sc.cluster_count} 叢集
                       </span>
                       <span
-                        className="material-symbols-outlined opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity shrink-0"
-                        style={{ fontSize: 14, color: "var(--ink-3)", cursor: "pointer" }}
+                        className="opacity-50 hover:opacity-100 transition-opacity shrink-0 inline-flex w-6 h-6 items-center justify-center rounded"
+                        style={{ color: "var(--ink-3)", cursor: "pointer" }}
                         title="編輯名稱"
-                        onClick={(e) => {
+                        onClick={(e: React.MouseEvent) => {
                           e.stopPropagation();
                           setRenamingScId(sc.id);
                           setRenameValue(sc.name || "");
                         }}
-                      >edit</span>
+                      >
+                        <Icon name="edit" size={14} />
+                      </span>
                     </div>
                   </button>
                 )}
@@ -872,7 +861,7 @@ export default function ClustersPage() {
             />
           ) : (
           <div className="flex flex-col items-center justify-center h-full gap-3" style={{ color: "var(--ink-4)" }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 40 }}>category</span>
+            <Icon name="category" style={{ fontSize: 40 }} />
             <p className="font-mono text-[13px]">選擇左側叢集以查看詳情，或點擊領域查看學習路徑</p>
           </div>
           )

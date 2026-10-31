@@ -22,6 +22,7 @@ import TextAlignExt from "@tiptap/extension-text-align";
 import PlaceholderExt from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
+import { Icon } from "@/components/ui/Icon";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +53,7 @@ function ExportMenuItems({ draftId, itemClassName, itemStyle, iconSize = 15, onP
           style={itemStyle}
           onClick={onPick}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: iconSize }}>download</span>{label}
+          <Icon name="download" style={{ fontSize: iconSize }} />{label}
         </a>
       ))}
     </>
@@ -201,7 +202,7 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
             className="flex items-start gap-2 rounded-xl px-3 py-2.5 transition-colors hover-lift cursor-pointer"
             style={{ background: "var(--canvas-dim)", textDecoration: "none" }}
           >
-            <span className="material-symbols-outlined msf shrink-0 mt-0.5" style={{ fontSize: 13, color: "var(--ink-4)" }}>article</span>
+            <Icon name="article" className="shrink-0 mt-0.5" filled style={{ fontSize: 13, color: "var(--ink-4)" }} />
             <div className="flex-1 min-w-0">
               <p className="text-[12.5px] font-medium leading-snug" style={{ color: "var(--ink-2)" }}>
                 {r.title ?? "(無標題)"}
@@ -210,7 +211,7 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
                 {r.cluster_label} · {Math.round(r.similarity * 100)}% 相似
               </p>
             </div>
-            <span className="material-symbols-outlined msf shrink-0 mt-0.5" style={{ fontSize: 13, color: "var(--ink-4)" }}>arrow_forward</span>
+            <Icon name="arrow_forward" className="shrink-0 mt-0.5" filled style={{ fontSize: 13, color: "var(--ink-4)" }} />
           </a>
         ))}
       </div>
@@ -334,7 +335,7 @@ function WritingPartner({
       {/* Header */}
       <div className="px-5 py-3.5 hairline-b shrink-0" style={{ background: "var(--canvas)" }}>
         <div className="flex items-center gap-1.5 mb-0.5">
-          <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>auto_awesome</span>
+          <Icon name="auto_awesome" filled style={{ fontSize: 14, color: "var(--accent)" }} />
           <span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: "var(--ink-3)" }}>寫作夥伴</span>
         </div>
         <p className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
@@ -356,9 +357,9 @@ function WritingPartner({
                   className="flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover-lift"
                   style={{ background: "var(--gap-soft)", color: "var(--gap)", textDecoration: "none", display: "flex" }}
                 >
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>search_insights</span>
+                  <Icon name="search_insights" filled style={{ fontSize: 14 }} />
                   <span className="text-[12px] font-medium flex-1">發現 {gapCount} 個知識缺漏</span>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 13, opacity: 0.6 }}>arrow_forward</span>
+                  <Icon name="arrow_forward" filled style={{ fontSize: 13, opacity: 0.6 }} />
                 </a>
               )}
               {contraCount > 0 && (
@@ -367,9 +368,9 @@ function WritingPartner({
                   className="flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover-lift"
                   style={{ background: "var(--warn-soft)", color: "var(--warn)", textDecoration: "none", display: "flex" }}
                 >
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>warning</span>
+                  <Icon name="warning" filled style={{ fontSize: 14 }} />
                   <span className="text-[12px] font-medium flex-1">發現 {contraCount} 個可能矛盾</span>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 13, opacity: 0.6 }}>arrow_forward</span>
+                  <Icon name="arrow_forward" filled style={{ fontSize: 13, opacity: 0.6 }} />
                 </a>
               )}
             </div>
@@ -417,7 +418,7 @@ function WritingPartner({
                     className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors hover-lift"
                     style={{ background: "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)", opacity: busy && !running ? 0.5 : 1 }}
                   >
-                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--ink-3)" }}>{running ? "hourglass_top" : icon}</span>
+                    <Icon name={running ? "hourglass_top" : icon} style={{ fontSize: 14, color: "var(--ink-3)" }} />
                     {running ? "改寫中…" : l}
                   </button>
                 );
@@ -473,7 +474,7 @@ function WritingPartner({
             <button onClick={() => abortRef.current?.abort()}
               className="shrink-0 w-6 h-6 rounded flex items-center justify-center"
               style={{ background: "var(--ink)", color: "var(--paper)" }}>
-              <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>stop</span>
+              <Icon name="stop" filled style={{ fontSize: 13 }} />
             </button>
           ) : (
             <button disabled={!chatInput.trim()} onClick={() => send(chatInput)}
@@ -482,7 +483,7 @@ function WritingPartner({
                 background: chatInput.trim() ? "var(--ink)" : "transparent",
                 color: chatInput.trim() ? "var(--paper)" : "var(--ink-4)",
               }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>arrow_upward</span>
+              <Icon name="arrow_upward" style={{ fontSize: 13 }} />
             </button>
           )}
         </div>
@@ -533,21 +534,21 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
         active={editor.isActive("bold")}
         onClick={() => editor.chain().focus().toggleBold().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_bold</span>
+        <Icon name="format_bold" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="斜體 (Ctrl+I)"
         active={editor.isActive("italic")}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_italic</span>
+        <Icon name="format_italic" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="底線 (Ctrl+U)"
         active={editor.isActive("underline")}
         onClick={() => editor.chain().focus().toggleUnderline().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_underlined</span>
+        <Icon name="format_underlined" style={{ fontSize: 16 }} />
       </ToolbarBtn>
 
       <div className="w-px h-4 mx-1 shrink-0" style={{ background: "var(--line-2)" }} />
@@ -574,21 +575,21 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
         active={editor.isActive("blockquote")}
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_quote</span>
+        <Icon name="format_quote" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="項目清單"
         active={editor.isActive("bulletList")}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_list_bulleted</span>
+        <Icon name="format_list_bulleted" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="程式碼"
         active={editor.isActive("code")}
         onClick={() => editor.chain().focus().toggleCode().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>code</span>
+        <Icon name="code" style={{ fontSize: 16 }} />
       </ToolbarBtn>
 
       <div className="w-px h-4 mx-1 shrink-0" style={{ background: "var(--line-2)" }} />
@@ -597,13 +598,13 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
         title="復原 (Ctrl+Z)"
         onClick={() => editor.chain().focus().undo().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>undo</span>
+        <Icon name="undo" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="重做 (Ctrl+Y)"
         onClick={() => editor.chain().focus().redo().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>redo</span>
+        <Icon name="redo" style={{ fontSize: 16 }} />
       </ToolbarBtn>
     </div>
   );
@@ -1315,7 +1316,7 @@ export default function DraftsPage() {
             className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
             onClick={() => { setActiveId(ctxMenu.draft.id); setCtxMenu(null); }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>open_in_full</span>開啟
+            <Icon name="open_in_full" style={{ fontSize: 14 }} />開啟
           </button>
           <ExportMenuItems
             draftId={ctxMenu.draft.id}
@@ -1329,7 +1330,7 @@ export default function DraftsPage() {
             style={{ color: "oklch(0.5 0.18 25)" }}
             onClick={() => { if (!confirm(`確定刪除「${ctxMenu.draft.title ?? "此草稿"}」？`)) return; deleteDraft(ctxMenu.draft); setCtxMenu(null); }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>刪除草稿
+            <Icon name="delete" style={{ fontSize: 14 }} />刪除草稿
           </button>
         </div>
       )}
@@ -1353,7 +1354,7 @@ export default function DraftsPage() {
               className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px]"
               style={{ background: "var(--canvas-dim)", color: "var(--ink-2)", border: "1px solid var(--line-2)" }}
             >
-              <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 13, color: "var(--accent)" }}>map</span>
+              <Icon name="map" className="shrink-0" filled style={{ fontSize: 13, color: "var(--accent)" }} />
               <span className="flex-1 truncate" title={domainName ?? undefined}>
                 領域：{domainName ?? (draftDomains ? `領域 ${domainIdx}` : "載入中⋯")}
               </span>
@@ -1363,7 +1364,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-[18px] h-[18px] flex items-center justify-center rounded hover:bg-black/10"
                 style={{ color: "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>close</span>
+                <Icon name="close" style={{ fontSize: 13 }} />
               </button>
             </div>
           </div>
@@ -1439,12 +1440,8 @@ export default function DraftsPage() {
           <button onClick={() => generateDraft()} disabled={generating || genActive}
             className="w-full btn btn-ink flex items-center justify-center gap-1.5"
             style={{ fontSize: 12 }}>
-            <span
-              className="material-symbols-outlined msf"
-              style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }}
-            >
-              {genActive || generating ? "progress_activity" : "auto_awesome"}
-            </span>
+            <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} filled
+              style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
             {genActive
               ? `生成中…${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
               : generating ? "啟動生成…" : "生成新草稿"}
@@ -1453,9 +1450,7 @@ export default function DraftsPage() {
             className="w-full btn mt-2 flex items-center justify-center gap-1.5"
             style={{ fontSize: 12 }}
             title="把同一領域的多篇子題文章往上合成一篇領域級長文">
-            <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>
-              {compiling ? "progress_activity" : "library_books"}
-            </span>
+            <Icon name={compiling ? "progress_activity" : "library_books"} filled style={{ fontSize: 14 }} />
             {compiling ? "啟動合成…" : "生成領域綜述"}
           </button>
           {genToast && (
@@ -1499,9 +1494,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
                 style={{ color: "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {showLeft ? "left_panel_close" : "left_panel_open"}
-                </span>
+                <Icon name={showLeft ? "left_panel_close" : "left_panel_open"} style={{ fontSize: 16 }} />
               </button>
 
               {/* Focus mode toggle */}
@@ -1511,9 +1504,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
                 style={{ color: focusMode ? "var(--accent)" : "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {focusMode ? "fullscreen_exit" : "fullscreen"}
-                </span>
+                <Icon name={focusMode ? "fullscreen_exit" : "fullscreen"} style={{ fontSize: 16 }} />
               </button>
 
               {/* Divider */}
@@ -1574,7 +1565,7 @@ export default function DraftsPage() {
                 style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
                 title="版本歷史：還原到潤飾前或先前的版本"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>history</span>
+                <Icon name="history" style={{ fontSize: 14 }} />
                 版本
               </button>
 
@@ -1585,9 +1576,9 @@ export default function DraftsPage() {
                   style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
                   title="匯出草稿"
                 >
-                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>download</span>
+                  <Icon name="download" style={{ fontSize: 14 }} />
                   匯出
-                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>expand_more</span>
+                  <Icon name="expand_more" style={{ fontSize: 14 }} />
                 </button>
                 {/* pt-1 當作 hover 橋接，補上按鈕與選單之間的空隙，避免滑過去時選單消失 */}
                 <div
@@ -1611,7 +1602,7 @@ export default function DraftsPage() {
                 style={{ fontSize: 12, background: "transparent", color: "oklch(0.5 0.18 25)", border: "1px solid var(--line-2)" }}
                 title="刪除草稿"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>
+                <Icon name="delete" style={{ fontSize: 14 }} />
                 刪除
               </button>
 
@@ -1625,9 +1616,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
                 style={{ color: showAI ? "var(--accent)" : "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {showAI ? "right_panel_close" : "right_panel_open"}
-                </span>
+                <Icon name={showAI ? "right_panel_close" : "right_panel_open"} style={{ fontSize: 16 }} />
               </button>
             </div>
 
@@ -1713,7 +1702,7 @@ export default function DraftsPage() {
                         border: "1.5px dashed var(--line)",
                       }}
                     >
-                      <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>add</span>
+                      <Icon name="add" filled style={{ fontSize: 14, color: "var(--accent)" }} />
                       請 AI 繼續寫
                     </button>
                   </div>
@@ -1750,9 +1739,7 @@ export default function DraftsPage() {
                               className="flex items-center gap-2 px-4 py-2.5 hairline-b"
                               style={{ borderRadius: "12px 12px 0 0", background: "var(--canvas-dim)" }}
                             >
-                              <span className="material-symbols-outlined" style={{ fontSize: 13, color: "var(--ink-4)" }}>
-                                description
-                              </span>
+                              <Icon name="description" style={{ fontSize: 13, color: "var(--ink-4)" }} />
                               <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>文字</span>
                               <div className="flex-1" />
                               {item.noteId && (
@@ -1778,9 +1765,7 @@ export default function DraftsPage() {
                                   )}
                                 </div>
                                 {item.noteId && (
-                                  <span className="material-symbols-outlined shrink-0 mt-0.5" style={{ fontSize: 14, color: "var(--ink-4)" }}>
-                                    open_in_new
-                                  </span>
+                                  <Icon name="open_in_new" className="shrink-0 mt-0.5" style={{ fontSize: 14, color: "var(--ink-4)" }} />
                                 )}
                               </div>
                             </div>
@@ -1824,7 +1809,7 @@ export default function DraftsPage() {
                 }}
                   disabled={saving}
                   className="btn btn-ink" style={{ fontSize: 12 }}>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>check</span>
+                  <Icon name="check" filled style={{ fontSize: 14 }} />
                   {saving ? "儲存中…" : "儲存變更"}
                 </button>
               </div>
@@ -1832,7 +1817,7 @@ export default function DraftsPage() {
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-12">
-            <span className="material-symbols-outlined mb-4" style={{ fontSize: 40, color: "var(--ink-4)" }}>auto_stories</span>
+            <Icon name="auto_stories" className="mb-4" style={{ fontSize: 40, color: "var(--ink-4)" }} />
             <h2 className="font-serif font-medium mb-2" style={{ fontSize: 22 }}>選一份草稿開始閱讀</h2>
             <p className="text-[14px]" style={{ color: "var(--ink-3)", maxWidth: 320 }}>
               從左側選取草稿，或點擊「生成新草稿」讓 AI 整理你的筆記。

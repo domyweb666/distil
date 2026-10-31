@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
 
 /* ─── 小元件 ─────────────────────────────────────────────────── */
 
@@ -20,7 +21,7 @@ function FeatureRow({ icon, name, desc }: { icon: string; name: string; desc: st
         className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
         style={{ background: "var(--accent-soft)" }}
       >
-        <span className="material-symbols-outlined msf" style={{ fontSize: 20, color: "var(--accent)" }}>{icon}</span>
+        <Icon name={icon} filled style={{ fontSize: 20, color: "var(--accent)" }} />
       </div>
       <div className="flex-1">
         <div className="text-[14px] font-medium mb-0.5" style={{ color: "var(--ink)" }}>{name}</div>
@@ -125,7 +126,7 @@ export default function GuidePage() {
         className="btn btn-ghost inline-flex items-center gap-1.5"
         style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", textDecoration: "none" }}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span>
+        <Icon name="arrow_back" style={{ fontSize: 16 }} />
         回設定
       </Link>
     </div>

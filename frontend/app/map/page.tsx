@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MapDomain, type MapSubtopic } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 /** 同名子題（不同叢集撞名）合併後的一列；parts＝合併了幾個叢集 */
 type MergedSub = MapSubtopic & { parts: number };
@@ -77,7 +78,7 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
               className="text-[11.5px] cursor-pointer select-none py-1 list-none flex items-center gap-1"
               style={{ color: "var(--ink-4)" }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>unfold_more</span>
+              <Icon name="unfold_more" style={{ fontSize: 13 }} />
               另有 {smallSubs.length} 個小子題（共 {smallTotal} 則）未達 {minNotes} 則門檻
             </summary>
             {smallSubs.map((s) => (
@@ -92,9 +93,9 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
           className="mt-2.5 pt-2.5 flex items-center gap-1.5 text-[12px] font-medium transition-colors hover-lift"
           style={{ color: "var(--accent)", textDecoration: "none", borderTop: "1px solid var(--line-2)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>article</span>
+          <Icon name="article" filled style={{ fontSize: 14 }} />
           看這個領域的 {draftCount} 篇草稿
-          <span className="material-symbols-outlined msf ml-auto" style={{ fontSize: 13, opacity: 0.6 }}>arrow_forward</span>
+          <Icon name="arrow_forward" className="ml-auto" filled style={{ fontSize: 13, opacity: 0.6 }} />
         </a>
       )}
     </section>

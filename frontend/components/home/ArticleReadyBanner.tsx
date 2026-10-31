@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { ArticleReadyDraft } from "@/lib/hooks/useNotifications";
+import { Icon } from "@/components/ui/Icon";
 
 interface Props {
   draft: ArticleReadyDraft;
@@ -28,9 +29,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
           className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center"
           style={{ background: "var(--accent)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 18, color: "var(--paper)" }}>
-            auto_awesome
-          </span>
+          <Icon name="auto_awesome" filled style={{ fontSize: 18, color: "var(--paper)" }} />
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-serif text-[14px] font-medium">草稿已就緒</p>
@@ -43,7 +42,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
             style={{ color: "var(--accent)" }}
           >
             開啟草稿
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_forward</span>
+            <Icon name="arrow_forward" style={{ fontSize: 14 }} />
           </button>
         </div>
         <button
@@ -51,7 +50,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
           className="shrink-0 opacity-40 hover:opacity-100"
           aria-label="關閉"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span>
+          <Icon name="close" style={{ fontSize: 16 }} />
         </button>
       </div>
     </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_PUBLIC_BASE } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 /** 尚未完成必要設定時，首頁 Capture 上方的引導卡。設定完成後自動消失。
  *  沒有這張卡的話，筆記會靜默卡在佇列，新使用者唯一的線索只有狀態燈黃燈。
@@ -57,9 +58,7 @@ export function SetupBanner() {
       className="paper rounded-2xl px-6 py-5 mb-6 flex items-center gap-4"
       style={{ background: "oklch(0.97 0.03 80)", border: "1px solid oklch(0.85 0.09 80)" }}
     >
-      <span className="material-symbols-outlined shrink-0" style={{ fontSize: 26, color: "oklch(0.50 0.12 65)" }}>
-        key
-      </span>
+      <Icon name="key" className="shrink-0" style={{ fontSize: 26, color: "oklch(0.50 0.12 65)" }} />
       <div className="flex-1">
         <p className="text-[14px] font-medium mb-0.5" style={{ color: "oklch(0.35 0.10 65)" }}>
           {copy.title}
@@ -69,7 +68,7 @@ export function SetupBanner() {
         </p>
       </div>
       <Link href="/settings" className="btn btn-ink shrink-0">
-        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>settings</span>
+        <Icon name="settings" filled style={{ fontSize: 15 }} />
         去設定
       </Link>
     </div>

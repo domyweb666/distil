@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { SystemStatusLight } from "./SystemStatusLight";
+import { Icon } from "@/components/ui/Icon";
 
 /** Map design route-ids to Next.js path prefixes */
 const NAV_ALL = [
@@ -35,9 +36,7 @@ function NavRow({
         textDecoration: "none",
       }}
     >
-      <span className={"material-symbols-outlined shrink-0" + (active ? " msf" : "")} style={{ fontSize: 20 }}>
-        {icon}
-      </span>
+      <Icon name={icon} className={" shrink-0" + (active ? "" : "")} filled style={{ fontSize: 20 }} />
       <span className="text-[13.5px] font-medium">{label}</span>
     </Link>
   );

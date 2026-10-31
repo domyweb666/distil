@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 export function StyleRefineDialog({
   open,
@@ -64,7 +65,7 @@ export function StyleRefineDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
-          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--accent)" }}>brush</span>
+          <Icon name="brush" style={{ fontSize: 20, color: "var(--accent)" }} />
           <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>風格潤飾</div>
           <div className="text-[11px] ml-auto" style={{ color: "var(--ink-4)" }}>
             用你的風格把整篇重寫一遍

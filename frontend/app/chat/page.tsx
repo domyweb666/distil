@@ -7,6 +7,7 @@ import { api, API_PUBLIC_BASE, type Note } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { chatMarkdownToHtml } from "@/lib/chatMarkdown";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
+import { Icon } from "@/components/ui/Icon";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -305,7 +306,7 @@ function ChatPageInner() {
               color: "var(--ink-2)",
             }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 16, color: "var(--accent)" }}>add</span>
+            <Icon name="add" style={{ fontSize: 16, color: "var(--accent)" }} />
             新對話
           </button>
         </div>
@@ -355,7 +356,7 @@ function ChatPageInner() {
                       className="opacity-0 group-hover:opacity-100 w-4 h-4 flex items-center justify-center rounded"
                       style={{ color: "var(--ink-4)" }}
                     >
-                      <span className="material-symbols-outlined" style={{ fontSize: 13 }}>close</span>
+                      <Icon name="close" style={{ fontSize: 13 }} />
                     </button>
                   )}
                 </div>
@@ -379,7 +380,7 @@ function ChatPageInner() {
           className="shrink-0 px-6 py-2.5 hairline-b flex items-center gap-2"
           style={{ background: "var(--paper)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>hub</span>
+          <Icon name="hub" filled style={{ fontSize: 14, color: "var(--accent)" }} />
           <span className="text-[12.5px]" style={{ color: "var(--ink-3)" }}>
             與你的知識庫對話
           </span>
@@ -406,9 +407,7 @@ function ChatPageInner() {
                   className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
                   style={{ background: "var(--accent-soft)" }}
                 >
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 16, color: "var(--accent)" }}>
-                    auto_awesome
-                  </span>
+                  <Icon name="auto_awesome" filled style={{ fontSize: 16, color: "var(--accent)" }} />
                 </div>
                 <div
                   className="rounded-2xl rounded-tl-sm px-4 py-3 text-[14px]"
@@ -457,9 +456,7 @@ function ChatPageInner() {
                       className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mt-0.5"
                       style={{ background: "var(--accent-soft)" }}
                     >
-                      <span className="material-symbols-outlined msf" style={{ fontSize: 13, color: "var(--accent)" }}>
-                        auto_awesome
-                      </span>
+                      <Icon name="auto_awesome" filled style={{ fontSize: 13, color: "var(--accent)" }} />
                     </div>
                   )}
                   <div style={{ maxWidth: "82%" }}>
@@ -513,11 +510,9 @@ function ChatPageInner() {
                             style={{ color: loadingNoteId === n.id ? "var(--ink-4)" : "var(--accent)" }}
                             title="點擊查看筆記內容"
                           >
-                            <span className="material-symbols-outlined shrink-0" style={{ fontSize: 12 }}>
-                              {loadingNoteId === n.id ? "hourglass_empty" : "sticky_note_2"}
-                            </span>
+                            <Icon name={loadingNoteId === n.id ? "hourglass_empty" : "sticky_note_2"} className="shrink-0" style={{ fontSize: 12 }} />
                             <span className="truncate">{n.title ?? "(無標題)"}</span>
-                            <span className="material-symbols-outlined shrink-0 ml-auto opacity-50" style={{ fontSize: 10 }}>open_in_new</span>
+                            <Icon name="open_in_new" className="shrink-0 ml-auto opacity-50" style={{ fontSize: 10 }} />
                           </button>
                         ))}
                       </div>
@@ -528,7 +523,7 @@ function ChatPageInner() {
                       <div className="mt-2 px-1 flex items-center gap-1">
                         {savedMsgIdxs.has(i) ? (
                           <span className="flex items-center gap-1 font-mono text-[10.5px]" style={{ color: "var(--accent)" }}>
-                            <span className="material-symbols-outlined msf" style={{ fontSize: 12 }}>check_circle</span>
+                            <Icon name="check_circle" filled style={{ fontSize: 12 }} />
                             已存入筆記，AI 將自動建立連結
                           </span>
                         ) : (
@@ -539,9 +534,7 @@ function ChatPageInner() {
                             style={{ color: "var(--ink-4)" }}
                             title="將這則 AI 回答存入知識庫"
                           >
-                            <span className="material-symbols-outlined msf" style={{ fontSize: 12 }}>
-                              {savingMsgIdx === i ? "autorenew" : "note_add"}
-                            </span>
+                            <Icon name={savingMsgIdx === i ? "autorenew" : "note_add"} filled style={{ fontSize: 12 }} />
                             {savingMsgIdx === i ? "儲存中…" : "存為筆記"}
                           </button>
                         )}
@@ -593,7 +586,7 @@ function ChatPageInner() {
                   className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
                   style={{ background: "var(--ink)", color: "var(--paper)" }}
                 >
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>stop</span>
+                  <Icon name="stop" filled style={{ fontSize: 15 }} />
                 </button>
               ) : (
                 <button
@@ -606,7 +599,7 @@ function ChatPageInner() {
                     border: input.trim() ? "none" : "1px solid var(--line)",
                   }}
                 >
-                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_upward</span>
+                  <Icon name="arrow_upward" style={{ fontSize: 16 }} />
                 </button>
               )}
             </div>

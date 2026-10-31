@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 // 真的最近搜尋（localStorage），取代原本寫死的假資料
 const RECENT_KEY = "distil-recent-searches";
@@ -140,7 +141,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
       >
         {/* Input */}
         <div className="flex items-center gap-3 px-5 py-3.5 hairline-b">
-          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--ink-3)" }}>search</span>
+          <Icon name="search" style={{ fontSize: 20, color: "var(--ink-3)" }} />
           <input
             ref={inputRef}
             value={q}
@@ -170,7 +171,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                         onClick={() => setQ(s)}
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 flex items-center gap-2.5"
                       >
-                        <span className="material-symbols-outlined" style={{ fontSize: 15, color: "var(--ink-4)" }}>history</span>
+                        <Icon name="history" style={{ fontSize: 15, color: "var(--ink-4)" }} />
                         <span className="text-[13.5px]">{s}</span>
                       </button>
                     ))}
@@ -190,12 +191,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                     onClick={() => go(href)}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 flex items-center gap-2.5 text-[13.5px]"
                   >
-                    <span
-                      className={"material-symbols-outlined" + (accent ? " msf" : "")}
-                      style={{ fontSize: 15, color: accent ? "var(--accent)" : "var(--ink-3)" }}
-                    >
-                      {icon}
-                    </span>
+                    <Icon name={icon} className={"" + (accent ? "" : "")} filled
+                      style={{ fontSize: 15, color: accent ? "var(--accent)" : "var(--ink-3)" }} />
                     {label}
                   </button>
                 ))}
@@ -210,7 +207,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 沒有找到「{q}」的結果
               </div>
               <button onClick={() => go("/chat")} className="btn btn-ink mt-2 mx-auto">
-                <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>auto_awesome</span>
+                <Icon name="auto_awesome" filled style={{ fontSize: 15 }} />
                 請 AI 幫我找
               </button>
             </div>
@@ -256,7 +253,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-black/5 block"
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--ink-4)" }}>auto_stories</span>
+                    <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ink-4)" }} />
                     <span className="font-serif font-medium text-[14px] truncate">{d.title ?? "(無標題)"}</span>
                     <span className="chip ml-auto shrink-0">{d.status}</span>
                   </div>

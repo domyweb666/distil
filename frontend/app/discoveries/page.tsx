@@ -13,6 +13,7 @@ import { api, type DraftListItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { markdownToHtmlBody, splitDraftContent } from "@/lib/draftContent";
 import { AnalysisDiagnostic } from "@/components/ui/AnalysisDiagnostic";
+import { Icon } from "@/components/ui/Icon";
 
 type Tab = "gap" | "contradiction" | "insight";
 
@@ -136,12 +137,12 @@ function DiscoveryCard({
     >
       <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
         <span className={`chip ${tab.chipClass} flex items-center gap-1`} style={{ fontSize: 10 }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 11 }}>{tab.icon}</span>
+          <Icon name={tab.icon} style={{ fontSize: 11 }} />
           {tab.label}
         </span>
         {isCrossDomain ? (
           <span className="chip flex items-center gap-1" style={{ fontSize: 10 }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 11 }}>hub</span>
+            <Icon name="hub" style={{ fontSize: 11 }} />
             跨 {crossDomainCount} 領域
           </span>
         ) : draft.cluster_id ? (
@@ -275,7 +276,7 @@ function DiscoveriesInner() {
                   fontWeight: t.key === tabKey ? 500 : 400,
                 }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>{t.icon}</span>
+                <Icon name={t.icon} style={{ fontSize: 15 }} />
                 {t.label}
               </button>
             ))}
@@ -295,12 +296,8 @@ function DiscoveriesInner() {
         </div>
       ) : list.length === 0 ? (
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>
-          <span
-            className="material-symbols-outlined mb-4 block"
-            style={{ fontSize: 40, color: tab.colorVar }}
-          >
-            {tab.icon}
-          </span>
+          <Icon name={tab.icon} className="mb-4 block"
+            style={{ fontSize: 40, color: tab.colorVar }} />
           <div className="font-serif" style={{ fontSize: 20 }}>{tab.emptyTitle}</div>
           <div className="text-[13px] mt-2">{tab.emptyDesc}</div>
         </div>
@@ -334,13 +331,13 @@ function DiscoveriesInner() {
                 {/* Meta row */}
                 <div className="flex items-center gap-2 mb-4 flex-wrap">
                   <span className={`chip ${tab.chipClass} flex items-center gap-1`}>
-                    <span className="material-symbols-outlined" style={{ fontSize: 11 }}>{tab.icon}</span>
+                    <Icon name={tab.icon} style={{ fontSize: 11 }} />
                     {tab.label}
                   </span>
                   {tabKey === "insight" && active.linked_clusters && active.linked_clusters.length >= 2 ? (
                     <>
                       <span className="chip flex items-center gap-1">
-                        <span className="material-symbols-outlined" style={{ fontSize: 11 }}>hub</span>
+                        <Icon name="hub" style={{ fontSize: 11 }} />
                         跨 {active.linked_clusters.length} 領域
                       </span>
                       {active.linked_clusters.map((lc) => (
@@ -430,12 +427,8 @@ function DiscoveriesInner() {
                     style={{ background: "oklch(0.96 0.03 155)", border: "1px solid oklch(0.86 0.06 155)" }}
                   >
                     <div className="flex items-center gap-1.5 mb-2">
-                      <span
-                        className="material-symbols-outlined msf"
-                        style={{ fontSize: 14, color: "oklch(0.45 0.14 155)" }}
-                      >
-                        auto_awesome
-                      </span>
+                      <Icon name="auto_awesome" filled
+                        style={{ fontSize: 14, color: "oklch(0.45 0.14 155)" }} />
                       <span
                         className="font-mono text-[10px] uppercase tracking-widest font-semibold"
                         style={{ color: "oklch(0.45 0.14 155)" }}
@@ -459,7 +452,7 @@ function DiscoveriesInner() {
                         onClick={() => router.push("/import")}
                         className="btn btn-ink w-full justify-center"
                       >
-                        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>upload_file</span>
+                        <Icon name="upload_file" filled style={{ fontSize: 15 }} />
                         匯入資料補上
                       </button>
                       <a
@@ -468,7 +461,7 @@ function DiscoveriesInner() {
                         )}`}
                         className="btn btn-ghost w-full justify-center"
                       >
-                        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>auto_awesome</span>
+                        <Icon name="auto_awesome" filled style={{ fontSize: 15 }} />
                         問 AI 補充
                       </a>
                       <button
@@ -477,7 +470,7 @@ function DiscoveriesInner() {
                         className="btn btn-ghost w-full justify-center"
                         style={{ color: "var(--ink-3)" }}
                       >
-                        <span className="material-symbols-outlined" style={{ fontSize: 15 }}>visibility_off</span>
+                        <Icon name="visibility_off" style={{ fontSize: 15 }} />
                         {isArchiving ? "忽略中…" : "忽略"}
                       </button>
                     </>
@@ -491,7 +484,7 @@ function DiscoveriesInner() {
                         )}`}
                         className="btn btn-ink w-full justify-center"
                       >
-                        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>edit_note</span>
+                        <Icon name="edit_note" filled style={{ fontSize: 15 }} />
                         生成對照筆記
                       </a>
                       <button
@@ -499,7 +492,7 @@ function DiscoveriesInner() {
                         disabled={isArchiving}
                         className="btn btn-ghost w-full justify-center"
                       >
-                        <span className="material-symbols-outlined" style={{ fontSize: 15 }}>check_circle</span>
+                        <Icon name="check_circle" style={{ fontSize: 15 }} />
                         {isArchiving ? "處理中…" : "標記為已解決"}
                       </button>
                       <a
@@ -509,7 +502,7 @@ function DiscoveriesInner() {
                         className="btn btn-ghost w-full justify-center"
                         style={{ color: "var(--ink-3)" }}
                       >
-                        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>auto_awesome</span>
+                        <Icon name="auto_awesome" filled style={{ fontSize: 15 }} />
                         問 AI 釐清
                       </a>
                     </>
@@ -523,7 +516,7 @@ function DiscoveriesInner() {
                         )}`}
                         className="btn btn-ink w-full justify-center"
                       >
-                        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>auto_awesome</span>
+                        <Icon name="auto_awesome" filled style={{ fontSize: 15 }} />
                         延伸論述
                       </a>
                       <button
@@ -531,7 +524,7 @@ function DiscoveriesInner() {
                         disabled={isArchiving}
                         className="btn btn-ghost w-full justify-center"
                       >
-                        <span className="material-symbols-outlined" style={{ fontSize: 15 }}>check_circle</span>
+                        <Icon name="check_circle" style={{ fontSize: 15 }} />
                         {isArchiving ? "處理中…" : "標記為已消化"}
                       </button>
                       <a
@@ -541,7 +534,7 @@ function DiscoveriesInner() {
                         className="btn btn-ghost w-full justify-center"
                         style={{ color: "var(--ink-3)" }}
                       >
-                        <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>psychology</span>
+                        <Icon name="psychology" filled style={{ fontSize: 15 }} />
                         問 AI 深挖
                       </a>
                     </>

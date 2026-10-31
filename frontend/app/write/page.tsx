@@ -9,6 +9,7 @@ import {
   type TopicWritingExploreResult,
   type TopicWritingNote,
 } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 // 後端 MAX_NOTES_IN_ARTICLE / MAX_SOURCE_CHARS 的前端鏡像：超過就先在這裡擋，
 // 不讓使用者按下生成才吃 422 或被靜默截斷
@@ -30,7 +31,7 @@ function Step({ number, label, active, done }: {
           color: active || done ? "var(--paper)" : "var(--ink-4)",
         }}
       >
-        {done ? <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>check</span> : number}
+        {done ? <Icon name="check" filled style={{ fontSize: 13 }} /> : number}
       </span>
       <span className="text-[12.5px]" style={{ color: active ? "var(--ink)" : "var(--ink-4)" }}>
         {label}
@@ -58,12 +59,8 @@ function NoteCard({ note, selected, recommended, disabled, onToggle }: {
       }}
     >
       <div className="flex items-start gap-2.5">
-        <span
-          className="material-symbols-outlined msf mt-0.5"
-          style={{ fontSize: 17, color: selected ? "var(--accent)" : "var(--ink-4)" }}
-        >
-          {selected ? "check_box" : "check_box_outline_blank"}
-        </span>
+        <Icon name={selected ? "check_box" : "check_box_outline_blank"} className="mt-0.5" filled
+          style={{ fontSize: 17, color: selected ? "var(--accent)" : "var(--ink-4)" }} />
         <div className="min-w-0 flex-1">
           <div className="text-[13.5px] font-medium truncate" style={{ color: "var(--ink)" }}>
             {note.title}
@@ -242,7 +239,7 @@ export default function TopicWritingPage() {
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px]"
               style={{ color: "var(--ink-3)", border: "1px solid var(--line)", background: "var(--paper)" }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 15 }}>restart_alt</span>
+              <Icon name="restart_alt" style={{ fontSize: 15 }} />
               換一個題目
             </button>
           )}
@@ -302,9 +299,7 @@ export default function TopicWritingPage() {
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-medium disabled:opacity-40"
                 style={{ background: "var(--ink)", color: "var(--paper)" }}
               >
-                <span className={`material-symbols-outlined ${exploreMutation.isPending ? "animate-spin" : ""}`} style={{ fontSize: 17 }}>
-                  {exploreMutation.isPending ? "progress_activity" : "travel_explore"}
-                </span>
+                <Icon name={exploreMutation.isPending ? "progress_activity" : "travel_explore"} className={` ${exploreMutation.isPending ? "animate-spin" : ""}`} style={{ fontSize: 17 }} />
                 {exploreMutation.isPending ? "正在翻找筆記……" : "找出寫作角度"}
               </button>
             </div>
@@ -329,7 +324,7 @@ export default function TopicWritingPage() {
 
             {result.angles.length === 0 ? (
               <div className="rounded-2xl p-8 text-center" style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
-                <span className="material-symbols-outlined mb-2" style={{ fontSize: 28, color: "var(--ink-4)" }}>content_paste_search</span>
+                <Icon name="content_paste_search" className="mb-2" style={{ fontSize: 28, color: "var(--ink-4)" }} />
                 <p className="text-[14px]" style={{ color: "var(--ink-2)" }}>這個題目暫時找不到足夠的相關筆記。</p>
                 <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>可以換個說法，或先補幾則相關材料。</p>
               </div>
@@ -354,7 +349,7 @@ export default function TopicWritingPage() {
                       </p>
                     )}
                     <div className="flex items-center gap-1 mt-4 text-[11px]" style={{ color: "var(--accent)" }}>
-                      查看素材 <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_forward</span>
+                      查看素材 <Icon name="arrow_forward" style={{ fontSize: 14 }} />
                     </div>
                   </button>
                 ))}
@@ -367,7 +362,7 @@ export default function TopicWritingPage() {
           <section className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5 items-start">
             <div className="rounded-2xl p-5 lg:sticky lg:top-[96px]" style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
               <button onClick={() => setSelectedAngle(null)} className="flex items-center gap-1 text-[11px] mb-4" style={{ color: "var(--ink-4)" }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_back</span>重選角度
+                <Icon name="arrow_back" style={{ fontSize: 14 }} />重選角度
               </button>
               <h2 className="font-serif text-[22px]" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{selectedAngle.title}</h2>
 
@@ -409,9 +404,7 @@ export default function TopicWritingPage() {
                 className="w-full mt-5 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-medium disabled:opacity-40"
                 style={{ background: "var(--ink)", color: "var(--paper)" }}
               >
-                <span className={`material-symbols-outlined ${isGenerating ? "animate-spin" : ""}`} style={{ fontSize: 16 }}>
-                  {isGenerating ? "progress_activity" : "edit_note"}
-                </span>
+                <Icon name={isGenerating ? "progress_activity" : "edit_note"} className={` ${isGenerating ? "animate-spin" : ""}`} style={{ fontSize: 16 }} />
                 {isGenerating ? "正在寫成文章……" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
               </button>
               <p className="mt-2.5 text-[11px]" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>

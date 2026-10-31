@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { Icon } from "@/components/ui/Icon";
 
 interface SearchPillProps {
   onOpen: () => void;
@@ -25,7 +26,7 @@ export function SearchPill({ onOpen }: SearchPillProps) {
       className="w-full max-w-[720px] flex items-center gap-3 px-4 py-2.5 rounded-full transition-colors"
       style={{ background: "var(--canvas-dim)", color: "var(--ink-4)" }}
     >
-      <span className="material-symbols-outlined" style={{ fontSize: 18 }}>search</span>
+      <Icon name="search" style={{ fontSize: 18 }} />
       <span className="text-[13.5px] flex-1 text-left" style={{ color: "var(--ink-3)" }}>
         快速開啟筆記、草稿⋯
       </span>
