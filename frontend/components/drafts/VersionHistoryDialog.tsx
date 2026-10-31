@@ -10,7 +10,7 @@ import { Dialog } from "@/components/ui/Dialog";
 const TYPE_LABEL: Record<string, string> = {
   ai_generated: "AI 生成",
   user_edit: "編輯存檔",
-  before_style_polish: "潤飾前備份",
+  before_style_polish: "改寫前備份",
   before_restore: "還原前備份",
   style_polished: "風格改寫成品",
   before_rewrite_pipeline: "改稿前原文",

@@ -96,7 +96,7 @@ export default function GuidePage() {
         <div className="space-y-3">
           <FeatureRow icon="edit_note" name="首頁" desc="丟東西進來的入口。可以打字、貼網址（YouTube 會自動抓逐字稿）、或直接拖檔案進來。丟完就不用管了。" />
           <FeatureRow icon="inventory_2" name="筆記" desc="所有進來的資料都在這。可以篩「孤島」（沒跟別的筆記連上的落單資料）跟「樞紐」（連最多、你最常回頭想的主題）。" />
-          <FeatureRow icon="auto_stories" name="文章" desc="系統自動生的文章。可以直接改、用「風格潤飾」套成你的文風、或匯出成 Word／Markdown／純文字／網頁。" />
+          <FeatureRow icon="auto_stories" name="文章" desc="系統自動生的文章。可以直接改、用「改寫成我的風格」套成你的文風、或匯出成 Word／Markdown／純文字／網頁。" />
           <FeatureRow icon="chat" name="AI 對話" desc="拿你所有筆記當底問問題。它只根據你存進來的東西回答，不是憑空掰。" />
         </div>
       </Section>

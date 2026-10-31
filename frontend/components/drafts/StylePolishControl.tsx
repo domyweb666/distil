@@ -158,7 +158,7 @@ export function StylePolishControl({
           ) : (
             <>
               <div className="px-3 py-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>
-                用哪個風格重寫
+                用哪個風格改寫
               </div>
               {usable.map((s) => {
                 const on = s.id === currentId;

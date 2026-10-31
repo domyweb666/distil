@@ -816,7 +816,7 @@ async def _run_style_polish_job(
             async with AsyncSessionLocal() as db:
                 draft = (await db.execute(select(Draft).where(Draft.id == draft_id))).scalar_one_or_none()
                 if not draft:
-                    raise RuntimeError("草稿在潤飾期間被刪除")
+                    raise RuntimeError("文章在改寫期間被刪除")
                 # 潤飾期間使用者若編輯過，不能拿舊底稿的改寫結果蓋掉新修改；
                 # 但成品也不能消失（使用者拍板）——存進版本歷史，要用可還原
                 if (draft.content or "") != original_content:
@@ -855,7 +855,7 @@ async def _run_style_polish_job(
         error_message = str(exc) or "AI 額度已達上限，請等額度重置後再試一次"
     except Exception as exc:  # noqa: BLE001 — 背景 task 例外沒人接，必須自己收斂
         logger.error("風格潤飾背景 job 失敗：draft=%s: %s", draft_id[:8], exc, exc_info=True)
-        error_message = f"風格潤飾失敗：{exc}"
+        error_message = f"風格改寫失敗：{exc}"
 
     job = _STYLE_JOBS.get(job_id)
     if done_payload:
@@ -869,7 +869,7 @@ async def _run_style_polish_job(
             "type": "style_polish_failed",
             "job_id": job_id,
             "draft_id": draft_id,
-            "message": error_message or "風格潤飾失敗",
+            "message": error_message or "風格改寫失敗",
         })
 
 
@@ -884,9 +884,9 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
     if not (draft.content or "").strip():
-        raise HTTPException(status_code=400, detail="草稿沒有內容可潤飾")
+        raise HTTPException(status_code=400, detail="文章沒有內容可改寫")
     if _style_job_running_for(draft_id):
-        raise HTTPException(status_code=409, detail="這篇草稿已經在潤飾中，等它完成再試")
+        raise HTTPException(status_code=409, detail="這篇文章正在改寫，等它完成再試")
 
     style_result = await db.execute(
         select(WritingStyle).where(WritingStyle.id == payload.style_id)
@@ -912,7 +912,7 @@ async def apply_style(draft_id: str, payload: ApplyStyleIn, db: AsyncSession = D
 async def style_job_status(job_id: str):
     job = _STYLE_JOBS.get(job_id)
     if not job:
-        raise HTTPException(status_code=404, detail="找不到這個潤飾任務（後端可能已重啟）")
+        raise HTTPException(status_code=404, detail="找不到這個改寫任務（後端可能已重啟）")
     return dict(job)
 
 

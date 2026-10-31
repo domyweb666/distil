@@ -1196,7 +1196,7 @@ export default function DraftsPage() {
     try {
       const restored = await api.drafts.versions.restore(draftId, versionId);
       applyUpdatedDraft(restored);
-      showToast("已還原到潤飾前的原文");
+      showToast("已還原到改寫前的原文");
     } catch (e) {
       showToast(e instanceof Error ? e.message : "還原失敗");
     }
@@ -1230,13 +1230,13 @@ export default function DraftsPage() {
       updated = await api.drafts.get(draftId);
     } catch {
       qc.invalidateQueries({ queryKey: ["drafts"] });
-      showToast(`風格潤飾已完成並儲存，重新整理後可見。${riskNote}`, undefined, riskNote ? 20000 : undefined);
+      showToast(`風格改寫完成並已儲存，重新整理後可見。${riskNote}`, undefined, riskNote ? 20000 : undefined);
       return;
     }
     const isActive = applyUpdatedDraft(updated);
     // 潤飾期間已切到別篇：不搶編輯器，只提示已存好，回到那篇即是新內容
     if (!isActive) {
-      showToast(`「${updated.title ?? "另一篇文章"}」的風格潤飾已完成並儲存，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
+      showToast(`「${updated.title ?? "另一篇文章"}」的風格改寫完成並已儲存，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
       return;
     }
     // 撈出剛剛存的「潤飾前」快照，讓 toast 直接給一鍵還原
@@ -1266,7 +1266,7 @@ export default function DraftsPage() {
         void finishStyleJob(styleJob.draftId, (data.warnings as string[]) ?? []);
       } else if (data.type === "style_polish_failed") {
         setStyleJob(null);
-        showToast(String(data.message || "風格潤飾失敗"));
+        showToast(String(data.message || "風格改寫失敗"));
       }
     };
     window.addEventListener("ainote:sse", onSse);
@@ -1283,13 +1283,13 @@ export default function DraftsPage() {
           void finishStyleJob(styleJob.draftId, job.warnings ?? []);
         } else if (job.status === "failed") {
           setStyleJob(null);
-          showToast(job.error || "風格潤飾失敗");
+          showToast(job.error || "風格改寫失敗");
         }
       } catch (err) {
         // 404 = 後端重啟、job 註冊表歸零；再輪詢也不會有結果
-        if (err instanceof Error && err.message.includes("找不到這個潤飾任務")) {
+        if (err instanceof Error && (err.message.includes("找不到這個改寫任務") || err.message.includes("找不到這個潤飾任務"))) {
           setStyleJob(null);
-          showToast("後端已重啟，潤飾狀態遺失。可從「版本」確認這篇有沒有套用成功");
+          showToast("後端已重啟，改寫狀態遺失。可從「版本」確認這篇有沒有套用成功");
         }
       }
     }, 15_000);
@@ -1638,7 +1638,7 @@ export default function DraftsPage() {
                 onClick={() => setVersionsOpen(true)}
                 className="btn shrink-0 flex items-center gap-1"
                 style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-                title="版本歷史：還原到潤飾前或先前的版本"
+                title="版本歷史：還原到改寫前或先前的版本"
               >
                 <Icon name="history" style={{ fontSize: 14 }} />
                 版本

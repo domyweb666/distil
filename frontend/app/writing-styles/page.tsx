@@ -267,7 +267,7 @@ export default function WritingStylesPage() {
                     style={{ fontSize: 20, color: "var(--ink)", borderBottom: "1px solid var(--line-2)", paddingBottom: 6 }}
                   />
                   <div className="text-[11px] mt-2" style={{ color: "var(--ink-4)" }}>
-                    命名後這個風格才會出現在文章頁的「風格潤飾」選單。
+                    命名後這個風格才會出現在文章頁「改寫成我的風格」旁的選單。
                   </div>
                 </div>
 

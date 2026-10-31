@@ -24,9 +24,9 @@ export function useNotifications() {
       // article_ready 只走底部橫幅（ArticleReadyBanner），不再同時彈 toast：一件事兩個通知（審查 #27）
       topic_draft_failed: (event.message as string) || "主題寫作生成失敗",
       style_polish_done: Array.isArray(event.warnings) && event.warnings.length
-        ? `風格潤飾完成（有風險：${(event.warnings as string[]).join("；")}）：「${event.title || "文章"}」`
-        : `風格潤飾完成：「${event.title || "文章"}」`,
-      style_polish_failed: (event.message as string) || "風格潤飾失敗",
+        ? `風格改寫完成（有風險：${(event.warnings as string[]).join("；")}）：「${event.title || "文章"}」`
+        : `風格改寫完成：「${event.title || "文章"}」`,
+      style_polish_failed: (event.message as string) || "風格改寫失敗",
       style_train_done: `風格訓練完成：「${event.style_name || "風格"}」抓到 ${Math.round(Number(event.readiness) || 0)}%`,
       style_train_failed: (event.message as string) || "風格訓練失敗",
       book_outline_done: `書籍目錄編好了：《${event.title || "新書"}》`,

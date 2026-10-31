@@ -1202,7 +1202,7 @@ export default function SettingsPage() {
       <SettingSection title="寫作風格">
         <div className="paper rounded-2xl px-5 py-4">
           <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
-            訓練 AI 學你的文風，文章可用「風格潤飾」套用。
+            訓練 AI 學你的文風，之後在文章頁按「改寫成我的風格」套用。
           </p>
           <Link
             href="/writing-styles"
