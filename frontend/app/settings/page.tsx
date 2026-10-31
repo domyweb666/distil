@@ -9,8 +9,8 @@ import { Icon } from "@/components/ui/Icon";
 type Palette = "sanctuary" | "nocturne";
 
 const PALETTES: { k: Palette; label: string; desc: string; bg: string; ink: string }[] = [
-  { k: "sanctuary", label: "Sanctuary", desc: "溫暖米白", bg: "#f4f1ea", ink: "#1a1c1e" },
-  { k: "nocturne",  label: "Nocturne",  desc: "深墨夜晚", bg: "#1a1c1e", ink: "#f4f1ea" },
+  { k: "sanctuary", label: "筍肉", desc: "象牙白底、筍尖綠", bg: "#faf8f1", ink: "#1d1d1b" },
+  { k: "nocturne",  label: "夜筍", desc: "深色底、嫩綠強調", bg: "#16170f", ink: "#ece8dc" },
 ];
 
 /* 文章長度快捷 */
@@ -125,7 +125,7 @@ function PaperInput({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full paper rounded-xl px-4 py-2.5 font-mono text-[13px] outline-none pr-10"
+        className="w-full paper rounded-xl px-4 py-2.5 font-mono text-[13px] pr-10"
         style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
       />
       {suffix && (

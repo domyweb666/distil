@@ -490,7 +490,7 @@ function NoteEditForm({
             }}
             placeholder="輸入標籤後按 Enter⋯"
             disabled={assigningTag}
-            className="flex-1 bg-transparent outline-none text-[13px]"
+            className="flex-1 bg-transparent text-[13px]"
           />
         </div>
 

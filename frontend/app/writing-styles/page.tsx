@@ -260,7 +260,7 @@ export default function WritingStylesPage() {
                     onChange={(e) => setNameInput(e.target.value)}
                     onBlur={() => { if (selected && nameInput.trim() !== (selected.name ?? "")) saveName(nameInput.trim()); }}
                     placeholder="例如：我的部落格聲音、Threads 短文口吻"
-                    className="w-full bg-transparent outline-none font-serif"
+                    className="w-full bg-transparent font-serif"
                     style={{ fontSize: 20, color: "var(--ink)", borderBottom: "1px solid var(--line-2)", paddingBottom: 6 }}
                   />
                   <div className="text-[11px] mt-2" style={{ color: "var(--ink-4)" }}>
@@ -281,7 +281,7 @@ export default function WritingStylesPage() {
                       if (selected && rulesInput.trim() !== (selected.user_rules ?? []).join("\n")) saveRules(rulesInput);
                     }}
                     placeholder={"每行一條，例如：\n不用破折號\n不要用「值得注意的是」\n結尾不要硬下金句"}
-                    className="w-full bg-transparent outline-none resize-y leading-relaxed"
+                    className="w-full bg-transparent resize-y leading-relaxed"
                     style={{ minHeight: 88, fontSize: 13, color: "var(--ink-2)" }}
                   />
                   <div className="text-[11px] mt-1" style={{ color: "var(--ink-4)" }}>
@@ -324,7 +324,7 @@ export default function WritingStylesPage() {
                     value={sampleInput}
                     onChange={(e) => setSampleInput(e.target.value)}
                     placeholder="貼上幾篇你自己寫的文章、貼文或段落。體裁越多樣、量越足，抓到的風格越準（建議 3000 字以上）。"
-                    className="w-full bg-transparent outline-none resize-y leading-relaxed"
+                    className="w-full bg-transparent resize-y leading-relaxed"
                     style={{ minHeight: 260, fontSize: 13.5, color: "var(--ink-2)" }}
                   />
                   <div className="flex items-center gap-2 mt-3">

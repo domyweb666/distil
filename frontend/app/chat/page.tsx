@@ -555,7 +555,7 @@ function ChatPageInner() {
         >
           <div className="max-w-[600px] mx-auto">
             <div
-              className="flex items-end gap-3 rounded-2xl px-4 py-3 outline-none"
+              className="flex items-end gap-3 rounded-2xl px-4 py-3"
               style={{
                 background: "var(--canvas-dim)",
                 border: "1px solid var(--line)",
@@ -577,7 +577,7 @@ function ChatPageInner() {
                 }}
                 placeholder="問關於你的知識庫的任何問題⋯"
                 rows={1}
-                className="flex-1 bg-transparent outline-none resize-none"
+                className="flex-1 bg-transparent resize-none"
                 style={{ fontSize: 14, lineHeight: 1.65, maxHeight: 160, color: "var(--ink)" }}
               />
               {streaming ? (

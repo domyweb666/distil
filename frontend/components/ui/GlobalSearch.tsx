@@ -147,7 +147,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="輸入名稱，快速開啟筆記或草稿⋯"
-            className="flex-1 bg-transparent outline-none text-[15px]"
+            className="flex-1 bg-transparent text-[15px]"
           />
           <Kbd>ESC</Kbd>
         </div>

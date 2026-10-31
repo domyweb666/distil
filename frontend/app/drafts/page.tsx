@@ -467,7 +467,7 @@ function WritingPartner({
             }}
             placeholder="問 AI 關於這篇草稿⋯"
             rows={1}
-            className="flex-1 bg-transparent outline-none resize-none text-[12.5px]"
+            className="flex-1 bg-transparent resize-none text-[12.5px]"
             style={{ lineHeight: 1.6, maxHeight: 80 }}
           />
           {streaming ? (
@@ -1662,7 +1662,7 @@ export default function DraftsPage() {
                     ref={titleRef}
                     contentEditable
                     suppressContentEditableWarning
-                    className="font-bold outline-none mb-2"
+                    className="font-bold mb-2"
                     style={{
                       fontFamily: '"Noto Sans TC", ui-sans-serif, system-ui, sans-serif',
                       fontSize: 28,

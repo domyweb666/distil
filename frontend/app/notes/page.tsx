@@ -495,7 +495,7 @@ function NotesPageContent() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="語意搜尋：用一句話描述你要找的筆記⋯"
-          className="flex-1 bg-transparent outline-none text-[14px]"
+          className="flex-1 bg-transparent text-[14px]"
         />
         {q && (
           <button onClick={() => setQ("")} aria-label="清除搜尋" className="w-8 h-8 flex items-center justify-center rounded-lg" style={{ color: "var(--ink-4)" }}>
@@ -689,7 +689,7 @@ function NotesPageContent() {
                 if (v !== page) setPage(v);
               }}
               title="輸入頁碼後按 Enter 跳頁"
-              className="w-14 text-center bg-transparent outline-none rounded-md"
+              className="w-14 text-center bg-transparent rounded-md"
               style={{ border: "1px solid var(--line-2)", padding: "3px 0", color: "var(--ink-2)" }}
             />
             <span>/ {totalPages.toLocaleString()}</span>

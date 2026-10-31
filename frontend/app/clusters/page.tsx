@@ -803,7 +803,7 @@ export default function ClustersPage() {
                           setRenamingScId(null);
                         }
                       }}
-                      className="flex-1 text-[13px] font-medium bg-transparent outline-none border-b"
+                      className="flex-1 text-[13px] font-medium bg-transparent border-b"
                       style={{ color: "var(--ink)", borderColor: "var(--accent)" }}
                     />
                     <button
