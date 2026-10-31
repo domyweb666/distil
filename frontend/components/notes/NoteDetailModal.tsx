@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useEscape } from "@/lib/escapeStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note, type NoteConnection } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -291,7 +292,7 @@ function NoteDetailView({
             <button
               onClick={onRelink}
               disabled={triggeringRelink || isRelinking}
-              className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-md hover:bg-black/5 disabled:opacity-50"
+              className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-md ui-hover disabled:opacity-50"
               style={{ color: "var(--ink-3)" }}
               title={note.has_embedding ? "重建語意連結" : "生成向量並建立連結"}
             >
@@ -456,9 +457,10 @@ function NoteEditForm({
               #{t}
               <button
                 onClick={() => onRemoveTag(t)}
-                className="flex items-center opacity-50 hover:opacity-100"
+                className="ui-hit-sm ui-hover opacity-60 hover:opacity-100"
                 style={{ lineHeight: 1 }}
                 title={`移除 #${t}`}
+                aria-label={`移除 #${t}`}
               >
                 <Icon name="close" style={{ fontSize: 12 }} />
               </button>
@@ -606,17 +608,13 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
   // Focus modal on mount so SearchPill loses :focus-visible state
   useEffect(() => { modalRef.current?.focus(); }, []);
 
-  // ESC to close + body scroll lock
+  // ESC 走全站堆疊（只關最上面那層）；body scroll lock
+  useEscape(true, onClose);
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", handler);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", handler);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+    return () => { document.body.style.overflow = prev; };
+  }, []);
 
   // ── Data queries ─────────────────────────────────────────────────────────
   const { data: connections } = useQuery({
@@ -742,7 +740,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     <div
       onClick={onClose}
       className="fixed inset-0 flex items-center justify-center p-6"
-      style={{ background: "rgba(0,0,0,0.32)", zIndex: 45 }}
+      style={{ background: "rgba(0,0,0,0.32)", zIndex: "var(--z-modal)" }}
     >
       <aside
         ref={modalRef}
@@ -790,7 +788,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
           <div className="flex items-center gap-1">
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="w-8 h-8 rounded-lg hover:bg-black/5 flex items-center justify-center"
+              className="w-8 h-8 rounded-lg ui-hover flex items-center justify-center"
               aria-label={expanded ? "縮小" : "展開"}
               title={expanded ? "縮小" : "展開（更大的書寫空間）"}
             >
@@ -798,7 +796,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             </button>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-lg hover:bg-black/5 flex items-center justify-center"
+              className="w-8 h-8 rounded-lg ui-hover flex items-center justify-center"
               aria-label="關閉"
             >
               <Icon name="close" style={{ fontSize: 19 }} />

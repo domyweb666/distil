@@ -23,9 +23,9 @@ function StyleListItem({
   return (
     <button
       onClick={onClick}
-      className="w-full text-left px-3 py-3 rounded-xl transition-all"
+      className="row w-full text-left px-3 py-3 rounded-xl"
       style={{
-        background: active ? "var(--canvas-dim)" : "transparent",
+        backgroundColor: active ? "var(--canvas-dim)" : "transparent",
         outline: active ? "1.5px solid var(--accent)" : "1.5px solid transparent",
         outlineOffset: -1.5,
       }}

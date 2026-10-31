@@ -156,10 +156,10 @@ export default function BooksPage() {
             <button
               key={b.id}
               onClick={() => setActiveId(b.id)}
-              className="text-left rounded-xl px-3 py-2.5"
+              className="row text-left rounded-xl px-3 py-2.5"
               style={{
                 border: `1px solid ${activeId === b.id ? "var(--accent)" : "var(--line)"}`,
-                background: "var(--canvas-dim)",
+                backgroundColor: "var(--canvas-dim)",
               }}
             >
               <div className="font-serif font-medium text-[13.5px] truncate" style={{ color: "var(--ink)" }}>
@@ -213,7 +213,7 @@ export default function BooksPage() {
 
       {/* 選領域 */}
       {pickerOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.35)" }} onClick={() => setPickerOpen(false)}>
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.35)" }} onClick={() => setPickerOpen(false)}>
           <div className="paper rounded-2xl w-full max-w-md max-h-[70vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="px-5 py-4 hairline-b">
               <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>把哪個領域編成書？</div>
@@ -241,7 +241,7 @@ export default function BooksPage() {
                         )) return;
                         createBook(d.domain_idx);
                       }}
-                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-left hover:bg-black/5"
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-left ui-hover"
                       style={{ opacity: booked ? 0.55 : 1 }}
                       title={booked ? `已編過：《${d.book_title || "未命名書"}》` : undefined}
                     >
@@ -264,7 +264,7 @@ export default function BooksPage() {
 
       {toast && (
         <div
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl text-[12.5px]"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[var(--z-toast)] px-4 py-2.5 rounded-xl text-[12.5px]"
           style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 8px 24px -4px rgba(0,0,0,.3)" }}
         >
           {toast}
@@ -497,13 +497,13 @@ function BookDetail({
                   </span>
                 )}
                 <div className="flex-1" />
-                <button onClick={() => move(ch, -1)} disabled={busy} className="w-6 h-6 rounded hover:bg-black/5" title="上移" style={{ color: "var(--ink-4)" }}>
+                <button onClick={() => move(ch, -1)} disabled={busy} className="w-6 h-6 rounded ui-hover" title="上移" style={{ color: "var(--ink-4)" }}>
                   <Icon name="arrow_upward" style={{ fontSize: 15 }} />
                 </button>
-                <button onClick={() => move(ch, 1)} disabled={busy} className="w-6 h-6 rounded hover:bg-black/5" title="下移" style={{ color: "var(--ink-4)" }}>
+                <button onClick={() => move(ch, 1)} disabled={busy} className="w-6 h-6 rounded ui-hover" title="下移" style={{ color: "var(--ink-4)" }}>
                   <Icon name="arrow_downward" style={{ fontSize: 15 }} />
                 </button>
-                <button onClick={() => removeChapter(ch)} disabled={busy} className="w-6 h-6 rounded hover:bg-black/5" title="刪除這章" style={{ color: "var(--ink-4)" }}>
+                <button onClick={() => removeChapter(ch)} disabled={busy} className="w-6 h-6 rounded ui-hover" title="刪除這章" style={{ color: "var(--ink-4)" }}>
                   <Icon name="delete" style={{ fontSize: 15 }} />
                 </button>
                 {ch.content && (
@@ -563,7 +563,7 @@ function BookDetail({
               showToast(e instanceof Error ? e.message : "加統整章失敗");
             }
           }}
-          className="mt-3 w-full rounded-xl px-3 py-2.5 text-[12.5px] hover:bg-black/5"
+          className="mt-3 w-full rounded-xl px-3 py-2.5 text-[12.5px] ui-hover"
           style={{ border: "1px dashed var(--line-2)", color: "var(--ink-3)" }}
           title="在書尾加一章全書統整（吃其他章的骨架，把整本書串成主題地圖）"
         >

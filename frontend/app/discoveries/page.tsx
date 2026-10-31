@@ -568,7 +568,7 @@ function DiscoveriesInner() {
                   ) : (
                     <button
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="w-full text-[11px] font-mono mt-1 py-1 rounded-lg hover:bg-black/5 transition-colors"
+                      className="w-full text-[11px] font-mono mt-1 py-1 rounded-lg ui-hover transition-colors"
                       style={{ color: "var(--ink-4)" }}
                     >
                       {tab.deleteLabel}

@@ -348,9 +348,9 @@ function ChatPageInner() {
         <div className="px-3 pt-4 pb-3 shrink-0">
           <button
             onClick={createNew}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-[13px] transition-colors hover:bg-black/5"
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-[13px] transition-colors ui-hover"
             style={{
-              background: "var(--paper)",
+              backgroundColor: "var(--paper)",
               border: "1px solid var(--line)",
               color: "var(--ink-2)",
             }}
@@ -375,9 +375,9 @@ function ChatPageInner() {
               <button
                 key={c.id}
                 onClick={() => setActiveId(c.id)}
-                className="w-full text-left px-3 py-2.5 rounded-xl mb-0.5 transition-colors group"
+                className="row w-full text-left px-3 py-2.5 rounded-xl mb-0.5 group"
                 style={{
-                  background: isActive ? "var(--canvas-dim)" : "transparent",
+                  backgroundColor: isActive ? "var(--canvas-dim)" : "transparent",
                   outline: isActive ? "1.5px solid var(--line)" : "none",
                 }}
               >
@@ -404,7 +404,7 @@ function ChatPageInner() {
                         savedRef.current.delete(c.id);
                         api.chat.deleteConversation(c.id).catch(() => { /* 後端沒醒：下次列表還會看到，再刪一次 */ });
                       }}
-                      aria-label="刪除這段對話" className="opacity-40 hover:opacity-100 focus-visible:opacity-100 w-6 h-6 flex items-center justify-center rounded"
+                      aria-label="刪除這段對話" className="ui-hit ui-hover opacity-80 hover:opacity-100 focus-visible:opacity-100"
                       style={{ color: "var(--ink-4)" }}
                     >
                       <Icon name="close" style={{ fontSize: 13 }} />
@@ -557,7 +557,7 @@ function ChatPageInner() {
                             key={n.id}
                             onClick={() => openNote(n.id)}
                             disabled={loadingNoteId === n.id}
-                            className="w-full text-left text-[12px] flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-black/5"
+                            className="w-full text-left text-[12px] flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors ui-hover"
                             style={{ color: loadingNoteId === n.id ? "var(--ink-4)" : "var(--accent)" }}
                             title="點擊查看筆記內容"
                           >
@@ -581,7 +581,7 @@ function ChatPageInner() {
                           <button
                             onClick={() => saveAsNote(i, msg.content)}
                             disabled={savingMsgIdx === i}
-                            className="flex items-center gap-1 font-mono text-[10.5px] px-2 py-0.5 rounded-md transition-colors hover:bg-black/5 disabled:opacity-50"
+                            className="flex items-center gap-1 font-mono text-[10.5px] px-2 py-0.5 rounded-md transition-colors ui-hover disabled:opacity-50"
                             style={{ color: "var(--ink-4)" }}
                             title="將這則 AI 回答存入知識庫"
                           >

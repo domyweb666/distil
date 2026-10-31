@@ -102,7 +102,7 @@ export function StylePolishControl({
         <button
           onClick={() => setMenuOpen((v) => !v)}
           disabled={applying}
-          className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors hover:bg-black/5"
+          className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors ui-hover"
           style={{ fontSize: 12, color: "var(--ink-3)", maxWidth: 150 }}
           title="切換要用的寫作風格"
         >
@@ -117,7 +117,7 @@ export function StylePolishControl({
         <button
           onClick={() => current && onApply(current.id)}
           disabled={!canRun}
-          className="px-2.5 py-1.5 font-medium transition-colors hover:bg-black/5 whitespace-nowrap"
+          className="px-2.5 py-1.5 font-medium transition-colors ui-hover whitespace-nowrap"
           title={current ? `用「${current.name}」大幅改寫＋聲音校對，原稿與成品都會存進版本歷史` : "先選一個風格"}
           style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
         >
@@ -163,7 +163,7 @@ export function StylePolishControl({
                   <button
                     key={s.id}
                     onClick={() => selectStyle(s.id)}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-black/5"
+                    className="w-full flex items-center gap-2 px-3 py-2 text-left ui-hover"
                   >
                     <Icon name="check"
                       style={{ fontSize: 16, color: on ? "var(--accent)" : "transparent" }} />
@@ -179,7 +179,7 @@ export function StylePolishControl({
               <div className="hairline-t mt-1 pt-1">
                 <Link
                   href="/writing-styles"
-                  className="block px-3 py-2 text-[12px] hover:bg-black/5"
+                  className="block px-3 py-2 text-[12px] ui-hover"
                   style={{ color: "var(--ink-3)" }}
                 >
                   管理風格…

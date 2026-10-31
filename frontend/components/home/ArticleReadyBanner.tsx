@@ -14,7 +14,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
   return (
     <div
       className="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-lg px-4"
-      style={{ zIndex: 55 }}
+      style={{ zIndex: "var(--z-toast)" }}
     >
       <div
         className="paper flex items-start gap-3 px-4 py-4"
@@ -47,7 +47,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
         </div>
         <button
           onClick={onDismiss}
-          className="shrink-0 opacity-40 hover:opacity-100"
+          className="ui-hit ui-hover shrink-0 opacity-60 hover:opacity-100"
           aria-label="關閉"
         >
           <Icon name="close" style={{ fontSize: 16 }} />

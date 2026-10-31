@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useEscape } from "@/lib/escapeStack";
 import { useModKey } from "@/lib/kbd";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -83,13 +84,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     setQ("");
   }, [onClose]);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [close]);
+  useEscape(open, close);
 
   const go = useCallback(
     (href: string) => {
@@ -134,7 +129,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     <div
       onClick={close}
       className="fixed inset-0 flex items-start justify-center px-4"
-      style={{ background: "rgba(0,0,0,0.32)", zIndex: 60, paddingTop: "12vh" }}
+      style={{ background: "rgba(0,0,0,0.32)", zIndex: "var(--z-modal)", paddingTop: "12vh" }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -171,7 +166,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                       <button
                         key={s}
                         onClick={() => setQ(s)}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 flex items-center gap-2.5"
+                        className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5"
                       >
                         <Icon name="history" style={{ fontSize: 15, color: "var(--ink-4)" }} />
                         <span className="text-[13.5px]">{s}</span>
@@ -191,7 +186,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   <button
                     key={href}
                     onClick={() => go(href)}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 flex items-center gap-2.5 text-[13.5px]"
+                    className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5 text-[13.5px]"
                   >
                     <Icon name={icon} className={"" + (accent ? "" : "")} filled
                       style={{ fontSize: 15, color: accent ? "var(--accent)" : "var(--ink-3)" }} />
@@ -228,7 +223,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 <button
                   key={n.id}
                   onClick={() => goResult(`/notes?id=${n.id}`)}
-                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-black/5 block"
+                  className="w-full text-left px-3 py-2.5 rounded-lg ui-hover block"
                 >
                   <div className="flex items-center gap-2 mb-0.5">
                     <span className="font-serif font-medium text-[14px] truncate">{n.title ?? "(無標題)"}</span>
@@ -252,7 +247,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 <button
                   key={d.id}
                   onClick={() => goResult(`/drafts#${d.id}`)}
-                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-black/5 block"
+                  className="w-full text-left px-3 py-2.5 rounded-lg ui-hover block"
                 >
                   <div className="flex items-center gap-2 mb-0.5">
                     <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ink-4)" }} />

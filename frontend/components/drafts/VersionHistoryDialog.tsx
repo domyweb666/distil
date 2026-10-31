@@ -78,7 +78,7 @@ export function VersionHistoryDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex justify-end"
+      className="fixed inset-0 z-[var(--z-modal)] flex justify-end"
       style={{ background: "rgba(0,0,0,0.35)" }}
       onClick={onClose}
     >
@@ -93,7 +93,7 @@ export function VersionHistoryDialog({
           <div className="text-[11px] ml-auto" style={{ color: "var(--ink-4)" }}>還原前會自動備份，可放心試</div>
           <button
             onClick={onClose}
-            className="ml-1 w-7 h-7 flex items-center justify-center rounded-md hover:bg-black/5"
+            className="ml-1 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
             style={{ color: "var(--ink-3)" }}
             title="關閉"
           >
@@ -150,7 +150,7 @@ export function VersionHistoryDialog({
                     <div className="flex items-center gap-2 px-3 pb-2.5">
                       <button
                         onClick={() => setPreviewId(opened ? null : v.id)}
-                        className="text-[11.5px] px-2 py-1 rounded-md hover:bg-black/5"
+                        className="text-[11.5px] px-2 py-1 rounded-md ui-hover"
                         style={{ color: "var(--ink-3)" }}
                       >
                         {opened ? "收起預覽" : "預覽"}

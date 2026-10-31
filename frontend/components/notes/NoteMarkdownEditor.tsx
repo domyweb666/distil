@@ -81,7 +81,7 @@ function ToolBtn({ label, icon, onClick }: { label: string; icon: string; onClic
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="w-7 h-7 rounded-md hover:bg-black/5 flex items-center justify-center"
+      className="w-7 h-7 rounded-md ui-hover flex items-center justify-center"
       style={{ color: "var(--ink-3)" }}
     >
       <Icon name={icon} style={{ fontSize: 16 }} />
@@ -128,7 +128,7 @@ export function NoteMarkdownEditor({
           type="button"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setMode((m) => (m === "edit" ? "preview" : "edit"))}
-          className="flex items-center gap-1 px-2 h-7 rounded-md hover:bg-black/5 text-[12px]"
+          className="flex items-center gap-1 px-2 h-7 rounded-md ui-hover text-[12px]"
           style={{ color: "var(--ink-3)" }}
           title={mode === "edit" ? "預覽" : "回到編輯"}
         >

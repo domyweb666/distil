@@ -55,7 +55,7 @@ export function StyleRefineDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
       style={{ background: "rgba(0,0,0,0.35)" }}
       onClick={applying ? undefined : onClose}
     >

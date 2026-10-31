@@ -32,6 +32,15 @@
   --focus: #1d1d1b;
   --focus-halo: #ffffff;
   --sidebar: rgba(240, 235, 220, 0.72);
+  /* 滑過／按下：疊在任何底色上的一層 ink（審查 #42、#43；參數表附錄 B） */
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --pressed: color-mix(in srgb, var(--ink) 10%, transparent);
+  /* z-index 階梯（審查 #34）：側欄 < 下拉 < 模態 < toast < 右鍵選單 */
+  --z-sidebar: 40;
+  --z-dropdown: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+  --z-menu: 80;
 }
 
 [data-palette="nocturne"] {
@@ -107,6 +116,10 @@ body {
   background: var(--canvas);
   color: var(--ink);
   height: 100%;
+}
+/* 面板開關時捲軸出現／消失，置中內容左右跳 4 px：固定留捲軸的位子（審查 #35） */
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -223,6 +236,14 @@ main[data-layout="with-pill"] {
   font-size: 14px;
   transition: all .15s ease-out;
 }
+/* 按下：0 ms 切入、放開 100 ms 回（審查 #42；參數表附錄 B、C）。scale 只套按鈕，清單列只換底色 */
+.btn:active:not(:disabled) {
+  transform: scale(.98);
+  filter: brightness(.96);
+  transition: none;
+}
+.btn { transition-duration: .1s; }
+.btn:hover { transition-duration: .15s; }
 
 .btn-ink {
   background: var(--ink);
@@ -235,6 +256,10 @@ main[data-layout="with-pill"] {
   box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
   transform: translateY(-1px);
 }
+.btn-ink:active:not(:disabled) {
+  box-shadow: none;
+  transform: scale(.98);
+}
 
 .btn-ghost {
   color: var(--ink-3);
@@ -242,7 +267,71 @@ main[data-layout="with-pill"] {
 
 .btn-ghost:hover {
   color: var(--ink);
-  background: rgba(26, 28, 30, .05);
+  background: var(--hover);
+}
+.btn-ghost:active:not(:disabled) {
+  background: var(--pressed);
+}
+
+/* ── 清單列與可點的面：滑過、按下用一層 background-image 疊上去，
+      底色（選取態）留給元件自己的 background-color 決定（inline 也行）。
+      .row：側欄項、文章列、問問歷史、書列、風格列、種下列。
+      .ui-hover：取代原本 36 處寫死 rgba 的 hover:bg-black/5（夜筍看不見）。 ── */
+.row,
+.nav-row,
+.ui-hover {
+  transition: background-color .15s ease-out, background-image .15s ease-out;
+}
+.row:hover,
+.nav-row:hover,
+.ui-hover:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.row:active,
+.nav-row:active,
+.ui-hover:active {
+  background-image: linear-gradient(var(--pressed), var(--pressed));
+  transition: none;
+}
+.row:disabled,
+.ui-hover:disabled {
+  background-image: none;
+}
+
+/* ── 點擊範圍（審查 #48；W2-3 底線 24、預設 40）：圖示可以畫 14，碰得到的框撐到 32；
+      負 margin 讓它在版面上還是只占圖示的位子。觸控時 40。 ── */
+.ui-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -8px;
+  border-radius: 8px;
+}
+.ui-hit-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -6px;
+  border-radius: 6px;
+}
+@media (pointer: coarse) {
+  .ui-hit {
+    width: 40px;
+    height: 40px;
+    margin: -12px;
+  }
+  .ui-hit-sm {
+    width: 32px;
+    height: 32px;
+    margin: -10px;
+  }
+  .btn {
+    min-height: 40px;
+  }
 }
 
 /* ── Chips ──────────────────────────────────────────────────────────────── */
@@ -347,6 +436,11 @@ textarea.capture::placeholder {
     transform .18s ease-out,
     box-shadow .18s ease-out,
     border-color .18s ease-out;
+}
+.hover-lift:active {
+  transform: none;
+  box-shadow: none;
+  transition-duration: 50ms;
 }
 .hover-lift:hover {
   transform: translateY(-2px);

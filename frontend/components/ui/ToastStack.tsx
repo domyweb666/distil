@@ -47,7 +47,7 @@ export function ToastStack({ toasts, onDismiss }: Props) {
   return (
     <div
       className="fixed top-4 right-4 flex flex-col gap-2"
-      style={{ zIndex: 60, width: 320, pointerEvents: "none" }}
+      style={{ zIndex: "var(--z-toast)", width: 320, pointerEvents: "none" }}
     >
       {toasts.map((t) => {
         const s = TOAST_STYLE[t.type] ?? TOAST_STYLE.processing_complete;
@@ -72,7 +72,7 @@ export function ToastStack({ toasts, onDismiss }: Props) {
             </span>
             <button
               onClick={() => onDismiss(t.id)}
-              className="shrink-0 opacity-50 hover:opacity-100"
+              className="ui-hit ui-hover shrink-0 opacity-60 hover:opacity-100"
               aria-label="關閉通知"
             >
               <Icon name="close" style={{ fontSize: 14 }} />

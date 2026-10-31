@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useMemo, useEffect, memo, type CSSProperties } from "react";
+import { useEscape } from "@/lib/escapeStack";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftListItem, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -137,9 +138,9 @@ const DraftListRow = memo(function DraftListRow({
     <button
       onClick={() => onSelect(d.id)}
       onContextMenu={(e) => onCtx(e, d)}
-      className="w-full text-left px-3 py-3 transition-colors"
+      className="row w-full text-left px-3 py-3"
       style={{
-        background: isActive ? "var(--canvas-dim)" : "transparent",
+        backgroundColor: isActive ? "var(--canvas-dim)" : "transparent",
         borderLeft: `2px solid ${isActive ? "var(--ink)" : "transparent"}`,
       }}>
       <div className="flex items-center gap-1.5 mb-1.5">
@@ -518,7 +519,7 @@ function ToolbarBtn({
       type="button"
       title={title}
       onMouseDown={(e) => { e.preventDefault(); onClick(); }}
-      className="w-7 h-7 flex items-center justify-center rounded-md transition-colors"
+      className="w-8 h-8 flex items-center justify-center rounded-md transition-colors"
       style={{
         background: active ? "var(--ink)" : "transparent",
         color: active ? "var(--paper)" : "var(--ink-3)",
@@ -777,12 +778,7 @@ export default function DraftsPage() {
   // 專注模式：一鍵收起左右兩欄，Esc 退出
   const enterFocus = useCallback(() => { setShowLeft(false); setShowAI(false); setFocusMode(true); }, []);
   const exitFocus = useCallback(() => { setShowLeft(true); setFocusMode(false); }, []);
-  useEffect(() => {
-    if (!focusMode) return;
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape") exitFocus(); };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [focusMode, exitFocus]);
+  useEscape(focusMode, exitFocus);
 
   // 字數目標：記住上次設定
   useEffect(() => {
@@ -1313,11 +1309,10 @@ export default function DraftsPage() {
   useEffect(() => {
     if (!moreOpen) return;
     const onDown = (e: MouseEvent) => { if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setMoreOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMoreOpen(false); };
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
+    return () => { window.removeEventListener("mousedown", onDown); };
   }, [moreOpen]);
+  useEscape(moreOpen, () => setMoreOpen(false));
 
   // 選取浮動工具條：滑鼠選字自動浮出；鍵盤選字用 Ctrl+. 叫出（必要功能不能只靠滑過／滑鼠）
   const [selRect, setSelRect] = useState<{ top: number; left: number } | null>(null);
@@ -1349,11 +1344,11 @@ export default function DraftsPage() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === ".") { e.preventDefault(); toggleSelToolbar(); }
-      if (e.key === "Escape" && selToolbarOpen) setSelToolbarOpen(false);
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [toggleSelToolbar, selToolbarOpen]);
+  }, [toggleSelToolbar]);
+  useEscape(selToolbarOpen, () => setSelToolbarOpen(false));
   // Ctrl+S（AppShell 攔下瀏覽器的「另存網頁」後廣播）：排隊中的自動存檔立刻寫回
   useEffect(() => {
     const h = () => autosaveRef.current?.flush();
@@ -1414,25 +1409,25 @@ export default function DraftsPage() {
       {/* Right-click context menu */}
       {ctxMenu && (
         <div
-          className="fixed z-50 rounded-xl shadow-2xl py-1.5"
-          style={{ top: ctxMenu.y, left: ctxMenu.x, background: "var(--paper)", border: "1px solid var(--line)", minWidth: 160 }}
+          className="fixed rounded-xl shadow-2xl py-1.5"
+          style={{ top: ctxMenu.y, left: ctxMenu.x, zIndex: "var(--z-menu)", background: "var(--paper)", border: "1px solid var(--line)", minWidth: 160 }}
           onClick={(e) => e.stopPropagation()}
         >
           <button
-            className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
+            className="w-full text-left px-4 py-2 text-[12.5px] ui-hover flex items-center gap-2"
             onClick={() => { setActiveId(ctxMenu.draft.id); setCtxMenu(null); }}
           >
             <Icon name="open_in_full" style={{ fontSize: 14 }} />開啟
           </button>
           <ExportMenuItems
             draftId={ctxMenu.draft.id}
-            itemClassName="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
+            itemClassName="w-full text-left px-4 py-2 text-[12.5px] ui-hover flex items-center gap-2"
             iconSize={14}
             onPick={() => setCtxMenu(null)}
           />
           <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
           <button
-            className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
+            className="w-full text-left px-4 py-2 text-[12.5px] ui-hover flex items-center gap-2"
             style={{ color: "oklch(0.5 0.18 25)" }}
             onClick={() => { requestDelete(ctxMenu.draft); setCtxMenu(null); }}
           >
@@ -1597,7 +1592,7 @@ export default function DraftsPage() {
               <button
                 onClick={() => setShowLeft((v) => !v)}
                 title={showLeft ? "收起草稿清單" : "展開草稿清單"}
-                className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
+                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
                 style={{ color: "var(--ink-3)" }}
               >
                 <Icon name={showLeft ? "left_panel_close" : "left_panel_open"} style={{ fontSize: 16 }} />
@@ -1607,7 +1602,7 @@ export default function DraftsPage() {
               <button
                 onClick={() => (focusMode ? exitFocus() : enterFocus())}
                 title={focusMode ? "退出專注模式 (Esc)" : "專注模式：收起兩側欄"}
-                className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
+                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
                 style={{ color: focusMode ? "var(--accent)" : "var(--ink-3)" }}
               >
                 <Icon name={focusMode ? "fullscreen_exit" : "fullscreen"} style={{ fontSize: 16 }} />
@@ -1633,7 +1628,7 @@ export default function DraftsPage() {
               </span>
               <button
                 onClick={cycleWordGoal}
-                className="hidden mid:inline font-mono text-[11px] shrink-0 rounded px-1 hover:bg-black/5"
+                className="hidden mid:inline font-mono text-[11px] shrink-0 rounded px-1 ui-hover"
                 style={{ color: wordGoal && wordCount >= wordGoal ? "var(--accent)" : "var(--ink-4)" }}
                 title="點擊切換字數目標（關閉 / 600 / 1200 / 2400）"
               >
@@ -1706,14 +1701,14 @@ export default function DraftsPage() {
                       <div className="px-3 pt-1.5 pb-1 text-[10.5px]" style={{ color: "var(--ink-4)" }}>匯出</div>
                       <ExportMenuItems
                         draftId={activeDraft.id}
-                        itemClassName="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
+                        itemClassName="flex items-center gap-2 px-3 py-2 text-[12.5px] ui-hover rounded-lg mx-1"
                         itemStyle={{ color: "var(--ink-2)" }}
                         onPick={() => setMoreOpen(false)}
                       />
                       <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
                       <button
                         onClick={() => { setMoreOpen(false); requestDelete(activeDraft); }}
-                        className="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1 w-[calc(100%-8px)] text-left"
+                        className="flex items-center gap-2 px-3 py-2 text-[12.5px] ui-hover rounded-lg mx-1 w-[calc(100%-8px)] text-left"
                         style={{ color: "oklch(0.5 0.18 25)" }}
                       >
                         <Icon name="delete" style={{ fontSize: 14 }} />
@@ -1731,7 +1726,7 @@ export default function DraftsPage() {
               <button
                 onClick={() => setShowAI((v) => !v)}
                 title={showAI ? "收起 AI 助手" : "展開 AI 助手"}
-                className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
+                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
                 style={{ color: showAI ? "var(--accent)" : "var(--ink-3)" }}
               >
                 <Icon name={showAI ? "right_panel_close" : "right_panel_open"} style={{ fontSize: 16 }} />

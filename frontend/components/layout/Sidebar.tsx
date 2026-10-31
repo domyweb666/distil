@@ -35,9 +35,9 @@ function NavRow({
       title={title}
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className="flex items-center gap-3 h-10 rounded-xl transition-colors justify-center nav:justify-start px-0 nav:px-3 nav-row"
+      className="flex items-center gap-3 h-10 rounded-xl justify-center nav:justify-start px-0 nav:px-3 nav-row"
       style={{
-        background: active ? "var(--accent-soft)" : "transparent",
+        backgroundColor: active ? "var(--accent-soft)" : "transparent",
         color: active ? "var(--accent-ink)" : "var(--ink-2)",
         textDecoration: "none",
         fontWeight: active ? 700 : 500,
@@ -61,7 +61,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
   return (
     <aside
       aria-label="主要導覽"
-      className="fixed left-0 top-0 h-full w-[56px] nav:w-[220px] flex flex-col py-4 nav:py-6 px-2 nav:px-3 gap-1 z-50"
+      className="fixed left-0 top-0 h-full w-[56px] nav:w-[220px] flex flex-col py-4 nav:py-6 px-2 nav:px-3 gap-1 z-[var(--z-sidebar)]"
       style={{
         background: "var(--sidebar)",
         backdropFilter: "blur(18px)",
@@ -88,8 +88,8 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         onClick={onSearch}
         aria-label={`搜尋　${mod}+K`}
         title={`搜尋　${mod}+K`}
-        className="flex items-center gap-3 h-10 rounded-xl mb-2 justify-center nav:justify-start px-0 nav:px-3 transition-colors"
-        style={{ background: "var(--paper)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
+        className="nav-row flex items-center gap-3 h-10 rounded-xl mb-2 justify-center nav:justify-start px-0 nav:px-3"
+        style={{ backgroundColor: "var(--paper)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
       >
         <Icon name="search" size={18} />
         <span className="hidden nav:inline text-[13px] flex-1 text-left">搜尋</span>

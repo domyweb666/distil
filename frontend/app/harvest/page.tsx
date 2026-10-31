@@ -256,7 +256,7 @@ export default function HarvestPage() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] z-50"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] z-[var(--z-toast)]"
           style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}
         >
           <Icon name={toast.ok ? "check_circle" : "info"} size={15} />

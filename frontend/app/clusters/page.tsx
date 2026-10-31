@@ -105,7 +105,7 @@ function ClusterNoteRow({
         <button
           onClick={() => setConfirming(true)}
           title="從叢集移除"
-          className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors"
+          className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center ui-hover transition-colors"
           style={{ color: "var(--ink-4)" }}
         >
           <Icon name="remove_circle_outline" style={{ fontSize: 16 }} />

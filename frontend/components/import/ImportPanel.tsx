@@ -177,7 +177,7 @@ function ImportPreviewCard({
         ) : (
           <button
             onClick={() => setConfirming(true)}
-            className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors"
+            className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center ui-hover transition-colors"
             title="刪除此筆記"
             style={{ color: "var(--ink-4)" }}
           >

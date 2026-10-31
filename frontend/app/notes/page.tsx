@@ -639,10 +639,10 @@ function NotesPageContent() {
                       type="button"
                       onClick={() => selectMode ? toggleSel(n.id) : openNoteById(n)}
                       aria-pressed={selectMode ? isSel : undefined}
-                      className="w-full text-left flex items-center gap-4 px-4 mid:px-5 py-3.5 transition-colors hover:bg-[var(--canvas)]"
+                      className="row w-full text-left flex items-center gap-4 px-4 mid:px-5 py-3.5"
                       style={{
                         borderTop: i > 0 ? "1px solid var(--line-2)" : "none",
-                        background: selectMode && isSel ? "var(--accent-soft)" : undefined,
+                        backgroundColor: selectMode && isSel ? "var(--accent-soft)" : undefined,
                       }}
                     >
                       {selectMode && (
@@ -725,7 +725,7 @@ function NotesPageContent() {
 
       {/* ── 復原刪除 ── */}
       {undoable && (
-        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl z-50"
+        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl z-[var(--z-toast)]"
           style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)" }}>
           <span className="text-[13px]">已刪除 {undoable.ids.length} 則</span>
           <button onClick={undoDelete} className="text-[13px] font-bold px-3 h-8 rounded-lg" style={{ background: "rgba(255,255,255,.12)", color: "var(--paper)" }}>
@@ -736,7 +736,7 @@ function NotesPageContent() {
 
       {/* ── Toast ── */}
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl flex items-center gap-2 z-50"
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl flex items-center gap-2 z-[var(--z-toast)]"
           style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)" }}>
           <Icon name={toast.ok ? "check_circle" : "info"} size={15} style={{ color: toast.ok ? "var(--accent-mid)" : "#f0a59c" }} />
           <span className="text-[13px]">{toast.msg}</span>
