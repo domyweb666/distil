@@ -10,7 +10,7 @@
 
 Windows 與 Mac 桌面版，資料全部放在你自己的電腦裡，一個 SQLite 檔。AI 用你自己的 Claude 或 OpenAI 帳號跑，沒有伺服器，沒有月費。
 
-筍記以前叫 Distil（更早叫 SeedNote、AI NOTE）。安裝檔與程式檔名目前仍是 Distil，功能一樣。
+筍記以前叫 Distil（更早叫 SeedNote、AI NOTE）。從 v1.1.8 起安裝檔、捷徑、工作管理員都叫筍記；程式檔仍是 `Distil.exe`，功能一樣。裝新版時舊的 Distil 會自動移除，筆記資料不動。
 
 ![收成](docs/screenshots/01-harvest.png)
 
@@ -91,8 +91,8 @@ Windows 與 Mac 桌面版，資料全部放在你自己的電腦裡，一個 SQL
 
 到 [Releases](https://github.com/domyweb666/distil/releases) 下載：
 
-- Windows：`Distil_x.x.x_x64-setup.exe`
-- Mac（Apple Silicon）：`Distil_x.x.x_aarch64.dmg`
+- Windows：`筍記_x.x.x_x64-setup.exe`
+- Mac（Apple Silicon）：`筍記_x.x.x_aarch64.dmg`
 
 不需要裝 Python、Node.js 或 Docker。裝好之後要接上你的 AI 帳號才會開始分析，步驟在 [安裝說明](docs/INSTALL.md)。
 

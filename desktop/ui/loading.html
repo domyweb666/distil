@@ -19,6 +19,11 @@
   }
   @keyframes r { to { transform: rotate(360deg); } }
   .hint { font-size: 13px; opacity: .75; }
+  /* 夜筍：splash 讀不到 app 的色調設定，先跟系統深淺色，數值抄 globals.css 的 --canvas / --ink / --accent */
+  @media (prefers-color-scheme: dark) {
+    body { background: #16170f; color: #ece8dc; }
+    .spin { border-color: rgba(163,204,99,.2); border-top-color: #a3cc63; }
+  }
 </style>
 </head>
 <body>

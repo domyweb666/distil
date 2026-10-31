@@ -17,8 +17,8 @@ git push origin v1.0.1
 ```
 
 4. 等 20–40 分鐘，到 GitHub Releases 頁收兩個檔案：
-   - `Distil_x.x.x_x64-setup.exe`（Windows）
-   - `Distil_x.x.x_aarch64.dmg`（Mac，Apple Silicon）
+   - `筍記_x.x.x_x64-setup.exe`（Windows）
+   - `筍記_x.x.x_aarch64.dmg`（Mac，Apple Silicon）
 
 CI 掛了的話到 Actions 頁看哪個 job 紅燈，修完重打同號 tag：`git tag -f v1.0.1 && git push -f origin v1.0.1`。
 
@@ -109,18 +109,18 @@ python-docx 帶的 `default-docx-template/[Content_Types].xml` 讓 makeappx 噴 
 
 **Mac 的 Actions 分鐘數是 10 倍計費**（private repo）。一輪 mac build 約 15 分鐘 = 150 分鐘額度，免費額度每月 2000 分鐘，別拿 CI 當 debug 迴圈，能本機驗的先本機驗。
 
-**Mac 版一打開就噴「"Distil" is damaged and can't be opened」。** App 沒壞。安裝檔未簽名（沒有 Apple Developer 帳號），從網路下載會被打上 quarantine 標記，Gatekeeper 查無簽名與公證就用這句誤導訊息直接攔下。注意新版 macOS（Sonoma 後期起）對未公證 app 連「右鍵→打開」都失效了，只能走終端機：
+**Mac 版一打開就噴「"筍記" is damaged and can't be opened」。** App 沒壞。安裝檔未簽名（沒有 Apple Developer 帳號），從網路下載會被打上 quarantine 標記，Gatekeeper 查無簽名與公證就用這句誤導訊息直接攔下。注意新版 macOS（Sonoma 後期起）對未公證 app 連「右鍵→打開」都失效了，只能走終端機：
 
 ```bash
-# 先把 Distil.app 拖進「應用程式」，再跑這行移除 quarantine 標記
-xattr -cr /Applications/Distil.app
+# 先把筍記.app 拖進「應用程式」，再跑這行移除 quarantine 標記
+xattr -cr /Applications/筍記.app
 ```
 
 備援：開 app 被拒後到「系統設定 → 隱私權與安全性」最下面按「仍要打開」。根治只有一條路：Apple Developer Program（99 美元/年）＋ CI 加 codesign + notarization（Tauri 有現成支援），單人自用暫不花這錢。給使用者的圖文版說明在 `docs/mac-install-fix.html`。另提醒：目前只出 `aarch64.dmg`，Intel Mac 裝了也跑不起來，先問對方是不是 M 系列。
 
 **Mac 版裝好又登入，首頁仍卡「AI 未設定」，重開機也沒用（v1.0.1 修）。** macOS 從 Finder/Dock 啟動的 GUI app 只繼承系統最小 PATH（`/usr/bin:/bin:...`），**不讀 `.zshrc`**。使用者官方 native 安裝器把 `claude` 裝在 `~/.local/bin`、又照指示把 export PATH 寫進 `.zshrc`——終端機裡一切正常，但 Distil 的後端進程拿不到那段 PATH，`shutil.which("claude")` 永遠撲空，黃卡永遠在。重開 app／重開機都無效（問題不在快取）。Windows 沒踩到是因為 npm 全域目錄本來就在使用者 PATH、GUI 會繼承。
 
-- 臨時驗證／繞過（舊版）：從終端機啟動 app 就會繼承 shell PATH——`/Applications/Distil.app/Contents/MacOS/Distil`
+- 臨時驗證／繞過（舊版）：從終端機啟動 app 就會繼承 shell PATH——`/Applications/筍記.app/Contents/MacOS/Distil`
 - 根治：`backend/app/desktop_env.py` 的 `augment_path_for_gui()`（原本在 run_desktop.py，v1.1.1 搬家＋擴充），darwin-only 把 claude/node 常見安裝位置補進 `os.environ["PATH"]`：`~/.local/bin`、`~/.claude/local`、Homebrew 兩處、`~/.npm-global/bin`、pnpm、volta、bun，以及 nvm / fnm 的每一版 node bin（新版在前——Mac 用 nvm 裝 node 的人最多，這條漏掉就是黃卡）。啟動時跑一次，且 `claude_code_available()` / codex `resolve_command()` / `GET /env` 每次偵測前重掃——使用者開著 Distil 才裝 claude 也不用重開 app。測試在 `backend/tests/test_desktop_path_augment.py`。
 
 **Windows 開著 Distil 才裝 Claude Code，偵測不到、要重開 app（v1.1.1 修）。** Windows GUI 進程的 PATH 是啟動當下的快照；npm / claude 安裝器改的是 registry，跑到一半的進程拿不到。修法在 `app/desktop_env.py` 的 win32 分支：每次偵測前重讀 HKCU + HKLM 的 PATH（展開 `%VAR%`），加上 `%APPDATA%\npm`（claude.cmd 所在）等已知目錄，**append 不 prepend**（別 shadow system32）。INSTALL.md 寫的「裝完不用重開」兩平台都成立了。
@@ -134,6 +134,17 @@ xattr -cr /Applications/Distil.app
 **Mac 關視窗／Cmd+Q 後，claude 進程殘留在背景繼續燒額度（v1.1.1 修）。** 舊版 `kill_backend` 在非 Windows 只 `child.kill()`——殺得掉 python 本體，殺不掉它底下正在跑的 claude 子進程（變孤兒繼續跑到天荒地老）；而且 mac 使用者慣用的 Cmd+Q 走 `RunEvent::Exit`，不保證觸發 `WindowEvent::Destroyed`，連 python 都可能整個留下。修法在 `desktop/src-tauri/src/main.rs`：spawn 後端時 `process_group(0)` 自成進程組，關閉時 `killpg` 先 SIGTERM（給 uvicorn/SQLite 3 秒收尾）再 SIGKILL 整組；並在 `.run()` callback 接 `RunEvent::Exit` 兜底（`kill_backend` 內已 `take()`，重複呼叫安全）。Windows 原本的 `taskkill /T /F` 不變。注意：unix 分支在 Windows 本機 `cargo check` 不會編到，改這段要靠 CI 的 mac runner 驗。
 
 ---
+
+## 改名 Distil → 筍記（v1.1.8 起）：動了什麼、要盯什麼
+
+`tauri.conf.json` 的 `productName` 改成「筍記」，另設 `mainBinaryName: "Distil"` 讓程式檔維持 `Distil.exe`（Mac 是 `筍記.app/Contents/MacOS/Distil`）。`identifier`（org.domyweb.distil）與 MSIX 的 `identity.json` 沒動：前者是單一實例鎖與視窗狀態的 key，後者是 Store 保留名，要改名得先在 Partner Center 另外保留「筍記」。
+
+**升級舊版的機制**：Tauri 的 NSIS 用 productName 當解除安裝登錄鍵名（`HKCU\...\Uninstall\Distil`）與安裝目錄（`%LOCALAPPDATA%\Distil`），新安裝程式認不出舊安裝。`desktop/src-tauri/nsis/hooks.nsh` 的 `NSIS_HOOK_PREINSTALL` 會先讀那個舊鍵，有就靜默跑舊的 `uninstall.exe` 再清目錄與鍵；靜默模式不會動 `~/.ainote`。只處理 HKCU，因為舊版 installMode 一直是 currentUser。
+
+**第一次出 CJK 檔名的版本要盯三件事**：
+1. CI 的 Windows job 有沒有在 NSIS 階段紅燈（productName 含中文沒在 CI 跑過）。
+2. Release 頁的資產名是不是 `筍記_x.x.x_x64-setup.exe`，下載連結點得開（GitHub 會把中文 percent-encode）。
+3. 裝在一台已有 Distil 1.x 的機器上：裝完開始功能表與桌面只剩「筍記」一顆捷徑，`%LOCALAPPDATA%\Distil` 不在了，筆記還在。
 
 ## 相關檔案
 

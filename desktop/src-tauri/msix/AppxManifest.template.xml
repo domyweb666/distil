@@ -36,7 +36,7 @@
     <Application Id="Distil" Executable="{{EXECUTABLE}}" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="{{DISPLAY_NAME}}"
-        Description="Distil — 個人知識管理系統"
+        Description="筍記（原 Distil）— 個人知識管理系統"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
