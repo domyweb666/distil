@@ -6,13 +6,12 @@
  * 合併成一頁三 tab，舊路由由 next.config.mjs redirect 進來（?tab=）。
  */
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, type DraftListItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { markdownToHtmlBody, splitDraftContent } from "@/lib/draftContent";
-import { AnalysisDiagnostic } from "@/components/ui/AnalysisDiagnostic";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
 type Tab = "gap" | "contradiction" | "insight";
@@ -185,13 +184,6 @@ function DiscoveriesInner() {
     staleTime: 30_000,
   });
 
-  // 進頁時 lazy-generate 一次（涵蓋三種分析類型），完成後刷新三個清單
-  useEffect(() => {
-    api.drafts.generateAnalysis().then(() => {
-      for (const t of TABS) qc.invalidateQueries({ queryKey: ["drafts", t.key] });
-    }).catch(() => { /* silently ignore */ });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const switchTab = (t: Tab) => {
     setTabKey(t);
@@ -283,9 +275,6 @@ function DiscoveriesInner() {
           </div>
         </div>
       </div>
-
-      {/* Analysis diagnostic */}
-      <AnalysisDiagnostic scope={tabKey} />
 
       {/* Body */}
       {isFetching && list.length === 0 ? (

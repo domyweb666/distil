@@ -10,7 +10,7 @@ export function isDesktopShell(): boolean {
 }
 
 /** 重開時回得去的頁：只認 app 自己的路徑，首頁與教學不算「停在哪」。 */
-const RESUMABLE_PREFIXES = ["/harvest", "/notes", "/map", "/chat", "/drafts", "/books", "/write", "/settings", "/import", "/discoveries", "/clusters", "/writing-styles"];
+const RESUMABLE_PREFIXES = ["/harvest", "/notes", "/map", "/chat", "/drafts", "/books", "/write", "/settings", "/import", "/discoveries", "/writing-styles"];
 
 export function isResumablePath(path: string): boolean {
   return RESUMABLE_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));

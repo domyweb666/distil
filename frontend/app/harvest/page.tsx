@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { api, type ClusterInfo, type DraftListItem } from "@/lib/api";
+import { api, type DraftListItem } from "@/lib/api";
 import { Capture } from "@/components/home/Capture";
 import { SetupBanner } from "@/components/home/SetupBanner";
 import { Icon } from "@/components/ui/Icon";
@@ -12,7 +12,7 @@ import { parseUTC, formatAgo } from "@/lib/time";
 
 /**
  * 收成（首頁）：打開 app 先看「今天長出幾篇」。
- * 三段：種下（萬能輸入）→ 剛長出來（最近的文章）→ 快長好了（threshold_progress 高但還沒成篇的主題）。
+ * 三段：種下（萬能輸入）→ 剛長出來（最近的文章）→ 快長好了（長出頁的子題裡，還沒寫進文章的筆記快夠寫一篇的）。
  * 設計稿：筍記 設計稿 / Harvest.dc.html、HarvestNarrow.dc.html。
  */
 
@@ -33,22 +33,14 @@ function daysAgo(iso: string): number {
   return (Date.now() - parseUTC(iso).getTime()) / 86_400_000;
 }
 
-/** 「快長好了」的一句話：把 blocker_reason 翻成人話 */
-function ripenHint(c: ClusterInfo, minNotes: number): string {
-  switch (c.blocker_reason) {
-    case "not_enough_notes":
-      return `還差 ${Math.max(1, minNotes - c.note_count)} 則筆記`;
-    case "below_score":
-      return "主題還在長，再丟幾則相關的";
-    case "in_debounce":
-      return "剛有新筆記進來，等一下就會生";
-    case "ready":
-      return "夠了，下一輪就會長出來";
-    case "has_draft":
-      return "已經有一篇，看看要不要更新";
-    default:
-      return `${c.note_count} 則筆記`;
-  }
+/** 「快長好了」的一列：長出頁地圖裡的一個子題 */
+type Ripening = { key: string; name: string; domain: string; uncovered: number };
+
+/** 一句話：跟生成器用同一把尺——還沒寫進文章的筆記 ≥ min_notes 就夠寫一篇 */
+function ripenHint(r: Ripening, minNotes: number): string {
+  return r.uncovered >= minNotes
+    ? `${r.domain} · ${r.uncovered} 則還沒寫進文章，夠寫一篇了`
+    : `${r.domain} · 再種 ${minNotes - r.uncovered} 則就夠寫一篇`;
 }
 
 function DraftCard({ d }: { d: DraftListItem }) {
@@ -89,11 +81,14 @@ export default function HarvestPage() {
     staleTime: 30_000,
   });
 
-  const { data: clusterStats } = useQuery({
-    queryKey: ["cluster-stats"],
-    queryFn: () => api.clusters.stats(),
+  // 跟長出頁同一份地圖（Leiden）。以前讀舊叢集的 threshold_progress，
+  // 但文章早就全走 Leiden 生成，舊叢集的進度滿了也不會長出東西
+  const { data: knowledgeMap } = useQuery({
+    queryKey: ["leiden-map"],
+    queryFn: () => api.leiden.map(),
     staleTime: 60_000,
   });
+  const minNotes = knowledgeMap?.min_notes ?? 8;
 
   const recent = useMemo(() => {
     if (!drafts) return [];
@@ -106,13 +101,27 @@ export default function HarvestPage() {
   const todayCount = useMemo(() => (drafts ?? []).filter((d) => isToday(d.created_at)).length, [drafts]);
   const weekCount = useMemo(() => (drafts ?? []).filter((d) => daysAgo(d.created_at) < 7).length, [drafts]);
 
-  const ripening = useMemo(() => {
-    const list = clusterStats?.clusters ?? [];
-    return list
-      .filter((c) => !c.has_pending_drafts && c.blocker_reason !== "has_draft" && c.threshold_progress > 0.3)
-      .sort((a, b) => b.threshold_progress - a.threshold_progress)
+  const ripening = useMemo<Ripening[]>(() => {
+    if (!knowledgeMap) return [];
+    const min = knowledgeMap.min_notes;
+    const rows: Ripening[] = [];
+    for (const d of knowledgeMap.domains) {
+      for (const s of d.subs) {
+        const uncovered = s.total - s.covered;
+        // 差一半以內才算「快」；已經寫得差不多的（未寫進文章的少）不列
+        if (uncovered < Math.ceil(min / 2)) continue;
+        rows.push({ key: `${d.idx}-${s.idx}`, name: s.name, domain: d.name, uncovered });
+      }
+    }
+    // 夠寫一篇的排前面（未寫進的越多越前），其次是越接近門檻的
+    return rows
+      .sort((a, b) => {
+        const ra = a.uncovered >= min, rb = b.uncovered >= min;
+        if (ra !== rb) return ra ? -1 : 1;
+        return b.uncovered - a.uncovered;
+      })
       .slice(0, 5);
-  }, [clusterStats]);
+  }, [knowledgeMap]);
 
   const headline = draftsLoading
     ? "看看今天長出什麼"
@@ -177,8 +186,8 @@ export default function HarvestPage() {
           <div className="rounded-2xl flex flex-col" style={{ background: "var(--paper)", border: "1px solid var(--line-2)" }}>
             {ripening.map((c, i) => (
               <Link
-                key={c.id}
-                href={c.supercluster_id ? `/clusters?domain=${c.supercluster_id}` : "/clusters"}
+                key={c.key}
+                href="/map"
                 className="flex items-center gap-4 px-5 py-4"
                 style={{
                   borderBottom: i < ripening.length - 1 ? "1px solid var(--line-2)" : "none",
@@ -187,9 +196,9 @@ export default function HarvestPage() {
                 }}
               >
                 <div className="flex-1 min-w-0 flex flex-col gap-1">
-                  <div className="text-[15px] font-bold truncate">{c.label || "（還沒命名的主題）"}</div>
-                  <div className="text-[13px]" style={{ color: "var(--ink-3)" }}>
-                    {ripenHint(c, clusterStats?.min_notes_per_cluster ?? 3)}
+                  <div className="text-[15px] font-bold truncate">{c.name}</div>
+                  <div className="text-[13px] truncate" style={{ color: "var(--ink-3)" }}>
+                    {ripenHint(c, minNotes)}
                   </div>
                 </div>
                 <div
@@ -198,14 +207,14 @@ export default function HarvestPage() {
                   role="progressbar"
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={Math.round(c.threshold_progress * 100)}
-                  aria-label={`成熟度 ${Math.round(c.threshold_progress * 100)}%`}
+                  aria-valuenow={Math.round(Math.min(1, c.uncovered / minNotes) * 100)}
+                  aria-label={`離夠寫一篇 ${Math.round(Math.min(1, c.uncovered / minNotes) * 100)}%`}
                 >
                   <div
                     className="h-full rounded-full"
                     style={{
-                      width: `${Math.round(c.threshold_progress * 100)}%`,
-                      background: c.blocker_reason === "ready" ? "var(--accent)" : "var(--accent-mid)",
+                      width: `${Math.round(Math.min(1, c.uncovered / minNotes) * 100)}%`,
+                      background: c.uncovered >= minNotes ? "var(--accent)" : "var(--accent-mid)",
                     }}
                   />
                 </div>

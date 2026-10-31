@@ -212,8 +212,6 @@ export const api = {
     get: (id: string) => fetchAPI<Draft>(`/api/v1/drafts/${id}`),
     update: (id: string, body: Partial<Draft>) =>
       fetchAPI<Draft>(`/api/v1/drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    generate: () =>
-      fetchAPI<DraftGenerateResult>("/api/v1/drafts/generate", { method: "POST", timeoutMs: 30_000 }),
     /** 從新的 Leiden 領域/子題生成文章（背景執行，預設一次 1 篇最成熟的子題） */
     generateLeiden: (limit: number | null = 1) =>
       fetchAPI<{ queued: number; eligible_pairs: number; already_done: number; min_notes: number }>(
@@ -267,10 +265,6 @@ export const api = {
         usage_paused: boolean;
         poll_seconds: number;
       }>("/api/v1/drafts/auto-generation/status"),
-    generateAnalysis: () =>
-      fetchAPI<{ queued: number; already_exists: number }>("/api/v1/drafts/generate-analysis", { method: "POST", timeoutMs: 60_000 }),
-    insightStats: () =>
-      fetchAPI<{ total_with_article: number; cross_domain_insight: number; pending_insight: number }>("/api/v1/drafts/insight-stats"),
     delete: (id: string) =>
       fetch(`${API_BASE}/api/v1/drafts/${id}`, { method: "DELETE" }),
     /** 匯出草稿的下載 URL（瀏覽器直接下載；使用者自行拖到雲端） */
@@ -441,36 +435,6 @@ export const api = {
   },
   search: {
     query: (q: string) => fetchAPI<Note[]>(`/api/v1/search?q=${encodeURIComponent(q)}`),
-  },
-  clusters: {
-    stats: () => fetchAPI<ClusterStats>("/api/v1/clusters/stats"),
-    notes: (clusterId: string) =>
-      fetchAPI<ClusterNotes>(`/api/v1/clusters/${clusterId}/notes`),
-    removeNote: (clusterId: string, noteId: string) =>
-      fetch(`${API_BASE}/api/v1/clusters/${clusterId}/notes/${noteId}`, { method: "DELETE" }),
-    // 命名/重建的手動觸發已由背景 worker 自動維護取代；救援入口在設定頁（raw fetch）
-  },
-  superclusters: {
-    list: () =>
-      fetchAPI<{ superclusters: SuperCluster[] }>("/api/v1/superclusters"),
-    rename: (id: string, name: string) =>
-      fetchAPI<{ id: string; name: string }>(`/api/v1/superclusters/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      }),
-    generateLearningPath: (id: string) =>
-      fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/learning-path`, { method: "POST", timeoutMs: 120_000 }),
-    getLearningPath: (id: string) =>
-      fetchAPI<LearningPath>(`/api/v1/superclusters/${id}/learning-path`),
-    analyzePrerequisites: (id: string) =>
-      fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/analyze-prerequisites`, { method: "POST", timeoutMs: 120_000 }),
-    gaps: (id: string) =>
-      fetchAPI<SuperClusterGaps>(`/api/v1/superclusters/${id}/gaps`),
-    triggerCoverage: (id: string) =>
-      fetchAPI<{ status: string }>(`/api/v1/superclusters/${id}/coverage`, { method: "POST", timeoutMs: 120_000 }),
-    getCoverage: (id: string) =>
-      fetchAPI<CoverageAudit>(`/api/v1/superclusters/${id}/coverage`),
   },
   tags: {
     assign: (note_ids: string[], tag_name: string) =>
@@ -796,114 +760,6 @@ export type RelatedDraft = {
   cluster_label: string;
   similarity: number;
   updated_at: string;
-};
-
-export type LearningPathStep = {
-  draft_id: string;
-  title: string | null;
-  explanation: string;
-};
-
-export type LearningPath = {
-  id: string;
-  supercluster_id: string;
-  steps: LearningPathStep[];
-  generated_at: string;
-};
-
-/** Shape returned by POST /api/v1/drafts/generate (manual trigger) */
-export type DraftGenerateResult = {
-  clusters_scanned: number;
-  clusters_queued: number;
-  clusters_below_threshold: number;
-  clusters_in_debounce: number;
-};
-
-/** Per-cluster diagnostic info from GET /api/v1/clusters/stats */
-export type ClusterInfo = {
-  id: string;
-  label: string;
-  note_count: number;
-  concept_score: number;
-  /** concept_score / article_threshold, clamped to [0,1] */
-  threshold_progress: number;
-  status: string;
-  last_updated: string;
-  minutes_since_update: number | null;
-  has_pending_drafts: boolean;
-  can_generate_now: boolean;
-  /** "not_enough_notes" | "below_score" | "in_debounce" | "ready" | "has_draft" | other */
-  blocker_reason: string;
-  /** Parent 領域 (supercluster) id; null if not yet assigned */
-  supercluster_id?: string | null;
-};
-
-export type SuperCluster = {
-  id: string;
-  name: string | null;
-  cluster_count: number;
-  concept_score: number;
-  last_rebuilt_at: string;
-};
-
-export type ClusterNoteItem = {
-  id: string;
-  title: string | null;
-  summary: string | null;
-  status: string;
-  source_type: string;
-  word_count: number;
-  created_at: string;
-  updated_at: string;
-  membership: number;
-};
-
-export type ClusterNotes = {
-  cluster_id: string;
-  notes: ClusterNoteItem[];
-};
-
-export type ClusterStats = {
-  total_clusters: number;
-  ready_to_generate: number;
-  below_threshold: number;
-  article_threshold: number;
-  min_notes_per_cluster: number;
-  draft_debounce_minutes: number;
-  notes_without_embedding: number;
-  clusters: ClusterInfo[];
-};
-
-// ─── 缺口聚合（GET /superclusters/{id}/gaps）─────────────────
-export type GapItem = {
-  draft_id: string;
-  draft_type: "gap" | "contradiction";
-  cluster_id: string;
-  cluster_name: string | null;
-  title: string | null;
-  snippet: string;
-  updated_at: string;
-};
-
-export type SuperClusterGaps = {
-  supercluster: { id: string; name: string | null };
-  gap_count: number;
-  contradiction_count: number;
-  items: GapItem[];
-};
-
-// ─── 領域覆蓋盤點（GET /superclusters/{id}/coverage）─────────
-export type CoverageReport = {
-  summary: string;
-  covered: string[];
-  missing: { topic: string; why: string }[];
-};
-
-export type CoverageAudit = {
-  supercluster_id: string;
-  name: string | null;
-  report: CoverageReport;
-  generated_at: string | null;
 };
 
 export type TagItem = {
