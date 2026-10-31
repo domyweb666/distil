@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 const LAST_STYLE_KEY = "distil.lastStyleId";
 
@@ -105,9 +106,9 @@ export function StylePolishControl({
           style={{ fontSize: 12, color: "var(--ink-3)", maxWidth: 150 }}
           title="切換要用的寫作風格"
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>brush</span>
+          <Icon name="brush" filled style={{ fontSize: 14, color: "var(--accent)" }} />
           <span className="truncate">{current ? current.name : "選風格"}</span>
-          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>expand_more</span>
+          <Icon name="expand_more" style={{ fontSize: 14 }} />
         </button>
 
         <div className="w-px self-stretch my-1" style={{ background: "var(--line-2)" }} />
@@ -164,12 +165,8 @@ export function StylePolishControl({
                     onClick={() => selectStyle(s.id)}
                     className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-black/5"
                   >
-                    <span
-                      className="material-symbols-outlined"
-                      style={{ fontSize: 16, color: on ? "var(--accent)" : "transparent" }}
-                    >
-                      check
-                    </span>
+                    <Icon name="check"
+                      style={{ fontSize: 16, color: on ? "var(--accent)" : "transparent" }} />
                     <span className="flex-1 truncate" style={{ fontSize: 12.5, color: "var(--ink)" }}>
                       {s.name}
                     </span>

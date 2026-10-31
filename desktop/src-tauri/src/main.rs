@@ -1,4 +1,4 @@
-// Distil 桌面外殼：
+// 筍記（原 Distil）桌面外殼：
 // 1. 開 splash 視窗（tauri.conf.json 定義，載 ui/loading.html）
 // 2. 選一個空埠，spawn PyInstaller 打包的後端（resources/backend/）
 // 3. 輪詢 /health 直到就緒 → 開主視窗指向 http://127.0.0.1:<port>/ → 關 splash
@@ -177,9 +177,9 @@ fn main() {
 
                 let url: tauri::Url = format!("http://127.0.0.1:{port}/").parse().unwrap();
                 let main_win = tauri::WebviewWindowBuilder::new(&handle, "main", tauri::WebviewUrl::External(url))
-                    .title("Distil")
+                    .title("筍記")
                     .inner_size(1360.0, 880.0)
-                    .min_inner_size(960.0, 640.0)
+                    .min_inner_size(480.0, 560.0)
                     .center()
                     .build();
                 if main_win.is_err() {

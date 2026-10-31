@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="320" height="120">
+  <!-- 筍記 橫式 logo：圖示 + 字 -->
+  <rect width="120" height="120" rx="28" fill="#eaf1dc"/>
+  <path d="M60 14 C52.5 29 47 46 47 65 L73 65 C73 46 67.5 29 60 14 Z" fill="#7fa83f"/>
+  <path d="M60 37 C45 52 36 69 36 88 Q36 103 51 105 L60 105 Z" fill="#c99a52"/>
+  <path d="M60 37 C75 52 84 69 84 88 Q84 103 69 105 L60 105 Z" fill="#b5833d"/>
+  <path d="M60 58 C50.5 69.5 45 81 45 94 Q46.5 105 60 105 Q73.5 105 75 94 C75 81 69.5 69.5 60 58 Z" fill="#e3c58a"/>
+  <text x="144" y="82" font-family="'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif" font-size="64" font-weight="700" fill="#1d1d1b" letter-spacing="2">筍記</text>
+</svg>

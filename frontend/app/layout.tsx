@@ -34,9 +34,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Distil",
-  description: "Notes in. Essays out. AI 幫你蒸餾筆記成觀點。",
-  icons: { icon: "/distil-mark.svg" },
+  title: "筍記",
+  description: "筆記丟進來，文章長出來。",
+  icons: { icon: "/sunji-mark.png" },
 };
 
 export default function RootLayout({
@@ -49,10 +49,6 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
-          rel="stylesheet"
-        />
       </head>
       <body
         className={`${inter.variable} ${notoSansTC.variable} ${notoSerifTC.variable} ${jetbrainsMono.variable} grain`}

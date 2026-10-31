@@ -7,6 +7,7 @@ import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
 import { NoteMarkdownEditor } from "./NoteMarkdownEditor";
 import { NoteStatusDot } from "./NoteStatusDot";
+import { Icon } from "@/components/ui/Icon";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -237,7 +238,7 @@ function NoteDetailView({
           style={{ background: "oklch(0.97 0.03 80)", color: "oklch(0.42 0.10 65)", border: "1px solid oklch(0.85 0.09 80)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
-            <span className="material-symbols-outlined" style={{ fontSize: 13 }}>info</span>
+            <Icon name="info" style={{ fontSize: 13 }} />
             擱置說明（API 額度／帳務）
           </div>
           <p className="whitespace-pre-wrap break-words">{friendlyErrorMessage(note.error_message)}</p>
@@ -252,7 +253,7 @@ function NoteDetailView({
           style={{ background: "rgba(181,68,58,0.07)", color: "#96362e", border: "1px solid rgba(181,68,58,0.18)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
-            <span className="material-symbols-outlined" style={{ fontSize: 13 }}>error</span>
+            <Icon name="error" style={{ fontSize: 13 }} />
             失敗原因
           </div>
           <p className="whitespace-pre-wrap break-words">{friendlyErrorMessage(note.error_message)}</p>
@@ -294,9 +295,7 @@ function NoteDetailView({
               style={{ color: "var(--ink-3)" }}
               title={note.has_embedding ? "重建語意連結" : "生成向量並建立連結"}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
-                {isRelinking || triggeringRelink ? "autorenew" : "refresh"}
-              </span>
+              <Icon name={isRelinking || triggeringRelink ? "autorenew" : "refresh"} style={{ fontSize: 13 }} />
               {note.has_embedding ? "重新連結" : "生成向量"}
             </button>
           </div>
@@ -349,11 +348,11 @@ function NoteDetailView({
       {!showDeleteConfirm && (
         <div className="mt-8 pb-2 flex flex-wrap items-center gap-2">
           <button onClick={onEdit} className="btn btn-ghost">
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>edit</span>
+            <Icon name="edit" filled style={{ fontSize: 15 }} />
             編輯
           </button>
           <a href="/chat" className="btn btn-ink">
-            <span className="material-symbols-outlined msf" style={{ fontSize: 16 }}>chat</span>
+            <Icon name="chat" filled style={{ fontSize: 16 }} />
             問 AI 關於這則
           </a>
           <button
@@ -362,9 +361,7 @@ function NoteDetailView({
             className="btn btn-ghost"
             title="簡繁統一 + 去除 HTML/CSS，完成後標記「已清理文字」"
           >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>
-              {normalizing ? "autorenew" : "auto_fix_high"}
-            </span>
+            <Icon name={normalizing ? "autorenew" : "auto_fix_high"} filled style={{ fontSize: 15 }} />
             {normalizing ? "清理中…" : "清理文字"}
           </button>
           <button
@@ -373,9 +370,7 @@ function NoteDetailView({
             className="btn btn-ghost"
             title={note.text_cleaned === false ? "請先清理文字後，才能重新分析" : "呼叫 AI，可能產生費用"}
           >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>
-              {busy ? "autorenew" : "auto_awesome"}
-            </span>
+            <Icon name={busy ? "autorenew" : "auto_awesome"} filled style={{ fontSize: 15 }} />
             {busy ? "AI 分析中⋯" : "重新分析"}
           </button>
           <button
@@ -383,7 +378,7 @@ function NoteDetailView({
             className="btn btn-ghost"
             style={{ color: "oklch(0.55 0.18 25)" }}
           >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>delete</span>
+            <Icon name="delete" filled style={{ fontSize: 15 }} />
             刪除
           </button>
         </div>
@@ -406,9 +401,7 @@ function NoteDetailView({
               className="btn"
               style={{ background: "#96362e", color: "white" }}
             >
-              <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>
-                {deleting ? "autorenew" : "delete"}
-              </span>
+              <Icon name={deleting ? "autorenew" : "delete"} filled style={{ fontSize: 15 }} />
               {deleting ? "刪除中…" : "確認刪除"}
             </button>
           </div>
@@ -467,7 +460,7 @@ function NoteEditForm({
                 style={{ lineHeight: 1 }}
                 title={`移除 #${t}`}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 12 }}>close</span>
+                <Icon name="close" style={{ fontSize: 12 }} />
               </button>
             </span>
           ))}
@@ -476,7 +469,7 @@ function NoteEditForm({
             className="chip flex items-center gap-1"
             style={{ background: "transparent", border: "1px dashed var(--line)", color: "var(--ink-3)" }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 12 }}>add</span>
+            <Icon name="add" style={{ fontSize: 12 }} />
             新增標籤
           </button>
         </div>
@@ -486,7 +479,7 @@ function NoteEditForm({
           className="flex items-center gap-2 mb-5 px-3 py-2 rounded-lg"
           style={{ background: "var(--canvas-dim)" }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 16, color: "var(--ink-4)" }}>label</span>
+          <Icon name="label" style={{ fontSize: 16, color: "var(--ink-4)" }} />
           <input
             ref={tagInputRef}
             value={tagInput}
@@ -497,7 +490,7 @@ function NoteEditForm({
             }}
             placeholder="輸入標籤後按 Enter⋯"
             disabled={assigningTag}
-            className="flex-1 bg-transparent outline-none text-[13px]"
+            className="flex-1 bg-transparent text-[13px]"
           />
         </div>
 
@@ -514,7 +507,7 @@ function NoteEditForm({
         <div className="flex items-center gap-2">
           {autoSaved && (
             <span className="flex items-center gap-1 text-[11px]" style={{ color: "var(--ink-4)" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>cloud_done</span>
+              <Icon name="cloud_done" style={{ fontSize: 13 }} />
               已自動儲存
             </span>
           )}
@@ -522,7 +515,7 @@ function NoteEditForm({
             {rawContent.length} 字
           </span>
           <button onClick={onSave} disabled={saving} className="btn btn-ink">
-            <span className="material-symbols-outlined msf" style={{ fontSize: 15 }}>check</span>
+            <Icon name="check" filled style={{ fontSize: 15 }} />
             {saving ? "儲存中…" : "儲存變更"}
           </button>
         </div>
@@ -772,17 +765,17 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
           <div className="flex items-center gap-2">
             {editMode ? (
               <span className="chip chip-accent flex items-center gap-1">
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>edit</span>
+                <Icon name="edit" style={{ fontSize: 13 }} />
                 編輯中
               </span>
             ) : isReanalyzing ? (
               <span className="chip chip-accent flex items-center gap-1">
-                <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>autorenew</span>
+                <Icon name="autorenew" filled style={{ fontSize: 13 }} />
                 AI 重新分析中⋯
               </span>
             ) : isRelinking ? (
               <span className="chip chip-accent flex items-center gap-1">
-                <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>hub</span>
+                <Icon name="hub" filled style={{ fontSize: 13 }} />
                 語意連結更新中⋯
               </span>
             ) : (
@@ -801,16 +794,14 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
               aria-label={expanded ? "縮小" : "展開"}
               title={expanded ? "縮小" : "展開（更大的書寫空間）"}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
-                {expanded ? "close_fullscreen" : "open_in_full"}
-              </span>
+              <Icon name={expanded ? "close_fullscreen" : "open_in_full"} style={{ fontSize: 18 }} />
             </button>
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-lg hover:bg-black/5 flex items-center justify-center"
               aria-label="關閉"
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 19 }}>close</span>
+              <Icon name="close" style={{ fontSize: 19 }} />
             </button>
           </div>
         </div>

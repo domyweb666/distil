@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 export function AIInsightStrip() {
   const { data: gaps } = useQuery({
@@ -46,9 +47,7 @@ export function AIInsightStrip() {
           >
             <div className="flex items-center gap-2 mb-3">
               <span className="chip chip-gap">
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
-                  target
-                </span>
+                <Icon name="target" style={{ fontSize: 13 }} />
                 缺漏
               </span>
             </div>
@@ -74,7 +73,7 @@ export function AIInsightStrip() {
             style={{ padding: "24px 26px", minHeight: 160 }}
           >
             <span className="chip chip-gap mb-3">
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>target</span>
+              <Icon name="target" style={{ fontSize: 13 }} />
               缺漏
             </span>
             <p className="text-[13px]" style={{ color: "var(--ink-3)" }}>
@@ -92,9 +91,7 @@ export function AIInsightStrip() {
           >
             <div className="flex items-center gap-2 mb-3">
               <span className="chip chip-warn">
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
-                  compare_arrows
-                </span>
+                <Icon name="compare_arrows" style={{ fontSize: 13 }} />
                 矛盾
               </span>
             </div>
@@ -120,7 +117,7 @@ export function AIInsightStrip() {
             style={{ padding: "24px 26px", minHeight: 160 }}
           >
             <span className="chip chip-warn mb-3">
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>compare_arrows</span>
+              <Icon name="compare_arrows" style={{ fontSize: 13 }} />
               矛盾
             </span>
             <p className="text-[13px]" style={{ color: "var(--ink-3)" }}>

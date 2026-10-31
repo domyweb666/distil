@@ -17,6 +17,12 @@ const config: Config = {
   darkMode: ["class", '[data-palette="nocturne"]'],
   theme: {
     extend: {
+      screens: {
+        // 側欄從圖示欄變成帶字：對應 Windows 版面分界 1008 epx（W2-4）
+        nav: "1008px",
+        // 640 以下：單欄版面
+        mid: "641px",
+      },
       colors: {
         canvas: ink("canvas"),
         "canvas-dim": ink("canvas-dim"),
@@ -26,7 +32,10 @@ const config: Config = {
         "ink-3": ink("ink-3"),
         "ink-4": ink("ink-4"),
         accent: ink("accent"),
+        "accent-ink": ink("accent-ink"),
         "accent-soft": ink("accent-soft"),
+        "accent-mid": ink("accent-mid"),
+        shell: ink("shell"),
         warn: ink("warn"),
         "warn-soft": ink("warn-soft"),
         gap: ink("gap"),
@@ -59,9 +68,13 @@ const config: Config = {
         ],
       },
       borderRadius: {
-        DEFAULT: "0.25rem",
-        lg: "0.5rem",
-        xl: "0.75rem",
+        DEFAULT: "0.375rem",
+        sm: "0.25rem",
+        md: "0.5rem",
+        lg: "0.625rem",
+        xl: "0.875rem",
+        "2xl": "1.25rem",
+        "3xl": "1.5rem",
         full: "9999px",
       },
     },

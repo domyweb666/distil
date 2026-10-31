@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftVersionItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
+import { Icon } from "@/components/ui/Icon";
 
 const TYPE_LABEL: Record<string, string> = {
   ai_generated: "AI 生成",
@@ -87,7 +88,7 @@ export function VersionHistoryDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
-          <span className="material-symbols-outlined" style={{ fontSize: 20, color: "var(--accent)" }}>history</span>
+          <Icon name="history" style={{ fontSize: 20, color: "var(--accent)" }} />
           <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>版本歷史</div>
           <div className="text-[11px] ml-auto" style={{ color: "var(--ink-4)" }}>還原前會自動備份，可放心試</div>
           <button
@@ -96,7 +97,7 @@ export function VersionHistoryDialog({
             style={{ color: "var(--ink-3)" }}
             title="關閉"
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
+            <Icon name="close" style={{ fontSize: 18 }} />
           </button>
         </div>
 

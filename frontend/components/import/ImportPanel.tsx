@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from "react";
 import { useQueryClient, useQueries, useMutation } from "@tanstack/react-query";
 import { api, type Note, type ImportResult } from "@/lib/api";
 import JSZip from "jszip";
+import { Icon } from "@/components/ui/Icon";
 
 const ACCEPT = ".zip,.enex,.json,.txt,.md,.markdown,.html,.htm,.csv,.pdf,.docx,.rtf,.png,.jpg,.jpeg,.webp,.gif";
 
@@ -44,9 +45,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
       }}
     >
       <div className="flex items-start gap-2.5">
-        <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 16, marginTop: 1 }}>
-          {result.ok ? "check_circle" : "error"}
-        </span>
+        <Icon name={result.ok ? "check_circle" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
         <span className="flex-1">{result.message}</span>
         {hasDetail && (
           <button
@@ -182,7 +181,7 @@ function ImportPreviewCard({
             title="刪除此筆記"
             style={{ color: "var(--ink-4)" }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete_outline</span>
+            <Icon name="delete_outline" style={{ fontSize: 16 }} />
           </button>
         )}
       </div>
@@ -430,12 +429,8 @@ export default function ImportPanel() {
             background: dragging ? "var(--accent-soft)" : undefined,
           }}
         >
-          <span
-            className="material-symbols-outlined mb-3"
-            style={{ fontSize: 40, color: dragging ? "var(--accent)" : "var(--ink-4)" }}
-          >
-            {uploading ? "hourglass_top" : "upload_file"}
-          </span>
+          <Icon name={uploading ? "hourglass_top" : "upload_file"} className="mb-3"
+            style={{ fontSize: 40, color: dragging ? "var(--accent)" : "var(--ink-4)" }} />
           <p className="font-serif" style={{ fontSize: 16, color: "var(--ink-2)" }}>
             {uploading ? "處理中⋯" : "拖曳或點擊選取檔案"}
           </p>
@@ -459,7 +454,7 @@ export default function ImportPanel() {
           className="btn btn-ghost mt-3 w-full rounded-xl text-[13px] py-2.5 flex items-center justify-center gap-2"
           style={{ border: "1px solid var(--line)", color: "var(--ink-3)" }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>folder_open</span>
+          <Icon name="folder_open" style={{ fontSize: 18 }} />
           選取整個資料夾（Obsidian · Logseq vault）
         </button>
         <label

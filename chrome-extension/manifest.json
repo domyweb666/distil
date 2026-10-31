@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Distil Clipper",
+  "name": "筍記 Clipper",
   "version": "0.1.0",
-  "description": "選取網頁文字，右鍵存進 Distil (AI NOTE) 筆記庫。",
+  "description": "選取網頁文字，右鍵存進筍記（原 Distil）筆記庫。",
   "permissions": [
     "contextMenus",
     "notifications",
@@ -28,7 +28,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Distil Clipper 設定",
+    "default_title": "筍記 Clipper 設定",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

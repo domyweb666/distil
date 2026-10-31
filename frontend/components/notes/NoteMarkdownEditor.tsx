@@ -14,6 +14,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { EditorView } from "@codemirror/view";
 import { marked } from "marked";
+import { Icon } from "@/components/ui/Icon";
 
 marked.setOptions({ async: false, gfm: true, breaks: true });
 
@@ -83,7 +84,7 @@ function ToolBtn({ label, icon, onClick }: { label: string; icon: string; onClic
       className="w-7 h-7 rounded-md hover:bg-black/5 flex items-center justify-center"
       style={{ color: "var(--ink-3)" }}
     >
-      <span className="material-symbols-outlined" style={{ fontSize: 16 }}>{icon}</span>
+      <Icon name={icon} style={{ fontSize: 16 }} />
     </button>
   );
 }
@@ -131,9 +132,7 @@ export function NoteMarkdownEditor({
           style={{ color: "var(--ink-3)" }}
           title={mode === "edit" ? "預覽" : "回到編輯"}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 15 }}>
-            {mode === "edit" ? "visibility" : "edit"}
-          </span>
+          <Icon name={mode === "edit" ? "visibility" : "edit"} style={{ fontSize: 15 }} />
           {mode === "edit" ? "預覽" : "編輯"}
         </button>
       </div>

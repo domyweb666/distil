@@ -14,6 +14,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ClusterInfo } from "@/lib/api";
+import { Icon } from "@/components/ui/Icon";
 
 /** insight 頁專屬：跨領域 insight 統計區塊 */
 function InsightStatsPanel() {
@@ -69,7 +70,7 @@ function InsightStatsPanel() {
       <div className="paper rounded-2xl overflow-hidden" style={{ background: "var(--paper)" }}>
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-3.5 hairline-b" style={{ background: "var(--canvas)" }}>
-          <span className="material-symbols-outlined msf" style={{ fontSize: 16, color: "var(--accent)" }}>auto_awesome</span>
+          <Icon name="auto_awesome" filled style={{ fontSize: 16, color: "var(--accent)" }} />
           <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>分析診斷</span>
           {data && (
             <span className="font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
@@ -85,12 +86,12 @@ function InsightStatsPanel() {
           >
             {triggering ? (
               <>
-                <span className="material-symbols-outlined" style={{ fontSize: 14, animation: "spin 1s linear infinite" }}>progress_activity</span>
+                <Icon name="progress_activity" style={{ fontSize: 14, animation: "spin 1s linear infinite" }} />
                 分析中…
               </>
             ) : (
               <>
-                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>bolt</span>
+                <Icon name="bolt" filled style={{ fontSize: 14 }} />
                 立即抽象分析
               </>
             )}
@@ -130,7 +131,7 @@ function InsightStatsPanel() {
           className="mt-3 paper rounded-xl px-4 py-2.5 text-[12.5px] flex items-center gap-2"
           style={{ color: "var(--ink-2)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 15, color: "var(--accent)" }}>info</span>
+          <Icon name="info" filled style={{ fontSize: 15, color: "var(--accent)" }} />
           {toast}
         </div>
       )}
@@ -304,9 +305,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
             className="flex items-center gap-2 flex-1 text-left"
             aria-label={expanded ? "收起診斷面板" : "展開診斷面板"}
           >
-            <span className="material-symbols-outlined msf" style={{ fontSize: 16, color: "var(--accent)" }}>
-              auto_awesome
-            </span>
+            <Icon name="auto_awesome" filled style={{ fontSize: 16, color: "var(--accent)" }} />
             <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>
               分析診斷
             </span>
@@ -315,9 +314,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
                 {stats.total_clusters} 個叢集 · {stats.ready_to_generate} 個可生成
               </span>
             )}
-            <span className="material-symbols-outlined ml-auto" style={{ fontSize: 16, color: "var(--ink-4)" }}>
-              {expanded ? "expand_less" : "expand_more"}
-            </span>
+            <Icon name={expanded ? "expand_less" : "expand_more"} className="ml-auto" style={{ fontSize: 16, color: "var(--ink-4)" }} />
           </button>
           <button
             onClick={() => triggerAnalysis()}
@@ -327,12 +324,12 @@ export function AnalysisDiagnostic({ scope }: Props) {
           >
             {triggering ? (
               <>
-                <span className="material-symbols-outlined" style={{ fontSize: 14, animation: "spin 1s linear infinite" }}>progress_activity</span>
+                <Icon name="progress_activity" style={{ fontSize: 14, animation: "spin 1s linear infinite" }} />
                 分析中…
               </>
             ) : (
               <>
-                <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>bolt</span>
+                <Icon name="bolt" filled style={{ fontSize: 14 }} />
                 立即{verb}
               </>
             )}
@@ -404,9 +401,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
                       className="flex items-center gap-1.5 text-[11.5px] transition-colors"
                       style={{ color: "var(--ink-3)" }}
                     >
-                      <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
-                        {showDetail ? "expand_less" : "expand_more"}
-                      </span>
+                      <Icon name={showDetail ? "expand_less" : "expand_more"} style={{ fontSize: 14 }} />
                       {showDetail ? "收起詳細列表" : `查看叢集詳細（${stats.clusters.length}）`}
                     </button>
                     {showDetail && (
@@ -430,7 +425,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
           className="mt-3 paper rounded-xl px-4 py-2.5 text-[12.5px] flex items-center gap-2"
           style={{ color: "var(--ink-2)" }}
         >
-          <span className="material-symbols-outlined msf" style={{ fontSize: 15, color: "var(--accent)" }}>info</span>
+          <Icon name="info" filled style={{ fontSize: 15, color: "var(--accent)" }} />
           {toast}
         </div>
       )}

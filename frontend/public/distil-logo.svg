@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 160" width="400" height="160">
-  <g transform="translate(70, 80)">
-    <circle cx="-14" cy="0" r="15" fill="none" stroke="currentColor" stroke-width="2.4"/>
-    <line x1="2" y1="0" x2="28" y2="0" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-    <circle cx="34" cy="0" r="3.2" fill="currentColor"/>
-  </g>
-  <text x="130" y="93" font-family="Inter, -apple-system, sans-serif" font-size="46" font-weight="500" fill="currentColor" letter-spacing="-1.5">distil</text>
-</svg>

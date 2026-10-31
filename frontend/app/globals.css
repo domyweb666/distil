@@ -8,81 +8,78 @@
    ========================================================================= */
 
 :root,
-[data-palette="sanctuary"] {
-  --canvas: #f4f1ea;
-  --canvas-dim: #ebe7dd;
-  --paper: #fbfaf6;
-  --ink: #1a1c1e;
-  --ink-2: #3a3d42;
-  --ink-3: #6b6e73;
-  --ink-4: #9a9ea4;
-  --line: rgba(26, 28, 30, 0.10);
-  --line-2: rgba(26, 28, 30, 0.06);
-  --accent: oklch(0.52 0.07 155);
-  --accent-soft: oklch(0.92 0.03 155);
-  --warn: oklch(0.58 0.11 55);
-  --warn-soft: oklch(0.94 0.05 70);
+[data-palette="sanctuary"],
+[data-palette="sunji"] {
+  /* 筍記：筍肉底、筍尖綠、筍殼褐 */
+  --canvas: #faf8f1;
+  --canvas-dim: #f0ebe0;
+  --paper: #ffffff;
+  --ink: #1d1d1b;
+  --ink-2: #4a4a45;
+  --ink-3: #6b6a63;
+  --ink-4: #8f8e86;
+  --line: rgba(29, 29, 27, 0.10);
+  --line-2: rgba(29, 29, 27, 0.06);
+  --accent: #4a7a1f;
+  --accent-ink: #36591a;
+  --accent-soft: #eaf1dc;
+  --accent-mid: #7fa83f;
+  --warn: #8a5f1e;
+  --warn-soft: #f3e7d3;
+  --shell: #b5833d;
   --gap: oklch(0.55 0.08 245);
   --gap-soft: oklch(0.94 0.03 245);
-}
-
-[data-palette="terra"] {
-  --canvas: #f6f0e6;
-  --canvas-dim: #ece3d2;
-  --paper: #fbf7ef;
-  --ink: #2a1f1a;
-  --ink-2: #4a3b33;
-  --ink-3: #7a6a5f;
-  --ink-4: #a8998c;
-  --line: rgba(42, 31, 26, 0.12);
-  --line-2: rgba(42, 31, 26, 0.06);
-  --accent: oklch(0.55 0.10 40);
-  --accent-soft: oklch(0.93 0.04 40);
-  --warn: oklch(0.62 0.13 60);
-  --warn-soft: oklch(0.94 0.05 60);
-  --gap: oklch(0.50 0.06 140);
-  --gap-soft: oklch(0.93 0.03 140);
+  --focus: #1d1d1b;
+  --focus-halo: #ffffff;
+  --sidebar: rgba(240, 235, 220, 0.72);
 }
 
 [data-palette="nocturne"] {
-  --canvas: #15171a;
-  --canvas-dim: #1e2125;
-  --paper: #1b1e22;
-  --ink: #e8e4da;
-  --ink-2: #b8b3a7;
-  --ink-3: #8a857a;
-  --ink-4: #5a564e;
-  --line: rgba(232, 228, 218, 0.10);
-  --line-2: rgba(232, 228, 218, 0.05);
-  --accent: oklch(0.72 0.12 160);
-  --accent-soft: oklch(0.28 0.05 160);
-  --warn: oklch(0.75 0.13 70);
-  --warn-soft: oklch(0.30 0.06 70);
+  --canvas: #16170f;
+  --canvas-dim: #1f2117;
+  --paper: #1c1e15;
+  --ink: #ece8dc;
+  --ink-2: #bdb8aa;
+  --ink-3: #8f8a7d;
+  --ink-4: #66625a;
+  --line: rgba(236, 232, 220, 0.10);
+  --line-2: rgba(236, 232, 220, 0.05);
+  --accent: #a3cc63;
+  --accent-ink: #c9e0a6;
+  --accent-soft: #2a3a18;
+  --accent-mid: #7fa83f;
+  --warn: #d9a861;
+  --warn-soft: #3a2e18;
+  --shell: #c99a52;
   --gap: oklch(0.72 0.10 240);
   --gap-soft: oklch(0.28 0.06 240);
-}
-
-[data-palette="distil"] {
-  --canvas: #faf9f5;
-  --canvas-dim: #f0eee7;
-  --paper: #fafaf7;
-  --ink: #1a1a1a;
-  --ink-2: #3a3a3a;
-  --ink-3: #6b6b6b;
-  --ink-4: #9a9a9a;
-  --line: rgba(26, 26, 26, 0.10);
-  --line-2: rgba(26, 26, 26, 0.06);
-  --accent: #c7732b;
-  --accent-soft: oklch(0.94 0.04 55);
-  --warn: oklch(0.58 0.11 55);
-  --warn-soft: oklch(0.94 0.05 70);
-  --gap: oklch(0.55 0.08 245);
-  --gap-soft: oklch(0.94 0.03 245);
+  --focus: #ece8dc;
+  --focus-halo: #16170f;
+  --sidebar: rgba(31, 33, 23, 0.72);
 }
 
 [data-palette="nocturne"] .grain::before {
   background-image: radial-gradient(rgba(232, 228, 218, 0.025) 1px, transparent 1px) !important;
   mix-blend-mode: screen !important;
+}
+
+/* 鍵盤焦點：雙色框，淺底深底都看得見（W2-8）。只在 focus-visible 出現，滑鼠點不會冒框。 */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-halo);
+  border-radius: 6px;
+}
+input:focus-visible,
+textarea:focus-visible,
+[contenteditable]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+/* 輸入框所在的容器：用 :focus-within 畫框，取代每個 input 自己的 outline */
+.field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
 }
 
 html,
@@ -99,9 +96,8 @@ body {
   letter-spacing: -0.003em;
 }
 
-/* Default page padding so the fixed top search pill (56px tall incl. margin) doesn't overlap. */
 main[data-layout="with-pill"] {
-  padding-top: 76px;
+  padding-top: 0;
 }
 
 .font-serif {
@@ -112,29 +108,6 @@ main[data-layout="with-pill"] {
   font-family: "JetBrains Mono", ui-monospace, monospace;
 }
 
-/* Material Symbols */
-.material-symbols-outlined {
-  font-family: "Material Symbols Outlined" !important;
-  font-weight: normal;
-  font-style: normal;
-  font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
-  font-feature-settings: 'liga';
-  -webkit-font-feature-settings: 'liga';
-  -moz-font-feature-settings: 'liga';
-  text-transform: none;
-  letter-spacing: normal;
-  word-wrap: normal;
-  white-space: nowrap;
-  direction: ltr;
-  -webkit-font-smoothing: antialiased;
-  line-height: 1;
-  vertical-align: middle;
-}
-
-.msf {
-  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-  font-feature-settings: 'liga';
-}
 
 /* ── Paper surfaces ─────────────────────────────────────────────────────── */
 .paper {

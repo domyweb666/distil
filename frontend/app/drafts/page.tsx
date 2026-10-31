@@ -22,6 +22,7 @@ import TextAlignExt from "@tiptap/extension-text-align";
 import PlaceholderExt from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
+import { Icon } from "@/components/ui/Icon";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +53,7 @@ function ExportMenuItems({ draftId, itemClassName, itemStyle, iconSize = 15, onP
           style={itemStyle}
           onClick={onPick}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: iconSize }}>download</span>{label}
+          <Icon name="download" style={{ fontSize: iconSize }} />{label}
         </a>
       ))}
     </>
@@ -201,7 +202,7 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
             className="flex items-start gap-2 rounded-xl px-3 py-2.5 transition-colors hover-lift cursor-pointer"
             style={{ background: "var(--canvas-dim)", textDecoration: "none" }}
           >
-            <span className="material-symbols-outlined msf shrink-0 mt-0.5" style={{ fontSize: 13, color: "var(--ink-4)" }}>article</span>
+            <Icon name="article" className="shrink-0 mt-0.5" filled style={{ fontSize: 13, color: "var(--ink-4)" }} />
             <div className="flex-1 min-w-0">
               <p className="text-[12.5px] font-medium leading-snug" style={{ color: "var(--ink-2)" }}>
                 {r.title ?? "(無標題)"}
@@ -210,7 +211,7 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
                 {r.cluster_label} · {Math.round(r.similarity * 100)}% 相似
               </p>
             </div>
-            <span className="material-symbols-outlined msf shrink-0 mt-0.5" style={{ fontSize: 13, color: "var(--ink-4)" }}>arrow_forward</span>
+            <Icon name="arrow_forward" className="shrink-0 mt-0.5" filled style={{ fontSize: 13, color: "var(--ink-4)" }} />
           </a>
         ))}
       </div>
@@ -235,6 +236,7 @@ function WritingPartner({
   gapCount = 0,
   contraCount = 0,
   continueNonce = 0,
+  pendingAsk = null,
   onQuickAction,
   quickActionRunning = null,
 }: {
@@ -243,6 +245,7 @@ function WritingPartner({
   gapCount?: number;
   contraCount?: number;
   continueNonce?: number;
+  pendingAsk?: { text: string; nonce: number } | null;
   onQuickAction: (action: string) => void;
   quickActionRunning?: string | null;
 }) {
@@ -328,13 +331,17 @@ function WritingPartner({
   useEffect(() => {
     if (continueNonce > 0) sendRef.current(CONTINUE_PROMPT);
   }, [continueNonce]);
+  // 底部提問框送來的問題
+  useEffect(() => {
+    if (pendingAsk) sendRef.current(pendingAsk.text);
+  }, [pendingAsk]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
       <div className="px-5 py-3.5 hairline-b shrink-0" style={{ background: "var(--canvas)" }}>
         <div className="flex items-center gap-1.5 mb-0.5">
-          <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>auto_awesome</span>
+          <Icon name="auto_awesome" filled style={{ fontSize: 14, color: "var(--accent)" }} />
           <span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: "var(--ink-3)" }}>寫作夥伴</span>
         </div>
         <p className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
@@ -356,9 +363,9 @@ function WritingPartner({
                   className="flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover-lift"
                   style={{ background: "var(--gap-soft)", color: "var(--gap)", textDecoration: "none", display: "flex" }}
                 >
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>search_insights</span>
+                  <Icon name="search_insights" filled style={{ fontSize: 14 }} />
                   <span className="text-[12px] font-medium flex-1">發現 {gapCount} 個知識缺漏</span>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 13, opacity: 0.6 }}>arrow_forward</span>
+                  <Icon name="arrow_forward" filled style={{ fontSize: 13, opacity: 0.6 }} />
                 </a>
               )}
               {contraCount > 0 && (
@@ -367,9 +374,9 @@ function WritingPartner({
                   className="flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover-lift"
                   style={{ background: "var(--warn-soft)", color: "var(--warn)", textDecoration: "none", display: "flex" }}
                 >
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>warning</span>
+                  <Icon name="warning" filled style={{ fontSize: 14 }} />
                   <span className="text-[12px] font-medium flex-1">發現 {contraCount} 個可能矛盾</span>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 13, opacity: 0.6 }}>arrow_forward</span>
+                  <Icon name="arrow_forward" filled style={{ fontSize: 13, opacity: 0.6 }} />
                 </a>
               )}
             </div>
@@ -417,7 +424,7 @@ function WritingPartner({
                     className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors hover-lift"
                     style={{ background: "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)", opacity: busy && !running ? 0.5 : 1 }}
                   >
-                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--ink-3)" }}>{running ? "hourglass_top" : icon}</span>
+                    <Icon name={running ? "hourglass_top" : icon} style={{ fontSize: 14, color: "var(--ink-3)" }} />
                     {running ? "改寫中…" : l}
                   </button>
                 );
@@ -466,14 +473,14 @@ function WritingPartner({
             }}
             placeholder="問 AI 關於這篇草稿⋯"
             rows={1}
-            className="flex-1 bg-transparent outline-none resize-none text-[12.5px]"
+            className="flex-1 bg-transparent resize-none text-[12.5px]"
             style={{ lineHeight: 1.6, maxHeight: 80 }}
           />
           {streaming ? (
             <button onClick={() => abortRef.current?.abort()}
               className="shrink-0 w-6 h-6 rounded flex items-center justify-center"
               style={{ background: "var(--ink)", color: "var(--paper)" }}>
-              <span className="material-symbols-outlined msf" style={{ fontSize: 13 }}>stop</span>
+              <Icon name="stop" filled style={{ fontSize: 13 }} />
             </button>
           ) : (
             <button disabled={!chatInput.trim()} onClick={() => send(chatInput)}
@@ -482,7 +489,7 @@ function WritingPartner({
                 background: chatInput.trim() ? "var(--ink)" : "transparent",
                 color: chatInput.trim() ? "var(--paper)" : "var(--ink-4)",
               }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13 }}>arrow_upward</span>
+              <Icon name="arrow_upward" style={{ fontSize: 13 }} />
             </button>
           )}
         </div>
@@ -533,21 +540,21 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
         active={editor.isActive("bold")}
         onClick={() => editor.chain().focus().toggleBold().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_bold</span>
+        <Icon name="format_bold" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="斜體 (Ctrl+I)"
         active={editor.isActive("italic")}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_italic</span>
+        <Icon name="format_italic" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="底線 (Ctrl+U)"
         active={editor.isActive("underline")}
         onClick={() => editor.chain().focus().toggleUnderline().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_underlined</span>
+        <Icon name="format_underlined" style={{ fontSize: 16 }} />
       </ToolbarBtn>
 
       <div className="w-px h-4 mx-1 shrink-0" style={{ background: "var(--line-2)" }} />
@@ -574,21 +581,21 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
         active={editor.isActive("blockquote")}
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_quote</span>
+        <Icon name="format_quote" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="項目清單"
         active={editor.isActive("bulletList")}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>format_list_bulleted</span>
+        <Icon name="format_list_bulleted" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="程式碼"
         active={editor.isActive("code")}
         onClick={() => editor.chain().focus().toggleCode().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>code</span>
+        <Icon name="code" style={{ fontSize: 16 }} />
       </ToolbarBtn>
 
       <div className="w-px h-4 mx-1 shrink-0" style={{ background: "var(--line-2)" }} />
@@ -597,13 +604,13 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
         title="復原 (Ctrl+Z)"
         onClick={() => editor.chain().focus().undo().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>undo</span>
+        <Icon name="undo" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
         title="重做 (Ctrl+Y)"
         onClick={() => editor.chain().focus().redo().run()}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>redo</span>
+        <Icon name="redo" style={{ fontSize: 16 }} />
       </ToolbarBtn>
     </div>
   );
@@ -732,7 +739,7 @@ export default function DraftsPage() {
   const domainName = domainIdx === null
     ? null
     : draftDomains?.domains.find((d) => d.idx === domainIdx)?.name ?? null;
-  const [showAI, setShowAI] = useState(true);
+  const [showAI, setShowAI] = useState(false);
   const [continueNonce, setContinueNonce] = useState(0);
   const [showLeft, setShowLeft] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
@@ -757,9 +764,19 @@ export default function DraftsPage() {
   const dirtyRef = useRef(false);
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
 
+  // 視窗窄（貼齊到半邊以下）時自動收起左側清單，只留文章；拉寬回來再展開（W2-4 重排不縮放）
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const apply = (m: MediaQueryList | MediaQueryListEvent) => { if (m.matches) setShowLeft(false); else if (!focusMode) setShowLeft(true); };
+    apply(mq);
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 專注模式：一鍵收起左右兩欄，Esc 退出
   const enterFocus = useCallback(() => { setShowLeft(false); setShowAI(false); setFocusMode(true); }, []);
-  const exitFocus = useCallback(() => { setShowLeft(true); setShowAI(true); setFocusMode(false); }, []);
+  const exitFocus = useCallback(() => { setShowLeft(true); setFocusMode(false); }, []);
   useEffect(() => {
     if (!focusMode) return;
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") exitFocus(); };
@@ -870,15 +887,19 @@ export default function DraftsPage() {
     [articlesF]
   );
 
+  // 刪除不跳確認框：先從清單藏起來、toast 給 6 秒「復原」，時間到才真的送 DELETE（W2-12）
+  const [hiddenDraftIds, setHiddenDraftIds] = useState<Set<string>>(new Set());
   const visibleDrafts = useMemo(() => {
-    if (filter === "all") return allDrafts;
-    if (filter === "article") return regularArticles;
-    if (filter === "topic_writer") return topicDrafts;
-    if (filter === "compilation") return compilationsF;
-    if (filter === "gap") return gapsF;
-    if (filter === "contradiction") return contrasF;
-    return insightsF;
-  }, [filter, allDrafts, regularArticles, topicDrafts, compilationsF, gapsF, contrasF, insightsF]);
+    let list: DraftListItem[];
+    if (filter === "all") list = allDrafts;
+    else if (filter === "article") list = regularArticles;
+    else if (filter === "topic_writer") list = topicDrafts;
+    else if (filter === "compilation") list = compilationsF;
+    else if (filter === "gap") list = gapsF;
+    else if (filter === "contradiction") list = contrasF;
+    else list = insightsF;
+    return hiddenDraftIds.size ? list.filter((d) => !hiddenDraftIds.has(d.id)) : list;
+  }, [filter, allDrafts, regularArticles, topicDrafts, compilationsF, gapsF, contrasF, insightsF, hiddenDraftIds]);
 
   // 清單增量渲染：679 篇一次塞進 DOM 會頓，先出 80 筆，捲到底自動補
   const LIST_BATCH = 80;
@@ -1052,9 +1073,28 @@ export default function DraftsPage() {
     onSuccess: (_res, d) => {
       qc.removeQueries({ queryKey: ["draft", d.id] });
       qc.invalidateQueries({ queryKey: ["drafts", d.draft_type] });
-      setActiveId(null);
+      setHiddenDraftIds((h) => { const n = new Set(h); n.delete(d.id); return n; });
     },
   });
+  const pendingDeleteRef = useRef<{ d: DraftListItem; timer: number } | null>(null);
+  const requestDelete = useCallback((d: DraftListItem) => {
+    const prev = pendingDeleteRef.current;
+    if (prev) { window.clearTimeout(prev.timer); deleteDraft(prev.d); }
+    setHiddenDraftIds((h) => new Set([...Array.from(h), d.id]));
+    setActiveId((cur) => (cur === d.id ? null : cur));
+    const timer = window.setTimeout(() => { pendingDeleteRef.current = null; deleteDraft(d); }, 6000);
+    pendingDeleteRef.current = { d, timer };
+    showToast(`已刪除「${d.title ?? "未命名"}」`, {
+      label: "復原",
+      run: () => {
+        window.clearTimeout(timer);
+        pendingDeleteRef.current = null;
+        setHiddenDraftIds((h) => { const n = new Set(h); n.delete(d.id); return n; });
+        setActiveId(d.id);
+      },
+    }, 6000);
+  }, [deleteDraft, showToast]);
+  useEffect(() => () => { const p = pendingDeleteRef.current; if (p) { window.clearTimeout(p.timer); deleteDraft(p.d); } }, [deleteDraft]);
 
   // 生成是背景進行；用心跳輪詢讓使用者「看得到它在動」，不再按了像沒反應
   const [genActive, setGenActive] = useState(false);
@@ -1267,6 +1307,65 @@ export default function DraftsPage() {
     return () => clearInterval(timer);
   }, [styleJob, finishStyleJob, showToast]);
 
+  // 「更多」選單（匯出、刪除）：點擊開關，點外面關
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => { if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setMoreOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMoreOpen(false); };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [moreOpen]);
+
+  // 選取浮動工具條：滑鼠選字自動浮出；鍵盤選字用 Ctrl+. 叫出（必要功能不能只靠滑過／滑鼠）
+  const [selRect, setSelRect] = useState<{ top: number; left: number } | null>(null);
+  const [selToolbarOpen, setSelToolbarOpen] = useState(false);
+  const toggleSelToolbar = useCallback(() => {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    if (from === to) { showToast("先選一段文字，再按改寫", undefined, 3000); return; }
+    setSelToolbarOpen((v) => !v);
+  }, [editor, showToast]);
+  useEffect(() => {
+    if (!editor) return;
+    const update = () => {
+      const { from, to, empty } = editor.state.selection;
+      if (empty) { setSelRect(null); setSelToolbarOpen(false); return; }
+      const start = editor.view.coordsAtPos(from);
+      const end = editor.view.coordsAtPos(to);
+      const host = scrollRef.current?.getBoundingClientRect();
+      if (!host) return;
+      setSelRect({
+        top: Math.min(start.top, end.top) - host.top + (scrollRef.current?.scrollTop ?? 0),
+        left: Math.max(12, Math.min(start.left, end.left) - host.left),
+      });
+      setSelToolbarOpen(true);
+    };
+    editor.on("selectionUpdate", update);
+    return () => { editor.off("selectionUpdate", update); };
+  }, [editor]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === ".") { e.preventDefault(); toggleSelToolbar(); }
+      if (e.key === "Escape" && selToolbarOpen) setSelToolbarOpen(false);
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [toggleSelToolbar, selToolbarOpen]);
+
+  // 底部「問這篇文章」：送出就打開右欄並把問題交給寫作夥伴
+  const [askDraftText, setAskDraftText] = useState("");
+  const [pendingAsk, setPendingAsk] = useState<{ text: string; nonce: number } | null>(null);
+  const submitAsk = useCallback(() => {
+    const t = askDraftText.trim();
+    if (!t) return;
+    setShowAI(true);
+    setPendingAsk((p) => ({ text: t, nonce: (p?.nonce ?? 0) + 1 }));
+    setAskDraftText("");
+  }, [askDraftText]);
+
   // 快速動作：對編輯器選取的段落做 AI 改寫，結果直接替換選取範圍
   const [quickActionRunning, setQuickActionRunning] = useState<string | null>(null);
   const handleQuickAction = useCallback(async (action: string) => {
@@ -1303,7 +1402,7 @@ export default function DraftsPage() {
 
 
   return (
-    <div className="flex relative" style={{ height: "calc(100vh - 80px)" }}
+    <div className="flex relative" style={{ height: "100vh" }}
       onClick={() => ctxMenu && setCtxMenu(null)}
     >
       {/* Right-click context menu */}
@@ -1317,7 +1416,7 @@ export default function DraftsPage() {
             className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
             onClick={() => { setActiveId(ctxMenu.draft.id); setCtxMenu(null); }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>open_in_full</span>開啟
+            <Icon name="open_in_full" style={{ fontSize: 14 }} />開啟
           </button>
           <ExportMenuItems
             draftId={ctxMenu.draft.id}
@@ -1329,9 +1428,9 @@ export default function DraftsPage() {
           <button
             className="w-full text-left px-4 py-2 text-[12.5px] hover:bg-black/5 flex items-center gap-2"
             style={{ color: "oklch(0.5 0.18 25)" }}
-            onClick={() => { if (!confirm(`確定刪除「${ctxMenu.draft.title ?? "此草稿"}」？`)) return; deleteDraft(ctxMenu.draft); setCtxMenu(null); }}
+            onClick={() => { requestDelete(ctxMenu.draft); setCtxMenu(null); }}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>刪除草稿
+            <Icon name="delete" style={{ fontSize: 14 }} />刪除草稿
           </button>
         </div>
       )}
@@ -1355,7 +1454,7 @@ export default function DraftsPage() {
               className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px]"
               style={{ background: "var(--canvas-dim)", color: "var(--ink-2)", border: "1px solid var(--line-2)" }}
             >
-              <span className="material-symbols-outlined msf shrink-0" style={{ fontSize: 13, color: "var(--accent)" }}>map</span>
+              <Icon name="map" className="shrink-0" filled style={{ fontSize: 13, color: "var(--accent)" }} />
               <span className="flex-1 truncate" title={domainName ?? undefined}>
                 領域：{domainName ?? (draftDomains ? `領域 ${domainIdx}` : "載入中⋯")}
               </span>
@@ -1365,7 +1464,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-[18px] h-[18px] flex items-center justify-center rounded hover:bg-black/10"
                 style={{ color: "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>close</span>
+                <Icon name="close" style={{ fontSize: 13 }} />
               </button>
             </div>
           </div>
@@ -1441,12 +1540,8 @@ export default function DraftsPage() {
           <button onClick={() => generateDraft()} disabled={generating || genActive}
             className="w-full btn btn-ink flex items-center justify-center gap-1.5"
             style={{ fontSize: 12 }}>
-            <span
-              className="material-symbols-outlined msf"
-              style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }}
-            >
-              {genActive || generating ? "progress_activity" : "auto_awesome"}
-            </span>
+            <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} filled
+              style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
             {genActive
               ? `生成中…${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
               : generating ? "啟動生成…" : "生成新草稿"}
@@ -1455,9 +1550,7 @@ export default function DraftsPage() {
             className="w-full btn mt-2 flex items-center justify-center gap-1.5"
             style={{ fontSize: 12 }}
             title="把同一領域的多篇子題文章往上合成一篇領域級長文">
-            <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>
-              {compiling ? "progress_activity" : "library_books"}
-            </span>
+            <Icon name={compiling ? "progress_activity" : "library_books"} filled style={{ fontSize: 14 }} />
             {compiling ? "啟動合成…" : "生成領域綜述"}
           </button>
           {genToast && (
@@ -1491,8 +1584,8 @@ export default function DraftsPage() {
           <>
             {/* ── Toolbar ── */}
             <div
-              className="shrink-0 px-3 hairline-b flex items-center gap-2"
-              style={{ background: "var(--paper)", height: 44 }}
+              className="shrink-0 px-3 py-1.5 hairline-b flex items-center gap-2 flex-wrap"
+              style={{ background: "var(--paper)", minHeight: 44 }}
             >
               {/* Left panel toggle */}
               <button
@@ -1501,9 +1594,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
                 style={{ color: "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {showLeft ? "left_panel_close" : "left_panel_open"}
-                </span>
+                <Icon name={showLeft ? "left_panel_close" : "left_panel_open"} style={{ fontSize: 16 }} />
               </button>
 
               {/* Focus mode toggle */}
@@ -1513,9 +1604,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
                 style={{ color: focusMode ? "var(--accent)" : "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {focusMode ? "fullscreen_exit" : "fullscreen"}
-                </span>
+                <Icon name={focusMode ? "fullscreen_exit" : "fullscreen"} style={{ fontSize: 16 }} />
               </button>
 
               {/* Divider */}
@@ -1533,12 +1622,12 @@ export default function DraftsPage() {
                 </span>
               )}
 
-              <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
+              <span className="hidden mid:inline font-mono text-[11px] shrink-0" style={{ color: "var(--ink-4)" }}>
                 引用 {activeDraft.note_count} 則
               </span>
               <button
                 onClick={cycleWordGoal}
-                className="font-mono text-[11px] shrink-0 rounded px-1 hover:bg-black/5"
+                className="hidden mid:inline font-mono text-[11px] shrink-0 rounded px-1 hover:bg-black/5"
                 style={{ color: wordGoal && wordCount >= wordGoal ? "var(--accent)" : "var(--ink-4)" }}
                 title="點擊切換字數目標（關閉 / 600 / 1200 / 2400）"
               >
@@ -1576,46 +1665,58 @@ export default function DraftsPage() {
                 style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
                 title="版本歷史：還原到潤飾前或先前的版本"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>history</span>
+                <Icon name="history" style={{ fontSize: 14 }} />
                 版本
               </button>
 
-              {/* 匯出下拉 */}
-              <div className="relative group shrink-0">
-                <button
-                  className="btn shrink-0 flex items-center gap-1"
-                  style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-                  title="匯出草稿"
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>download</span>
-                  匯出
-                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>expand_more</span>
-                </button>
-                {/* pt-1 當作 hover 橋接，補上按鈕與選單之間的空隙，避免滑過去時選單消失 */}
-                <div
-                  className="absolute right-0 top-full pt-1 hidden group-focus-within:block group-hover:block"
-                  style={{ zIndex: 20 }}
-                >
-                  <div className="paper rounded-xl py-1" style={{ width: 168, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}>
-                    <ExportMenuItems
-                      draftId={activeDraft.id}
-                      itemClassName="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
-                      itemStyle={{ color: "var(--ink-2)" }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 刪除 */}
+              {/* 改寫選取：看得見的入口；Ctrl+. 是同一件事的快路 */}
               <button
-                onClick={() => { if (!confirm(`確定刪除「${activeDraft.title ?? "此草稿"}」？`)) return; deleteDraft(activeDraft); }}
+                onClick={() => toggleSelToolbar()}
                 className="btn shrink-0 flex items-center gap-1"
-                style={{ fontSize: 12, background: "transparent", color: "oklch(0.5 0.18 25)", border: "1px solid var(--line-2)" }}
-                title="刪除草稿"
+                style={{ fontSize: 12, background: selToolbarOpen ? "var(--accent-soft)" : "var(--canvas-dim)", color: selToolbarOpen ? "var(--accent-ink)" : "var(--ink-3)", border: "1px solid var(--line-2)" }}
+                title="改寫選取的文字　Ctrl+."
+                aria-pressed={selToolbarOpen}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>
-                刪除
+                <Icon name="auto_awesome" style={{ fontSize: 14 }} />
+                改寫選取
+                <span className="hidden nav:inline text-[10.5px]" style={{ color: "var(--ink-4)" }}>Ctrl .</span>
               </button>
+
+              {/* 更多：匯出、刪除（刪除不跟常用鈕相鄰，W2-3） */}
+              <div className="relative shrink-0" ref={moreMenuRef}>
+                <button
+                  onClick={() => setMoreOpen((v) => !v)}
+                  aria-label="更多動作"
+                  aria-expanded={moreOpen}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center"
+                  style={{ background: moreOpen ? "var(--canvas-dim)" : "transparent", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
+                  title="更多：匯出、刪除"
+                >
+                  <Icon name="more_horiz" style={{ fontSize: 16 }} />
+                </button>
+                {moreOpen && (
+                  <div className="absolute right-0 top-full pt-1" style={{ zIndex: 20 }}>
+                    <div className="paper rounded-xl py-1" style={{ width: 188, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}>
+                      <div className="px-3 pt-1.5 pb-1 text-[10.5px]" style={{ color: "var(--ink-4)" }}>匯出</div>
+                      <ExportMenuItems
+                        draftId={activeDraft.id}
+                        itemClassName="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1"
+                        itemStyle={{ color: "var(--ink-2)" }}
+                        onPick={() => setMoreOpen(false)}
+                      />
+                      <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
+                      <button
+                        onClick={() => { setMoreOpen(false); requestDelete(activeDraft); }}
+                        className="flex items-center gap-2 px-3 py-2 text-[12.5px] hover:bg-black/5 rounded-lg mx-1 w-[calc(100%-8px)] text-left"
+                        style={{ color: "oklch(0.5 0.18 25)" }}
+                      >
+                        <Icon name="delete" style={{ fontSize: 14 }} />
+                        刪除這篇
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Divider */}
               <div className="shrink-0 w-px h-4" style={{ background: "var(--line-2)" }} />
@@ -1627,9 +1728,7 @@ export default function DraftsPage() {
                 className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md transition-colors hover:bg-black/5"
                 style={{ color: showAI ? "var(--accent)" : "var(--ink-3)" }}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                  {showAI ? "right_panel_close" : "right_panel_open"}
-                </span>
+                <Icon name={showAI ? "right_panel_close" : "right_panel_open"} style={{ fontSize: 16 }} />
               </button>
             </div>
 
@@ -1639,7 +1738,7 @@ export default function DraftsPage() {
             {/* Article body */}
             <div
               ref={scrollRef}
-              className="flex-1 overflow-y-auto"
+              className="flex-1 overflow-y-auto relative"
               style={{ scrollBehavior: "smooth" }}
               onClick={(e) => {
                 // Intercept anchor-link clicks inside the scroll container.
@@ -1659,6 +1758,38 @@ export default function DraftsPage() {
                 }
               }}
             >
+              {/* 選取浮動工具條 */}
+              {selRect && selToolbarOpen && (
+                <div
+                  role="toolbar"
+                  aria-label="改寫選取的文字"
+                  className="absolute z-20 flex items-center gap-0.5 p-1 rounded-xl"
+                  style={{ top: Math.max(8, selRect.top - 48), left: selRect.left, background: "var(--ink)", boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  {QUICK_ACTIONS.map(({ k, l }) => {
+                    const running = quickActionRunning === k;
+                    return (
+                      <button
+                        key={k}
+                        onClick={() => handleQuickAction(k)}
+                        disabled={quickActionRunning !== null}
+                        className="h-8 px-3 rounded-lg text-[12.5px] whitespace-nowrap"
+                        style={{ color: "var(--paper)", background: running ? "rgba(255,255,255,.12)" : "transparent", opacity: quickActionRunning && !running ? 0.5 : 1 }}
+                      >
+                        {running ? "改寫中…" : l}
+                      </button>
+                    );
+                  })}
+                  <button
+                    onClick={() => { setShowAI(true); setSelToolbarOpen(false); }}
+                    className="h-8 px-3 rounded-lg text-[12.5px] whitespace-nowrap"
+                    style={{ color: "var(--accent-ink)", filter: "brightness(1.6)" }}
+                  >
+                    問 AI…
+                  </button>
+                </div>
+              )}
               {/* Paper content area */}
               <div
                 className="mx-auto my-6 rounded-2xl"
@@ -1675,7 +1806,7 @@ export default function DraftsPage() {
                     ref={titleRef}
                     contentEditable
                     suppressContentEditableWarning
-                    className="font-bold outline-none mb-2"
+                    className="font-bold mb-2"
                     style={{
                       fontFamily: '"Noto Sans TC", ui-sans-serif, system-ui, sans-serif',
                       fontSize: 28,
@@ -1715,7 +1846,7 @@ export default function DraftsPage() {
                         border: "1.5px dashed var(--line)",
                       }}
                     >
-                      <span className="material-symbols-outlined msf" style={{ fontSize: 14, color: "var(--accent)" }}>add</span>
+                      <Icon name="add" filled style={{ fontSize: 14, color: "var(--accent)" }} />
                       請 AI 繼續寫
                     </button>
                   </div>
@@ -1752,9 +1883,7 @@ export default function DraftsPage() {
                               className="flex items-center gap-2 px-4 py-2.5 hairline-b"
                               style={{ borderRadius: "12px 12px 0 0", background: "var(--canvas-dim)" }}
                             >
-                              <span className="material-symbols-outlined" style={{ fontSize: 13, color: "var(--ink-4)" }}>
-                                description
-                              </span>
+                              <Icon name="description" style={{ fontSize: 13, color: "var(--ink-4)" }} />
                               <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>文字</span>
                               <div className="flex-1" />
                               {item.noteId && (
@@ -1780,9 +1909,7 @@ export default function DraftsPage() {
                                   )}
                                 </div>
                                 {item.noteId && (
-                                  <span className="material-symbols-outlined shrink-0 mt-0.5" style={{ fontSize: 14, color: "var(--ink-4)" }}>
-                                    open_in_new
-                                  </span>
+                                  <Icon name="open_in_new" className="shrink-0 mt-0.5" style={{ fontSize: 14, color: "var(--ink-4)" }} />
                                 )}
                               </div>
                             </div>
@@ -1793,6 +1920,33 @@ export default function DraftsPage() {
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* 底部提問：隨時可以問這篇文章，不用先打開右欄 */}
+            <div className="shrink-0 px-4 mid:px-6 pb-3 pt-2" style={{ background: "var(--paper)" }}>
+              <form
+                onSubmit={(e) => { e.preventDefault(); submitAsk(); }}
+                className="field mx-auto flex items-center gap-2 rounded-xl pl-4 pr-1.5 py-1.5"
+                style={{ maxWidth: 720, background: "var(--canvas)", border: "1px solid var(--line-2)" }}
+              >
+                <label htmlFor="ask-draft" className="sr-only">問 AI 關於這篇文章</label>
+                <input
+                  id="ask-draft"
+                  value={askDraftText}
+                  onChange={(e) => setAskDraftText(e.target.value)}
+                  placeholder="問這篇文章，或叫 AI 改哪一段…"
+                  className="flex-1 min-w-0 bg-transparent text-[14px]"
+                />
+                <button
+                  type="submit"
+                  aria-label="送出"
+                  disabled={!askDraftText.trim()}
+                  className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
+                  style={{ background: askDraftText.trim() ? "var(--accent)" : "transparent", color: askDraftText.trim() ? "#fff" : "var(--ink-4)" }}
+                >
+                  <Icon name="arrow_upward" size={16} />
+                </button>
+              </form>
             </div>
 
             {/* Save footer — shows only when there are unsaved changes */}
@@ -1826,7 +1980,7 @@ export default function DraftsPage() {
                 }}
                   disabled={saving}
                   className="btn btn-ink" style={{ fontSize: 12 }}>
-                  <span className="material-symbols-outlined msf" style={{ fontSize: 14 }}>check</span>
+                  <Icon name="check" filled style={{ fontSize: 14 }} />
                   {saving ? "儲存中…" : "儲存變更"}
                 </button>
               </div>
@@ -1834,7 +1988,7 @@ export default function DraftsPage() {
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-12">
-            <span className="material-symbols-outlined mb-4" style={{ fontSize: 40, color: "var(--ink-4)" }}>auto_stories</span>
+            <Icon name="auto_stories" className="mb-4" style={{ fontSize: 40, color: "var(--ink-4)" }} />
             <h2 className="font-serif font-medium mb-2" style={{ fontSize: 22 }}>選一份草稿開始閱讀</h2>
             <p className="text-[14px]" style={{ color: "var(--ink-3)", maxWidth: 320 }}>
               從左側選取草稿，或點擊「生成新草稿」讓 AI 整理你的筆記。
@@ -1862,6 +2016,7 @@ export default function DraftsPage() {
             gapCount={clusterInsights.gapCount}
             contraCount={clusterInsights.contraCount}
             continueNonce={continueNonce}
+            pendingAsk={pendingAsk}
             onQuickAction={handleQuickAction}
             quickActionRunning={quickActionRunning}
           />

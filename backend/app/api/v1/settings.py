@@ -322,7 +322,7 @@ async def test_connection():
             return TestConnectionResponse(
                 ok=False, mode=mode,
                 error="找不到本機 claude 指令。請先安裝 Claude Code 並在終端機執行過一次 "
-                      "`claude` 登入你的 Claude 帳號，再重新啟動 Distil。",
+                      "`claude` 登入你的 Claude 帳號，再重新啟動筍記。",
             )
     elif mode == "codex_cli":
         if not codex_cli_available():

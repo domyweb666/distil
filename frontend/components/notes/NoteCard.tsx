@@ -1,6 +1,7 @@
 import type { Note } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { NoteStatusDot } from "./NoteStatusDot";
+import { Icon } from "@/components/ui/Icon";
 
 function friendlyErrorMessage(raw: string): string {
   const low = raw.toLowerCase();
@@ -75,7 +76,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
           }}
         >
           {selected && (
-            <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--paper)" }}>check</span>
+            <Icon name="check" style={{ fontSize: 14, color: "var(--paper)" }} />
           )}
         </div>
       )}
@@ -86,9 +87,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         style={{ paddingLeft: selectable ? 22 : 0 }}
       >
         <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined" style={{ fontSize: 15, color: "var(--ink-3)" }}>
-            {icon}
-          </span>
+          <Icon name={icon} style={{ fontSize: 15, color: "var(--ink-3)" }} />
           {firstTag && (
             <span className="chip chip-accent" style={{ fontSize: 10.5 }}>
               {firstTag}
@@ -127,13 +126,13 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
           note.has_embedding
             ? (note.connection_count > 0 && (
               <span className="chip chip-accent" style={{ fontSize: 10 }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 11 }}>hub</span>
+                <Icon name="hub" style={{ fontSize: 11 }} />
                 {`連結 ${note.connection_count}`}
               </span>
             ))
             : (
               <span className="chip" style={{ fontSize: 10, color: "var(--ink-3)" }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 11 }}>schedule</span>
+                <Icon name="schedule" style={{ fontSize: 11 }} />
                 連結準備中
               </span>
             )
@@ -148,7 +147,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         {/* Queued for analysis */}
         {note.status === "pending" && note.text_cleaned === true && (
           <span className="chip chip-accent" style={{ fontSize: 10 }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 11 }}>schedule</span>
+            <Icon name="schedule" style={{ fontSize: 11 }} />
             排隊分析中
           </span>
         )}
@@ -170,7 +169,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
           className="mt-2 text-[11px] leading-snug px-2.5 py-1.5 rounded flex items-center gap-1.5"
           style={{ background: "rgba(181,68,58,0.07)", color: "#96362e", border: "1px solid rgba(181,68,58,0.18)" }}
         >
-          <span className="material-symbols-outlined shrink-0" style={{ fontSize: 12 }}>error</span>
+          <Icon name="error" className="shrink-0" style={{ fontSize: 12 }} />
           <span>分析失敗 · 點擊重試</span>
         </div>
       )}
@@ -193,7 +192,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
           {note.word_count > 0 && <span>{note.word_count} 字</span>}
           {note.connection_count > 0 && (
             <span className="flex items-center gap-0.5">
-              <span className="material-symbols-outlined" style={{ fontSize: 12 }}>star</span>
+              <Icon name="star" style={{ fontSize: 12 }} />
               {note.connection_count}
             </span>
           )}
