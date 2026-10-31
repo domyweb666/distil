@@ -13,3 +13,15 @@
 - 2026-10-31｜wireframe｜瀏覽器窗格在 480×560 截圖會超時或畫成 2×2 拼貼，肉眼驗版面不可靠；改用 JS 量 offsetWidth、gridTemplateColumns、scrollWidth 才拿到穩定數字。｜下次規則：線框驗版面一律先 JS 量，截圖只當附圖。
 - 2026-10-31｜wireframe｜方向 C 的浮出面板 absolute top 72，在 1360 寬時壓到按鈕下緣 14 px，看圖沒發現、量了才知道。｜下次規則：浮出面板與它的錨點一律量「面板 top ≥ 錨點 bottom」。
 - 2026-10-31｜wireframe｜`autofocus` 在工具開的窗格裡不生效，六張焦點都停在 body。｜下次規則：起始焦點這一項直接標待實機，不要拿窗格結果當證據。
+- 2026-11-01｜wireframe｜多米在沒有受試者的情況下直接選了方向 A（覆寫閘門 2 的流程）。Agent 照辦但閘門不寫過。｜下次規則：多米先選方向時，紀錄寫「未測先選」，B、C 線框不刪，測試計畫改成「驗 A 第 1 題掉不掉」而不是三選一。
+- 2026-11-01｜feel｜筍記的技術選型不是「選」是「補」：Tauri 已出到 v1.1.7，問題變成一張「WinUI 免費給、Tauri 要自己接」的清單讓多米逐列勾。｜下次規則：既有產品走 feel 時，技術選型檔直接做成「補不補」勾選表，不列框架優劣。
+- 2026-11-01｜feel｜WebView2 不套 Windows 協助工具的「文字大小」，網頁技術 app 要自己讀 TextScaleFactor；書的元邊界 3 清單有「文字大小」但沒寫怎麼接。｜回補書：W2-13／元邊界 3 加一句「WebView2 要自己讀系統 text scale」。
+- 2026-11-01｜feel｜多米問「B 是不是上限更大、維護更方便」，第二半是誤解：換 WinUI 等於兩套前端，維護變重。｜下次規則：技術選型列代價時，「要養幾套前端」這一欄一定寫在最前面，別讓「原生＝好維護」的直覺先入為主。
+- 2026-11-01｜review｜瀏覽器窗格是隱藏分頁時 requestAnimationFrame 不跑，用 rAF 輪詢的計時腳本卡到逾時。｜下次規則：窗格裡量時間一律 setTimeout 輪詢；數字只當存在性證據，不當延遲數據。
+- 2026-11-01｜review｜body 的字型寫字面名稱「Noto Sans TC」，開發機有裝所以看不出 next/font 的字從沒被用到。｜下次規則：審字型先量 `document.fonts.check` 兩次（字面名稱與 next/font 變數各一次），不看截圖。
+- 2026-11-01｜review｜Tauri 殼每次啟動換埠，localStorage 跟著埠走；前端把色調與對話存在 localStorage，發行版每次重開歸零。從程式推的，沒實機。｜下次規則：審 Tauri／Electron 的 app，第 2 層先問「origin 穩不穩」，再查有什麼存在 localStorage。
+- 2026-11-01｜review｜Tauri 2 預設的拖放處理器開著時，Windows 上 HTML5 drop 收不到檔案；前端只寫了 HTML5 drop。｜下次規則：核心動作有「拖檔進來」的 Tauri app，先查 `disable_drag_drop_handler` 有沒有呼叫，再看前端。
+- 2026-11-01｜review｜手感層第一個問題「有沒有按下狀態」，一行 JS 掃 styleSheets 就答得出（零個 `:active`），比逐顆按鈕看快得多。｜下次規則：手感審查開場先掃三個數：`:active` 規則數、`:hover` 規則數、寫死色碼數。
+- 2026-11-01｜review｜Icon 對照表漏名字時 Lucide 畫成一個圓，dev 只印 console 警告，截圖上「每張卡左上都有個圓點」看起來像設計。｜下次規則：用 grep 把用到的名字跟 MAP 的 key 做 comm 比對，不看圖。
+- 2026-11-01｜review｜橫幅「開啟草稿」連到 `/drafts/<id>`，這條路不存在；兩輪審查都沒人點過那顆鈕。｜下次規則：審查時每個 toast／橫幅上的按鈕至少走一次，連到哪、404 不 404。
+- 2026-11-01｜review｜兩個 session 同時寫 `.uiux-win/`：feel 那支在 02:01～02:15 建了 `04-互動/` 四檔，review 這支沒重新 ls 就用 Write 蓋掉了其中兩檔，靠另一個 session 的對話紀錄把原文救回來再把自己的內容改成附錄接在後面。｜下次規則：寫任何檔前先 `ls -lt` 該資料夾，有比開場新的檔一律先讀再追加；同一個 `.uiux-win/` 一次只開一個 session 寫。
