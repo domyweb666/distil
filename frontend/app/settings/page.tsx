@@ -256,7 +256,7 @@ function BackupCard() {
       const res = await fetch(`${API_BASE}/api/v1/backup/import`, { method: "POST", body: fd });
       if (!res.ok) throw new Error(await parseErrorDetail(res));
       const d = (await res.json()) as { notes: number; drafts: number };
-      setMsg(`匯入完成：${d.notes} 則筆記、${d.drafts} 篇草稿。頁面即將重新整理。`);
+      setMsg(`匯入完成：${d.notes} 則筆記、${d.drafts} 篇文章。頁面即將重新整理。`);
       window.setTimeout(() => window.location.reload(), 2500);
     } catch (e) {
       setErr(`匯入失敗：${e instanceof Error ? e.message : String(e)}`);
@@ -267,7 +267,7 @@ function BackupCard() {
   return (
     <div className="paper rounded-2xl px-5 py-4">
       <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
-        把筆記、分類、草稿和 AI 分析結果打包成一個 zip 檔。換電腦時在新機器上匯入這個檔，內容就跟現在一模一樣，不用重跑分析。
+        把筆記、分類、文章和 AI 分析結果打包成一個 zip 檔。換電腦時在新機器上匯入這個檔，內容就跟現在一模一樣，不用重跑分析。
       </p>
       <div className="flex gap-2 flex-wrap">
         <button
@@ -277,14 +277,14 @@ function BackupCard() {
           style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: exporting ? 0.6 : 1 }}
         >
           <Icon name={exporting ? "hourglass_top" : "download"} filled style={{ fontSize: 16 }} />
-          {exporting ? "打包中…" : "匯出完整備份"}
+          {exporting ? "打包中⋯" : "匯出完整備份"}
         </button>
         <label
           className="btn btn-ghost inline-flex items-center gap-1.5 cursor-pointer"
           style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: importing ? 0.6 : 1 }}
         >
           <Icon name={importing ? "hourglass_top" : "upload"} filled style={{ fontSize: 16 }} />
-          {importing ? "匯入中…" : "匯入備份檔"}
+          {importing ? "匯入中⋯" : "匯入備份檔"}
           <input
             type="file"
             accept=".zip"
@@ -640,7 +640,7 @@ export default function SettingsPage() {
         <div className="font-mono text-[11px] uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ink-3)" }}>
           偏好設定
         </div>
-        <h1 className="font-serif" style={{ fontSize: 34, letterSpacing: "-0.01em" }}>設定</h1>
+        <h1 className="page-title">設定</h1>
       </div>
 
       {/* ── 新手教學 ── */}
@@ -837,7 +837,7 @@ export default function SettingsPage() {
                 style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: testing ? 0.6 : 1 }}
               >
                 <Icon name={testing ? "hourglass_top" : "wifi_tethering"} filled style={{ fontSize: 16 }} />
-                {testing ? "測試中…" : "測試連線"}
+                {testing ? "測試中⋯" : "測試連線"}
               </button>
               <button
                 onClick={detectModels}
@@ -846,7 +846,7 @@ export default function SettingsPage() {
                 style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: detecting ? 0.6 : 1 }}
               >
                 <Icon name={detecting ? "hourglass_top" : "travel_explore"} filled style={{ fontSize: 16 }} />
-                {detecting ? "偵測中…" : "偵測最新模型"}
+                {detecting ? "偵測中⋯" : "偵測最新模型"}
               </button>
               <span className="text-[11.5px]" style={{ color: "var(--ink-4)" }}>
                 會先儲存目前選擇的 AI 引擎，再跑一句極短測試。
@@ -957,7 +957,7 @@ export default function SettingsPage() {
           <ul className="space-y-2" style={{ color: "var(--ink-2)" }}>
             <li><strong style={{ color: "var(--ink)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫目前選擇的 AI 產生標題、摘要與標籤。</li>
             <li><strong style={{ color: "var(--ink)" }}>Stage 2 連結（每筆完成）</strong>：向量化後驗證候選筆記；提高相似度門檻或降低 N 可以省額度。</li>
-            <li><strong style={{ color: "var(--ink)" }}>長文草稿</strong>：合併多篇筆記後交給目前選擇的 AI 生成。</li>
+            <li><strong style={{ color: "var(--ink)" }}>長篇文章</strong>：合併多篇筆記後交給目前選擇的 AI 生成。</li>
           </ul>
           <div
             className="mt-3 rounded-xl px-3 py-2.5 text-[12px]"
@@ -1022,7 +1022,7 @@ export default function SettingsPage() {
               {!apiAdvanced ? (
                 <>
                   <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-                    此模型會用於所有 AI 工作（分析、連結、草稿、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-flash-latest</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
+                    此模型會用於所有 AI 工作（分析、連結、文章、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-flash-latest</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
                   </p>
                   <PaperInput
                     type="text"
@@ -1034,7 +1034,7 @@ export default function SettingsPage() {
               ) : (
                 <>
                   <p className="text-[12px] mb-3" style={{ color: "var(--ink-3)" }}>
-                    軟體很多工作用便宜模型就夠，只有長文草稿才值得動用最強的。依難度分三檔，各填一個模型名稱。<strong>任一檔留空會自動退回其他已填的檔</strong>，不會出錯。
+                    軟體很多工作用便宜模型就夠，只有長篇文章才值得動用最強的。依難度分三檔，各填一個模型名稱。<strong>任一檔留空會自動退回其他已填的檔</strong>，不會出錯。
                   </p>
 
                   {/* 低 */}
@@ -1062,10 +1062,10 @@ export default function SettingsPage() {
                   {/* 高 */}
                   <div>
                     <label className="text-[12.5px] font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
-                      高階 · 長文草稿與分析
+                      高階 · 長篇文章與分析
                     </label>
                     <p className="text-[11.5px] mb-1.5" style={{ color: "var(--ink-3)" }}>
-                      長文草稿、缺漏／矛盾／連結分析——最吃品質的地方。填最強的模型（Opus 級），例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-reasoner</code>。
+                      長篇文章、缺漏／矛盾／連結分析——最吃品質的地方。填最強的模型（Opus 級），例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-reasoner</code>。
                     </p>
                     <PaperInput type="text" placeholder="高階模型（最強）" value={apiModelHigh} onChange={setApiModelHigh} />
                   </div>
@@ -1117,7 +1117,7 @@ export default function SettingsPage() {
             )}
           </div>
           <p className="text-[12px] mb-2" style={{ color: "var(--ink-3)" }}>
-            筆記連結、主題叢集、草稿生成與語意搜尋都靠它產生語意向量。
+            筆記連結、主題叢集、文章生成與語意搜尋都靠它產生語意向量。
             這把金鑰要到 platform.openai.com 申請，跟 ChatGPT 或 Codex 的訂閱是兩回事——
             訂閱不含這項功能，上面選了哪個 AI 引擎都一樣要填。
           </p>
@@ -1127,7 +1127,7 @@ export default function SettingsPage() {
               style={{ color: "oklch(0.45 0.13 55)" }}
             >
               <Icon name="warning" className="shrink-0" filled style={{ fontSize: 14, marginTop: 1 }} />
-              <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或草稿。</span>
+              <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或文章。</span>
             </p>
           )}
           <PaperInput
@@ -1188,7 +1188,7 @@ export default function SettingsPage() {
           style={{ opacity: saving ? 0.6 : 1 }}
         >
           <Icon name={saving ? "hourglass_top" : saved ? "check" : "save"} filled style={{ fontSize: 16 }} />
-          {saving ? "儲存中…" : saved ? "儲存成功" : "儲存設定"}
+          {saving ? "儲存中⋯" : saved ? "儲存成功" : "儲存設定"}
         </button>
       </SettingSection>
 
@@ -1196,7 +1196,7 @@ export default function SettingsPage() {
       <SettingSection title="寫作風格">
         <div className="paper rounded-2xl px-5 py-4">
           <p className="text-[13px] mb-4" style={{ color: "var(--ink-2)" }}>
-            訓練 AI 學你的文風，草稿可用「風格潤飾」套用。
+            訓練 AI 學你的文風，文章可用「風格潤飾」套用。
           </p>
           <Link
             href="/writing-styles"
@@ -1269,7 +1269,7 @@ export default function SettingsPage() {
               </div>
               <div className="flex items-start justify-between gap-4 text-[13px]">
                 <span style={{ color: "var(--ink-3)" }}>
-                  長文草稿
+                  長篇文章
                   {settings.draft_small_cluster_threshold ? (
                     <span className="text-[11px] ml-1" style={{ color: "var(--ink-4)" }}>
                       （叢集 ≥ {settings.draft_small_cluster_threshold} 篇）
@@ -1283,7 +1283,7 @@ export default function SettingsPage() {
               {settings.draft_small_cluster_threshold ? (
                 <div className="flex items-start justify-between gap-4 text-[13px]">
                   <span style={{ color: "var(--ink-3)" }}>
-                    小叢集草稿
+                    小叢集文章
                     <span className="text-[11px] ml-1" style={{ color: "var(--ink-4)" }}>
                       （&lt; {settings.draft_small_cluster_threshold} 篇）
                     </span>

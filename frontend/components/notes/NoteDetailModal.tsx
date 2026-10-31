@@ -87,7 +87,7 @@ function useNoteSSEPoller(
         es.close();
         esRef.current = null;
         if (cancelled) return;
-        // Exponential backoff: 1s → 2s → 4s → … → 30s max
+        // Exponential backoff: 1s → 2s → 4s → ⋯ → 30s max
         const delay = Math.min(1_000 * Math.pow(2, attemptRef.current), 30_000);
         attemptRef.current++;
         reconnectTimer.current = setTimeout(connect, delay);
@@ -179,31 +179,18 @@ function NoteDetailView({
         className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-4 px-3 py-2 rounded-lg text-[12px]"
         style={{ background: "var(--canvas-dim)", color: "var(--ink-3)" }}
       >
-        <span>
-          <span style={{ color: "var(--ink-4)" }}>文字清理：</span>
-          {note.text_cleaned === true ? "是" : note.text_cleaned === false ? "否" : "—"}
-        </span>
-        {note.status === "ready" && (
-          <>
-            <span style={{ color: "var(--line-2)" }}>·</span>
-            <span>
-              <span style={{ color: "var(--ink-4)" }}>向量：</span>
-              {note.has_embedding ? "已向量化" : "未向量"}
-            </span>
-            <span style={{ color: "var(--line-2)" }}>·</span>
-            <span>
-              <span style={{ color: "var(--ink-4)" }}>連結：</span>
-              <span className="font-mono tabular-nums">{note.connection_count}</span> 則
-            </span>
-          </>
+        {/* 只說使用者在意的：連了幾則、幾個字。清理、向量是工程狀態，只在卡住時用人話冒出來（審查 #40） */}
+        {note.status === "ready" && note.has_embedding && (
+          <span>連結 <span className="font-mono tabular-nums">{note.connection_count}</span> 則</span>
         )}
+        {(note.status === "linking_pending" || (note.status === "ready" && !note.has_embedding)) && (
+          <span>還在接連結</span>
+        )}
+        {(note.status === "pending" || note.status === "processing") && <span>還在讀這則</span>}
         {note.word_count > 0 && (
           <>
-            <span style={{ color: "var(--line-2)" }}>·</span>
-            <span>
-              <span style={{ color: "var(--ink-4)" }}>字數：</span>
-              <span className="font-mono tabular-nums">{note.word_count}</span>
-            </span>
+            {note.status !== "error" && note.status !== "junk" && <span style={{ color: "var(--line-2)" }}>·</span>}
+            <span><span className="font-mono tabular-nums">{note.word_count}</span> 字</span>
           </>
         )}
       </div>
@@ -363,7 +350,7 @@ function NoteDetailView({
             title="簡繁統一 + 去除 HTML/CSS，完成後標記「已清理文字」"
           >
             <Icon name={normalizing ? "autorenew" : "auto_fix_high"} filled style={{ fontSize: 15 }} />
-            {normalizing ? "清理中…" : "清理文字"}
+            {normalizing ? "清理中⋯" : "清理文字"}
           </button>
           <button
             onClick={onReanalyze}
@@ -403,7 +390,7 @@ function NoteDetailView({
               style={{ background: "#96362e", color: "white" }}
             >
               <Icon name={deleting ? "autorenew" : "delete"} filled style={{ fontSize: 15 }} />
-              {deleting ? "刪除中…" : "確認刪除"}
+              {deleting ? "刪除中⋯" : "確認刪除"}
             </button>
           </div>
         </div>
@@ -518,7 +505,7 @@ function NoteEditForm({
           </span>
           <button onClick={onSave} disabled={saving} className="btn btn-ink">
             <Icon name="check" filled style={{ fontSize: 15 }} />
-            {saving ? "儲存中…" : "儲存變更"}
+            {saving ? "儲存中⋯" : "儲存變更"}
           </button>
         </div>
       </div>

@@ -15,14 +15,14 @@ import { formatAgo } from "@/lib/time";
 import { Icon } from "@/components/ui/Icon";
 
 const STATUS_LABEL: Record<string, string> = {
-  outline_generating: "編目錄中…",
+  outline_generating: "編目錄中⋯",
   ready: "可編輯",
   error: "失敗",
 };
 
 const CH_STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: "未生成", color: "var(--ink-4)" },
-  generating: { label: "生成中…", color: "var(--accent)" },
+  generating: { label: "生成中⋯", color: "var(--accent)" },
   ready: { label: "已完成", color: "var(--ok, #3a7d44)" },
   error: { label: "失敗", color: "var(--warn, #b4552d)" },
 };
@@ -133,7 +133,7 @@ export default function BooksPage() {
       {/* 書列表 */}
       <div className="w-72 shrink-0 h-full overflow-y-auto hairline-r px-3 py-4">
         <div className="flex items-center justify-between px-1 mb-3">
-          <h1 className="font-serif font-semibold" style={{ fontSize: 18, color: "var(--ink)" }}>書</h1>
+          <h1 className="panel-title">書</h1>
           <button
             onClick={() => setPickerOpen(true)}
             className="btn btn-ink flex items-center gap-1"
@@ -226,7 +226,7 @@ export default function BooksPage() {
                 <div className="text-[12.5px] py-6 text-center" style={{ color: "var(--ink-4)" }}>載入領域中⋯</div>
               ) : domains.length === 0 ? (
                 <div className="text-[12.5px] py-6 text-center leading-relaxed" style={{ color: "var(--ink-3)" }}>
-                  還沒有可編書的領域（領域要先命名、且文章數量足夠）
+                  還沒有能編成書的領域。某個領域長出夠多文章，就會出現在這裡。
                 </div>
               ) : (
                 domains.map((d) => {
@@ -364,8 +364,8 @@ function BookDetail({
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-[240px]">
           <h2
-            className="font-serif font-semibold cursor-pointer hover:opacity-70"
-            style={{ fontSize: 24, color: "var(--ink)" }}
+            className="font-semibold cursor-pointer hover:opacity-70"
+            style={{ fontSize: "var(--fs-xl)", color: "var(--ink)" }}
             title="點擊改書名"
             onClick={renameBook}
           >
@@ -479,7 +479,7 @@ function BookDetail({
                 ) : (
                   ch.articles.map((a) => (
                     <span key={a.id} className="chip" style={{ fontSize: 10.5, background: "var(--paper)", color: "var(--ink-4)" }} title={a.title}>
-                      {a.title.length > 14 ? a.title.slice(0, 14) + "…" : a.title}
+                      {a.title.length > 14 ? a.title.slice(0, 14) + "⋯" : a.title}
                     </span>
                   ))
                 )}
@@ -520,7 +520,7 @@ function BookDetail({
                         : ch.content ? "用配的文章重寫這一章" : "把配的文章寫成這一章"
                   }
                 >
-                  {ch.status === "generating" ? "生成中…" : ch.content ? "重寫" : "生成"}
+                  {ch.status === "generating" ? "生成中⋯" : ch.content ? "重寫" : "生成"}
                 </button>
               </div>
 

@@ -15,7 +15,7 @@ const SETUP_COPY: Record<string, { title: string; body: string }> = {
   },
   no_embedding_key: {
     title: "還差一步：填入 OpenAI API Key",
-    body: "筆記會被分析出標籤與摘要，但不會產生任何連結、主題叢集或草稿——這幾件事都要靠語意向量，而向量只能由 OpenAI 產生。這把金鑰在 platform.openai.com 申請，跟 ChatGPT／Codex 訂閱是兩回事。",
+    body: "筆記會被分析出標籤與摘要，但不會產生任何連結、主題叢集或文章——這幾件事都要靠語意向量，而向量只能由 OpenAI 產生。這把金鑰在 platform.openai.com 申請，跟 ChatGPT／Codex 訂閱是兩回事。",
   },
 };
 

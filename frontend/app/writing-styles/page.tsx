@@ -202,7 +202,7 @@ export default function WritingStylesPage() {
           <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] mb-1.5" style={{ color: "var(--ink-3)" }}>
             訓練你的聲音 · {list.length} 個風格
           </div>
-          <h1 className="font-serif" style={{ fontSize: 32, letterSpacing: "-0.01em" }}>寫作風格</h1>
+          <h1 className="page-title">寫作風格</h1>
         </div>
         <div className="flex-1" />
         <button onClick={() => createStyle()} className="btn btn-ink shrink-0" style={{ fontSize: 12.5 }}>
@@ -214,10 +214,10 @@ export default function WritingStylesPage() {
       {list.length === 0 ? (
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>
           <Icon name="brush" className="mb-4 block" style={{ fontSize: 40, color: "var(--accent)" }} />
-          <div className="font-serif" style={{ fontSize: 20 }}>還沒有任何風格</div>
+          <div className="section-title">還沒有風格</div>
           <div className="text-[13px] mt-2 leading-relaxed">
-            貼上你自己寫的幾篇文稿，AI 會抓出你的用詞、句式與語氣，<br />
-            之後就能在草稿一鍵改寫成你的聲音。
+            貼幾篇你自己寫的文章，AI 會學你的用詞、句式和語氣，<br />
+            之後在文章頁一鍵改寫成你的風格。
           </div>
           <button onClick={() => createStyle()} className="btn btn-ink mt-5" style={{ fontSize: 12.5 }}>
             <Icon name="add" filled style={{ fontSize: 15 }} />建立第一個風格
@@ -257,7 +257,7 @@ export default function WritingStylesPage() {
                     style={{ fontSize: 20, color: "var(--ink)", borderBottom: "1px solid var(--line-2)", paddingBottom: 6 }}
                   />
                   <div className="text-[11px] mt-2" style={{ color: "var(--ink-4)" }}>
-                    命名後這個風格才會出現在草稿的「風格潤飾」選單。
+                    命名後這個風格才會出現在文章頁的「風格潤飾」選單。
                   </div>
                 </div>
 
@@ -336,7 +336,7 @@ export default function WritingStylesPage() {
                       title={sampleInput.trim().length < 50 ? "樣本至少 50 字" : undefined}
                     >
                       <Icon name={training ? "hourglass_top" : "neurology"} filled style={{ fontSize: 15 }} />
-                      {training ? "訓練中…約 2–3 分鐘，可先離開此頁" : selected.style_profile ? "重新訓練" : "儲存並訓練"}
+                      {training ? "訓練中⋯約 2–3 分鐘，可先離開此頁" : selected.style_profile ? "重新訓練" : "儲存並訓練"}
                     </button>
                   </div>
                 </div>

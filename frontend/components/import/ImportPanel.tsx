@@ -11,7 +11,7 @@ const ACCEPT = ".zip,.enex,.json,.txt,.md,.markdown,.html,.htm,.csv,.pdf,.docx,.
 // .json / .csv（Readwise 匯出）也是多筆匯入，交給 /import；否則會被單檔上傳的 415 擋掉
 const BULK_EXTS = new Set([".zip", ".enex", ".json", ".csv"]);
 // /uploads 單檔端點只收這些（PDF 解析與 OCR 在 process_upload）；
-// 其餘檔案（.md/.docx/.rtf/.html…）它一律回 415，必須打包 zip 走 /import
+// 其餘檔案（.md/.docx/.rtf/.html⋯）它一律回 415，必須打包 zip 走 /import
 const SINGLE_UPLOAD_EXTS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"]);
 
 // 後端 /import 一次最多吃 200MB（整包讀進記憶體），大 vault 的附件很容易超過，
@@ -81,7 +81,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
                 </li>
               ))}
               {detail!.details.length > 30 && (
-                <li style={{ color: "var(--ink-4)" }}>…還有 {detail!.details.length - 30} 筆</li>
+                <li style={{ color: "var(--ink-4)" }}>⋯還有 {detail!.details.length - 30} 筆</li>
               )}
             </ul>
           )}
@@ -165,7 +165,7 @@ function ImportPreviewCard({
               className="btn text-[11px] px-2 py-1 rounded-lg"
               style={{ background: "#b5443a", color: "#fff" }}
             >
-              {isPending ? "刪除中…" : "確認刪除"}
+              {isPending ? "刪除中⋯" : "確認刪除"}
             </button>
             <button
               onClick={() => setConfirming(false)}
@@ -340,7 +340,7 @@ export default function ImportPanel() {
         for (const file of Array.from(files)) {
           const relPath = file.webkitRelativePath || file.name;
           const segs = relPath.split("/");
-          // 跳過隱藏資料夾（.obsidian/.git/.trash…）：Obsidian vault 的設定 json
+          // 跳過隱藏資料夾（.obsidian/.git/.trash⋯）：Obsidian vault 的設定 json
           // 會被當成 Readwise 匯出解析，進來全是垃圾筆記
           if (segs.some((seg) => seg.startsWith("."))) continue;
           // Logseq 的設定資料夾叫 logseq/（沒有點），裡面 bak/ 放每頁的舊版備份 .md，
@@ -365,7 +365,7 @@ export default function ImportPanel() {
         if (oversized.length) {
           addResult({
             ok: false,
-            message: `${oversized.length} 個檔案超過單檔上限（150MB）已略過：${oversized.slice(0, 3).join("、")}${oversized.length > 3 ? "…" : ""}`,
+            message: `${oversized.length} 個檔案超過單檔上限（150MB）已略過：${oversized.slice(0, 3).join("、")}${oversized.length > 3 ? "⋯" : ""}`,
           });
         }
         if (accepted.length === 0) {
@@ -562,7 +562,7 @@ export default function ImportPanel() {
                 className="paper rounded-xl px-4 py-4 text-center font-mono text-[12px]"
                 style={{ color: "var(--ink-4)" }}
               >
-                AI 分析中，完成後顯示預覽…
+                AI 分析中，完成後顯示預覽⋯
               </div>
             )}
           </div>

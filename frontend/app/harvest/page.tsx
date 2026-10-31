@@ -129,7 +129,7 @@ export default function HarvestPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="text-[14px]" style={{ color: "var(--ink-3)" }}>{todayLabel()}</div>
-          <h1 className="m-0 text-[26px] nav:text-[32px] font-bold tracking-[0.01em]">{headline}</h1>
+          <h1 className="page-title">{headline}</h1>
         </div>
       </header>
 
@@ -140,7 +140,7 @@ export default function HarvestPage() {
 
       <section className="flex flex-col gap-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="m-0 text-[17px] font-bold">剛長出來</h2>
+          <h2 className="section-title">剛長出來</h2>
           <Link href="/drafts" className="text-[14px]" style={{ color: "var(--accent)" }}>
             所有文章
           </Link>
@@ -169,7 +169,7 @@ export default function HarvestPage() {
       {ripening.length > 0 && (
         <section className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="m-0 text-[17px] font-bold">快長好了</h2>
+            <h2 className="section-title">快長好了</h2>
             <Link href="/map" className="text-[14px]" style={{ color: "var(--accent)" }}>
               看全部主題
             </Link>
@@ -216,7 +216,7 @@ export default function HarvestPage() {
       )}
 
       <section className="flex flex-col gap-4" aria-label="收成之後">
-        <h2 className="m-0 text-[17px] font-bold">收成之後</h2>
+        <h2 className="section-title">收成之後</h2>
         <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
           <Link
             href="/books"

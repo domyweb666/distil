@@ -12,15 +12,17 @@ import {
   Hourglass, SquarePen, Archive, Lightbulb, Link, Mic, Circle, Sprout, Wheat, SparklesIcon, WandSparkles,
   SquareIcon, Minimize2, ChevronUp, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, Library, Brain as Neurology,
   FilePlus, PanelRightClose, PanelRightOpen, Save, SearchX, StickyNote, RefreshCcw, ToggleLeft, ToggleRight,
-  Compass, Eye, RadioTower, Ellipsis, FileText as Description, type LucideIcon,
+  Compass, Eye, RadioTower, Ellipsis, FileText as Description, FileType, Text, Youtube, Image, AudioLines,
+  KeyRound, Bot, Wrench, Heading, ArrowUpRight, type LucideIcon,
 } from "lucide-react";
 
 /**
  * 圖示統一入口（筍記 2026-10-31 由 Material Symbols 換成 Lucide 細線）。
  * 舊 call site 用的是 Material 名稱，這裡做對照表，所以 `name` 仍沿用 Material 的 id。
  * 用法：<Icon name="search" size={16} /> 或沿用舊寫法 style={{ fontSize: 16 }}。
+ * name 是 IconName 型別：寫錯或用到沒對照的名字，tsc 直接擋（審查 #59：以前全部靜默畫成一個圓）。
  */
-const MAP: Record<string, LucideIcon> = {
+const MAP = {
   add: Plus,
   arrow_back: ArrowLeft,
   arrow_forward: ArrowRight,
@@ -128,10 +130,23 @@ const MAP: Record<string, LucideIcon> = {
   // 筍記新增
   sprout: Sprout,
   harvest: Wheat,
-};
+  // 審查 #59 補：筆記來源、設定橫幅、新手教學、編輯器、叢集頁用到但以前沒對照的
+  picture_as_pdf: FileType,
+  subject: Text,
+  smart_display: Youtube,
+  image: Image,
+  graphic_eq: AudioLines,
+  key: KeyRound,
+  smart_toy: Bot,
+  build: Wrench,
+  title: Heading,
+  arrow_outward: ArrowUpRight,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof MAP;
 
 type IconProps = {
-  name: string;
+  name: IconName;
   size?: number;
   className?: string;
   style?: CSSProperties;
@@ -141,10 +156,8 @@ type IconProps = {
 };
 
 export function Icon({ name, size, className, style, filled, title }: IconProps) {
-  const Cmp = MAP[name] ?? Circle;
-  if (process.env.NODE_ENV !== "production" && !MAP[name]) {
-    console.warn(`[Icon] 沒有對照到的圖示名稱：${name}`);
-  }
+  // 型別已經擋掉不存在的名字；後端資料帶進來的字串才可能落到 Circle
+  const Cmp: LucideIcon = MAP[name] ?? Circle;
   const { fontSize, ...rest } = style ?? {};
   const px = size ?? (typeof fontSize === "number" ? fontSize : 18);
   const spin = className?.includes("animate-spin") || name === "progress_activity";

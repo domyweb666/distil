@@ -4,15 +4,15 @@ import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type ClusterInfo, type ClusterNoteItem, type SuperCluster, type LearningPath } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 function blockerLabel(reason: string): { label: string; color: string } {
   switch (reason) {
-    case "ready":            return { label: "可生成草稿", color: "var(--accent)" };
-    case "drafted":          return { label: "草稿完成",   color: "var(--ink-3)" };
-    case "has_draft":        return { label: "草稿暫存",   color: "var(--ink-3)" };
+    case "ready":            return { label: "可生成文章", color: "var(--accent)" };
+    case "drafted":          return { label: "文章完成",   color: "var(--ink-3)" };
+    case "has_draft":        return { label: "文章暫存",   color: "var(--ink-3)" };
     case "in_progress":      return { label: "生成中",     color: "oklch(0.55 0.14 250)" };
     case "in_debounce":      return { label: "冷卻中",     color: "#c58a2e" };
     case "below_score":      return { label: "分數不足",   color: "#c58a2e" };
@@ -92,7 +92,7 @@ function ClusterNoteRow({
             className="btn text-[11px] px-2 py-1 rounded-lg"
             style={{ background: "#b5443a", color: "#fff" }}
           >
-            {isPending ? "移除中…" : "確認移除"}
+            {isPending ? "移除中⋯" : "確認移除"}
           </button>
           <button
             onClick={() => setConfirming(false)}
@@ -209,7 +209,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
   const { mutate: generate, isPending: generating } = useMutation({
     mutationFn: () => api.superclusters.generateLearningPath(superclusterId),
     onSuccess: () => {
-      setLpToast("已排入學習路徑生成任務，約需 10 秒，請稍候…");
+      setLpToast("已排入學習路徑生成任務，約需 10 秒，請稍候⋯");
       setTimeout(() => {
         qc.invalidateQueries({ queryKey: ["learning-path", superclusterId] });
         setLpToast(null);
@@ -218,7 +218,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
     onError: (err: Error) => {
       // Backend returns 404 if supercluster not found; other errors might be "not enough drafts"
       if (err.message?.includes("404") || err.message?.includes("not enough")) {
-        setLpToast("此領域底下的文章草稿不足（需要 ≥ 2 篇），等 AI 生成更多文章後再試");
+        setLpToast("此領域底下的文章不足（需要 ≥ 2 篇），等 AI 生成更多文章後再試");
       } else {
         setLpToast(`生成失敗：${err.message}`);
       }
@@ -229,7 +229,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
   const { mutate: analyzePrereq, isPending: analyzingPrereq } = useMutation({
     mutationFn: () => api.superclusters.analyzePrerequisites(superclusterId),
     onError: () => {
-      setLpToast("前置知識分析失敗，請確認此領域有足夠的文章草稿");
+      setLpToast("前置知識分析失敗，請確認此領域有足夠的文章");
       setTimeout(() => setLpToast(null), 6_000);
     },
   });
@@ -238,7 +238,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
     <div className="flex flex-col gap-4 py-6 px-6" style={{ maxWidth: 520 }}>
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-serif text-[17px] font-semibold">
+          <h2 className="section-title">
             {scName ?? "（未命名領域）"}
           </h2>
           <p className="font-mono text-[11px] mt-0.5" style={{ color: "var(--ink-4)" }}>
@@ -253,7 +253,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
             style={{ color: "var(--accent)", border: "1px solid var(--line-2)" }}
           >
             <Icon name={generating ? "hourglass_top" : "auto_awesome"} style={{ fontSize: 13 }} />
-            {generating ? "生成中…" : lp ? "重新生成" : "生成學習路徑"}
+            {generating ? "生成中⋯" : lp ? "重新生成" : "生成學習路徑"}
           </button>
         </div>
       </div>
@@ -278,7 +278,7 @@ function LearningPathPanel({ superclusterId, scName }: { superclusterId: string;
       {generating && !lp && (
         <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
           <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
-            AI 正在分析此領域的文章順序，約需 10 秒…
+            AI 正在分析此領域的文章順序，約需 10 秒⋯
           </p>
         </div>
       )}
@@ -345,7 +345,7 @@ function GapsPanel({ superclusterId, scName }: { superclusterId: string; scName:
   return (
     <div className="flex flex-col gap-4 py-6 px-6" style={{ maxWidth: 560 }}>
       <div>
-        <h2 className="font-serif text-[17px] font-semibold">{scName ?? "（未命名領域）"}</h2>
+        <h2 className="section-title">{scName ?? "（未命名領域）"}</h2>
         <p className="font-mono text-[11px] mt-0.5" style={{ color: "var(--ink-4)" }}>
           缺口分析 · 此領域底下叢集已產出的「缺漏」與「矛盾」
         </p>
@@ -368,7 +368,7 @@ function GapsPanel({ superclusterId, scName }: { superclusterId: string; scName:
             <div className="rounded-xl px-5 py-8 text-center" style={{ background: "var(--canvas-dim)" }}>
               <Icon name="search_insights" className="mb-2 block" style={{ fontSize: 28, color: "var(--ink-4)" }} />
               <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>
-                這個領域還沒有缺漏／矛盾分析<br />等叢集成熟產出草稿後會自動出現
+                這個領域還沒有缺漏或矛盾分析。<br />等它長出文章，分析會自己出現。
               </p>
             </div>
           ) : (
@@ -397,7 +397,7 @@ function GapsPanel({ superclusterId, scName }: { superclusterId: string; scName:
                   </div>
                   <p className="font-serif font-medium text-[13.5px] leading-snug mb-1">{it.title ?? "(無標題)"}</p>
                   {it.snippet && (
-                    <p className="font-mono text-[11px] leading-relaxed" style={{ color: "var(--ink-3)" }}>{it.snippet}…</p>
+                    <p className="font-mono text-[11px] leading-relaxed" style={{ color: "var(--ink-3)" }}>{it.snippet}⋯</p>
                   )}
                 </a>
               ))}
@@ -425,7 +425,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
   const { mutate: trigger, isPending } = useMutation({
     mutationFn: () => api.superclusters.triggerCoverage(superclusterId),
     onSuccess: () => {
-      setToast("已排入覆蓋盤點任務，AI 正在判斷這領域還缺哪些面向，約需 10–20 秒…");
+      setToast("已排入覆蓋盤點任務，AI 正在判斷這領域還缺哪些面向，約需 10–20 秒⋯");
       setTimeout(() => {
         qc.invalidateQueries({ queryKey: ["sc-coverage", superclusterId] });
         setToast(null);
@@ -443,7 +443,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
     <div className="flex flex-col gap-4 py-6 px-6" style={{ maxWidth: 560 }}>
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-serif text-[17px] font-semibold">{scName ?? "（未命名領域）"}</h2>
+          <h2 className="section-title">{scName ?? "（未命名領域）"}</h2>
           <p className="font-mono text-[11px] mt-0.5" style={{ color: "var(--ink-4)" }}>
             覆蓋盤點 · 這領域我講透了沒
           </p>
@@ -455,7 +455,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
           style={{ color: "var(--accent)", border: "1px solid var(--line-2)" }}
         >
           <Icon name={isPending ? "hourglass_top" : "fact_check"} style={{ fontSize: 13 }} />
-          {isPending ? "盤點中…" : report ? "重新盤點" : "開始盤點"}
+          {isPending ? "盤點中⋯" : report ? "重新盤點" : "開始盤點"}
         </button>
       </div>
 
@@ -532,7 +532,7 @@ function CoveragePanel({ superclusterId, scName }: { superclusterId: string; scN
 
 function DomainDetailPanel({ superclusterId, scName }: { superclusterId: string; scName: string | null }) {
   const [tab, setTab] = useState<"path" | "gaps" | "coverage">("path");
-  const TABS: { id: typeof tab; label: string; icon: string }[] = [
+  const TABS: { id: typeof tab; label: string; icon: IconName }[] = [
     { id: "path", label: "學習路徑", icon: "school" },
     { id: "gaps", label: "缺口分析", icon: "search_insights" },
     { id: "coverage", label: "覆蓋盤點", icon: "fact_check" },
@@ -661,7 +661,7 @@ export default function ClustersPage() {
         {/* 固定標頭區 */}
         <div className="px-4 pt-5 pb-3 shrink-0" style={{ borderBottom: "1px solid var(--canvas-dim)" }}>
           <div className="flex items-baseline justify-between mb-0.5">
-            <h1 className="font-serif text-[17px] font-semibold">叢集透明化</h1>
+            <h1 className="panel-title">叢集透明化</h1>
             {stats && (
               <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>
                 {leftTab === "domains" ? `${superclusters.length} 個領域` : `${clusters.length}/${stats.total_clusters}`}
@@ -694,7 +694,7 @@ export default function ClustersPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜尋叢集名稱…"
+              placeholder="搜尋叢集名稱⋯"
               className="w-full pl-8 pr-3 py-1.5 rounded-lg text-[12px] font-mono"
               style={{
                 background: "var(--canvas-dim)",
@@ -743,7 +743,7 @@ export default function ClustersPage() {
         {leftTab === "clusters" ? (
           <div className="flex-1 overflow-y-auto px-2 py-2">
             {isLoading && (
-              <p className="px-3 py-4 font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入中…</p>
+              <p className="px-3 py-4 font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入中⋯</p>
             )}
             {clusters.map((c) => (
               <ClusterRow
@@ -870,7 +870,7 @@ export default function ClustersPage() {
             {/* Cluster header */}
             {activeCluster && (
               <div className="mb-6">
-                <h2 className="font-serif text-[22px] font-semibold mb-1">{activeCluster.label}</h2>
+                <h2 className="text-[length:var(--fs-xl)] font-semibold mb-1">{activeCluster.label}</h2>
                 <div className="flex items-center gap-3 flex-wrap">
                   <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
                     {activeCluster.note_count} 則筆記
@@ -897,7 +897,7 @@ export default function ClustersPage() {
                 <div className="mt-4">
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="font-mono text-[11px]" style={{ color: "var(--ink-3)" }}>
-                      草稿生成進度
+                      文章生成進度
                     </span>
                     <span className="font-mono text-[11px]" style={{ color: "var(--ink-3)" }}>
                       {Math.round(activeCluster.threshold_progress * 100)}%
@@ -905,7 +905,7 @@ export default function ClustersPage() {
                   </div>
                   <ProgressBar value={activeCluster.threshold_progress} />
                   <p className="font-mono text-[10px] mt-1" style={{ color: "var(--ink-4)" }}>
-                    達到 100% 後，系統自動生成草稿
+                    達到 100% 後，系統自動生成文章
                   </p>
                 </div>
               </div>
@@ -927,7 +927,7 @@ export default function ClustersPage() {
             </div>
 
             {notesLoading ? (
-              <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入筆記…</p>
+              <p className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入筆記⋯</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {clusterNotes?.notes.map((note) => (

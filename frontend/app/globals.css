@@ -41,6 +41,16 @@
   --z-modal: 60;
   --z-toast: 70;
   --z-menu: 80;
+  /* 字級階（一致性審查 C2）：新寫的字一律從這六級挑，舊的 text-[Npx] 碰到一頁收一頁 */
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-base: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 22px;
+  --fs-2xl: 32px;
+  /* 行高（審查 #53）：先填現值，數字等盲讀決定，別順手改 */
+  --lh-read: 1.95;
+  --lh-ui: 1.5;
 }
 
 [data-palette="nocturne"] {
@@ -127,6 +137,37 @@ body {
   font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.003em;
+}
+
+/* ── 標題三種（一致性審查 C1、C3）──────────────────────────────────────────
+   .page-title    每頁最上面那個 h1，全站一種
+   .section-title 頁內的區塊標題（h2）
+   .panel-title   側欄清單、側面板頂端的小標
+   文章、書、領域自己的名字不是標題系統的一部分，用 --fs-xl 就好。 */
+.page-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+@media (min-width: 1008px) {
+  .page-title { font-size: var(--fs-2xl); }
+}
+.section-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.panel-title {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
 }
 
 main[data-layout="with-pill"] {
@@ -684,7 +725,7 @@ input:focus-visible:not(.field) {
   outline: none;
   min-height: 300px;
   font-size: 15px;
-  line-height: 1.95;
+  line-height: var(--lh-read);
   color: var(--ink-2);
 }
 /* Placeholder */

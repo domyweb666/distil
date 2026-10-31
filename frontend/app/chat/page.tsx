@@ -442,6 +442,8 @@ function ChatPageInner() {
           style={{ background: "var(--paper)" }}
         >
           <Icon name="hub" filled style={{ fontSize: 14, color: "var(--accent)" }} />
+          {/* 問問是滿版對話介面，跟文章頁、書頁一樣用側面板那級的標題，不佔一整列 */}
+          <h1 className="panel-title">問問</h1>
           <span className="text-[12.5px]" style={{ color: "var(--ink-3)" }}>
             與你的知識庫對話
           </span>
@@ -603,7 +605,7 @@ function ChatPageInner() {
                             title="將這則 AI 回答存入知識庫"
                           >
                             <Icon name={savingMsgIdx === i ? "autorenew" : "note_add"} filled style={{ fontSize: 12 }} />
-                            {savingMsgIdx === i ? "儲存中…" : "存為筆記"}
+                            {savingMsgIdx === i ? "儲存中⋯" : "存為筆記"}
                           </button>
                         )}
                       </div>

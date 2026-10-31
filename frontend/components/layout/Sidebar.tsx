@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useModKey, type ModKey } from "@/lib/kbd";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { SystemStatusLight } from "./SystemStatusLight";
 
 /**
@@ -16,7 +16,7 @@ export const NAV_ALL = [
   { id: "notes",   href: "/notes",   icon: "sprout",       label: "種下", key: "2" },
   { id: "map",     href: "/map",     icon: "hub",          label: "長出", key: "3" },
   { id: "chat",    href: "/chat",    icon: "chat",         label: "問問", key: "4" },
-];
+] satisfies { id: string; href: string; icon: IconName; label: string; key: string }[];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -26,7 +26,7 @@ function isActive(pathname: string, href: string): boolean {
 
 function NavRow({
   href, icon, label, active, shortcut, onClick, mod,
-}: { href: string; icon: string; label: string; active: boolean; shortcut?: string; onClick?: () => void; mod: ModKey }) {
+}: { href: string; icon: IconName; label: string; active: boolean; shortcut?: string; onClick?: () => void; mod: ModKey }) {
   const title = shortcut ? `${label}　${mod}+${shortcut}` : label;
   return (
     <Link

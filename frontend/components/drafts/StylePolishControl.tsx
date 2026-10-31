@@ -121,7 +121,7 @@ export function StylePolishControl({
           title={current ? `用「${current.name}」大幅改寫＋聲音校對，原稿與成品都會存進版本歷史` : "先選一個風格"}
           style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
         >
-          {applying ? `改寫中…約 ${remainSec}s` : "改寫成我的風格"}
+          {applying ? `改寫中⋯約 ${remainSec}s` : "改寫成我的風格"}
         </button>
       </div>
 
@@ -182,7 +182,7 @@ export function StylePolishControl({
                   className="block px-3 py-2 text-[12px] ui-hover"
                   style={{ color: "var(--ink-3)" }}
                 >
-                  管理風格…
+                  管理風格⋯
                 </Link>
               </div>
             </>

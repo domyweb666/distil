@@ -14,7 +14,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { EditorView } from "@codemirror/view";
 import { marked } from "marked";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 marked.setOptions({ async: false, gfm: true, breaks: true });
 
@@ -73,7 +73,7 @@ function insertLink(view: EditorView) {
   view.focus();
 }
 
-function ToolBtn({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
+function ToolBtn({ label, icon, onClick }: { label: string; icon: IconName; onClick: () => void }) {
   return (
     <button
       type="button"

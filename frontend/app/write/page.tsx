@@ -150,7 +150,7 @@ export default function TopicWritingPage() {
       } catch (err) {
         // 404 = 後端重啟、job 註冊表歸零；再輪詢也不會有結果
         if (err instanceof Error && err.message.includes("找不到這個生成任務")) {
-          setGenError("後端已重啟，生成狀態遺失。請到草稿頁確認文章是否已生成。");
+          setGenError("後端已重啟，生成狀態遺失。請到文章頁確認文章是否已生成。");
           setJobId(null);
         }
       }
@@ -226,7 +226,7 @@ export default function TopicWritingPage() {
             <div className="font-mono text-[10.5px] uppercase tracking-[0.2em] mb-2" style={{ color: "var(--accent)" }}>
               Topic writing
             </div>
-            <h1 className="font-serif text-[32px]" style={{ color: "var(--ink)", letterSpacing: "-0.02em" }}>
+            <h1 className="page-title">
               主題寫作
             </h1>
             <p className="text-[13.5px] mt-2" style={{ color: "var(--ink-3)" }}>
@@ -277,7 +277,7 @@ export default function TopicWritingPage() {
               onChange={(event) => setSourceText(event.target.value)}
               rows={7}
               maxLength={30_000}
-              placeholder="可以貼新聞、文章片段、事件背景，或你剛看到的一段話……"
+              placeholder="可以貼新聞、文章片段、事件背景，或你剛看到的一段話⋯"
               className="field w-full rounded-xl px-4 py-3 resize-y text-[13.5px]"
               style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.75 }}
             />
@@ -300,7 +300,7 @@ export default function TopicWritingPage() {
                 style={{ background: "var(--ink)", color: "var(--paper)" }}
               >
                 <Icon name={exploreMutation.isPending ? "progress_activity" : "travel_explore"} className={` ${exploreMutation.isPending ? "animate-spin" : ""}`} style={{ fontSize: 17 }} />
-                {exploreMutation.isPending ? "正在翻找筆記……" : "找出寫作角度"}
+                {exploreMutation.isPending ? "正在翻找筆記⋯" : "找出寫作角度"}
               </button>
             </div>
           </section>
@@ -310,7 +310,7 @@ export default function TopicWritingPage() {
           <section>
             <div className="flex items-end justify-between gap-5 mb-4">
               <div>
-                <h2 className="font-serif text-[23px]" style={{ color: "var(--ink)" }}>可以從這幾個方向切入</h2>
+                <h2 className="section-title">可以從這幾個方向切入</h2>
                 <p className="text-[12.5px] mt-1" style={{ color: "var(--ink-4)" }}>
                   搜尋到 {result.notes.length} 則相關筆記，整理成 {result.angles.length} 個角度。
                 </p>
@@ -364,7 +364,7 @@ export default function TopicWritingPage() {
               <button onClick={() => setSelectedAngle(null)} className="flex items-center gap-1 text-[11px] mb-4" style={{ color: "var(--ink-4)" }}>
                 <Icon name="arrow_back" style={{ fontSize: 14 }} />重選角度
               </button>
-              <h2 className="font-serif text-[22px]" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{selectedAngle.title}</h2>
+              <h2 className="text-[length:var(--fs-xl)]" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{selectedAngle.title}</h2>
 
               <label className="block text-[11px] font-medium mt-5 mb-1.5" style={{ color: "var(--ink-3)" }}>核心主張</label>
               <textarea
@@ -379,7 +379,7 @@ export default function TopicWritingPage() {
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
                 rows={3}
-                placeholder="例如：寫給一般讀者、不要太樂觀、從個人經驗開場……"
+                placeholder="例如：寫給一般讀者、不要太樂觀、從個人經驗開場⋯"
                 className="field w-full rounded-xl px-3 py-2.5 resize-y text-[12px]"
                 style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.65 }}
               />
@@ -405,11 +405,11 @@ export default function TopicWritingPage() {
                 style={{ background: "var(--ink)", color: "var(--paper)" }}
               >
                 <Icon name={isGenerating ? "progress_activity" : "edit_note"} className={` ${isGenerating ? "animate-spin" : ""}`} style={{ fontSize: 16 }} />
-                {isGenerating ? "正在寫成文章……" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
+                {isGenerating ? "正在寫成文章⋯" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
               </button>
               <p className="mt-2.5 text-[11px]" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>
                 成品約 {wordMin.toLocaleString()}–{wordMax.toLocaleString()} 字，通常需要 {estMinLow}–{estMinHigh} 分鐘。
-                {isGenerating && "寫完會自動帶你到草稿；先去做別的事也行，完成時會跳通知。"}
+                {isGenerating && "寫完會自動帶你到文章；先去做別的事也行，完成時會跳通知。"}
               </p>
             </div>
 

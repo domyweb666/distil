@@ -6,7 +6,7 @@ import { useModKey } from "@/lib/kbd";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 // 真的最近搜尋（localStorage），取代原本寫死的假資料
 const RECENT_KEY = "distil-recent-searches";
@@ -27,7 +27,7 @@ function saveRecent(q: string) {
   } catch { /* storage 不可用就算了 */ }
 }
 
-const QUICK_ACTIONS: { label: string; icon: string; href: string; accent?: boolean }[] = [
+const QUICK_ACTIONS: { label: string; icon: IconName; href: string; accent?: boolean }[] = [
   { label: "瀏覽所有筆記", icon: "inventory_2", href: "/notes" },
   { label: "用 AI 搜尋我的筆記", icon: "auto_awesome", href: "/chat", accent: true },
   { label: "查看知識缺漏", icon: "target", href: "/discoveries?tab=gap" },
@@ -143,7 +143,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="輸入名稱，快速開啟筆記或草稿⋯"
+            placeholder="輸入名稱，快速開啟筆記或文章⋯"
             className="flex-1 bg-transparent text-[15px]"
           />
           <Kbd>ESC</Kbd>
@@ -241,7 +241,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 className="font-mono text-[10px] uppercase tracking-[0.18em] px-2 mb-1.5"
                 style={{ color: "var(--ink-3)" }}
               >
-                草稿 · {drafts.length}
+                文章 · {drafts.length}
               </div>
               {drafts.map((d) => (
                 <button

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { dismissToast, useToasts, type ToastItem } from "@/lib/toast";
 
-const TONE_ICON: Record<ToastItem["tone"], string> = {
+const TONE_ICON: Record<ToastItem["tone"], IconName> = {
   ok: "check_circle",
   info: "info",
   error: "error",

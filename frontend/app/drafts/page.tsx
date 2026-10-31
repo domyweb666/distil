@@ -24,7 +24,7 @@ import TextAlignExt from "@tiptap/extension-text-align";
 import PlaceholderExt from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -92,7 +92,7 @@ function draftLabel(d: DraftListItem): string {
   return isTopicWriter(d) ? "主題寫作" : typeLabel(d.draft_type);
 }
 
-// 生成失敗的痕跡：LLM 把「對使用者說的話」誤存成草稿（例：「我注意到您提供的筆記中有…」）。
+// 生成失敗的痕跡：LLM 把「對使用者說的話」誤存成草稿（例：「我注意到您提供的筆記中有⋯」）。
 // 只做顯示層標記提醒刪除重生，不動資料。
 const FAILURE_OPENERS = /^(我注意到|我需要|我無法|很抱歉|抱歉|對不起|請提供|請先|您好|你好[，,、])/;
 function looksLikeFailedGeneration(d: DraftListItem): boolean {
@@ -103,7 +103,7 @@ function looksLikeFailedGeneration(d: DraftListItem): boolean {
 // 「XX主題的矛盾與衝突分析」只留「XX」，一眼掃得出主題。詳情頁保留原標題。
 function listTitle(d: DraftListItem): string {
   const t = (d.title ?? "").trim();
-  if (!t) return "(無標題草稿)";
+  if (!t) return "(無標題文章)";
   if (d.draft_type !== "gap" && d.draft_type !== "contradiction") return t;
   const m = t.match(
     /^(.+?)(?:：這批筆記|這批筆記)?(?:主題|觀點|論述|相關筆記|筆記群|筆記)?的?(?:矛盾與?衝突分析|知識缺漏分析)$/
@@ -228,7 +228,7 @@ const QUICK_ACTIONS = [
   { k: "casual",  l: "把這段改寫更口語", icon: "record_voice_over" },
   { k: "bridge",  l: "橋接",     icon: "link"           },
   { k: "bullets", l: "整理要點", icon: "format_list_bulleted" },
-];
+] satisfies { k: string; l: string; icon: IconName }[];
 
 const CONTINUE_PROMPT = "接著目前草稿的結尾往下續寫一段，延續原本的語氣、結構與論點，不要重複已經寫過的內容。";
 
@@ -412,7 +412,7 @@ function WritingPartner({
               快速動作
             </p>
             <p className="text-[10.5px] mb-2.5 leading-relaxed" style={{ color: "var(--ink-4)" }}>
-              先在草稿裡選取一段文字，再按動作，AI 會直接改寫替換。
+              先在文章裡選取一段文字，再按動作，AI 會直接改寫替換。
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {QUICK_ACTIONS.map(({ k, l, icon }) => {
@@ -427,7 +427,7 @@ function WritingPartner({
                     style={{ background: "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)", opacity: busy && !running ? 0.5 : 1 }}
                   >
                     <Icon name={running ? "hourglass_top" : icon} style={{ fontSize: 14, color: "var(--ink-3)" }} />
-                    {running ? "改寫中…" : l}
+                    {running ? "改寫中⋯" : l}
                   </button>
                 );
               })}
@@ -473,7 +473,7 @@ function WritingPartner({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(chatInput); }
             }}
-            placeholder="問 AI 關於這篇草稿⋯"
+            placeholder="問 AI 關於這篇文章⋯"
             rows={1}
             className="flex-1 bg-transparent resize-none text-[12.5px]"
             style={{ lineHeight: 1.6, maxHeight: 80 }}
@@ -1044,7 +1044,7 @@ export default function DraftsPage() {
       }
     }
     if (titleRef.current && (draftChanged || externalTitleChanged)) {
-      titleRef.current.textContent = activeTitle || "(無標題草稿)";
+      titleRef.current.textContent = activeTitle || "(無標題文章)";
     }
     if (draftChanged || externalTitleChanged) {
       lastLoadedRef.current.draftId = activeDraftId;
@@ -1106,11 +1106,11 @@ export default function DraftsPage() {
       } else if (res.eligible_pairs === 0) {
         showToast(`目前沒有達標的領域子題（子題筆記需 ≥ ${res.min_notes} 則）`);
       } else {
-        showToast("符合條件的領域子題都已生成過草稿了");
+        showToast("符合條件的領域子題都已生成過文章了");
       }
     },
     onError: () => {
-      showToast("草稿生成失敗，請確認後端服務正常", undefined, 5000);
+      showToast("文章生成失敗，請確認後端服務正常", undefined, 5000);
     },
   });
 
@@ -1158,7 +1158,7 @@ export default function DraftsPage() {
       setGenActive(false);
       qc.invalidateQueries({ queryKey: ["drafts", "article"] });
       qc.invalidateQueries({ queryKey: ["drafts", "compilation"] });
-      showToast("草稿生成完成", undefined, 4000);
+      showToast("文章生成完成", undefined, 4000);
     }
   }, [genActive, genStatus, qc, showToast]);
 
@@ -1184,7 +1184,7 @@ export default function DraftsPage() {
       editor.commands.setContent(body);
       isSettingContentRef.current = false;
     }
-    if (titleRef.current) titleRef.current.textContent = updated.title || "(無標題草稿)";
+    if (titleRef.current) titleRef.current.textContent = updated.title || "(無標題文章)";
     dirtyRef.current = false;
     setDirty(false);
     return true;
@@ -1220,7 +1220,7 @@ export default function DraftsPage() {
   });
 
   // 潤飾完成：撈最新草稿刷新編輯器，並給一鍵還原。
-  // warnings＝成品有套用但沒完全通過內容保護（遺失了哪個數字…），要醒目提示且停久一點
+  // warnings＝成品有套用但沒完全通過內容保護（遺失了哪個數字⋯），要醒目提示且停久一點
   const finishStyleJob = useCallback(async (draftId: string, warnings: string[] = []) => {
     setStyleJob(null);
     const riskNote = warnings.length ? `⚠ 這次改寫有風險：${warnings.join("；")}。` : "";
@@ -1235,7 +1235,7 @@ export default function DraftsPage() {
     const isActive = applyUpdatedDraft(updated);
     // 潤飾期間已切到別篇：不搶編輯器，只提示已存好，回到那篇即是新內容
     if (!isActive) {
-      showToast(`「${updated.title ?? "另一篇草稿"}」的風格潤飾已完成並儲存，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
+      showToast(`「${updated.title ?? "另一篇文章"}」的風格潤飾已完成並儲存，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
       return;
     }
     // 撈出剛剛存的「潤飾前」快照，讓 toast 直接給一鍵還原
@@ -1365,7 +1365,7 @@ export default function DraftsPage() {
     if (!editor || quickActionRunning) return;
     const { from, to } = editor.state.selection;
     if (from === to) {
-      showToast("先在草稿裡選取一段文字，再按快速動作", undefined, 4000);
+      showToast("先在文章裡選取一段文字，再按快速動作", undefined, 4000);
       return;
     }
     const selected = editor.state.doc.textBetween(from, to, "\n").trim();
@@ -1423,7 +1423,7 @@ export default function DraftsPage() {
             style={{ color: "oklch(0.5 0.18 25)" }}
             onClick={() => { requestDelete(ctxMenu.draft); setCtxMenu(null); }}
           >
-            <Icon name="delete" style={{ fontSize: 14 }} />刪除草稿
+            <Icon name="delete" style={{ fontSize: 14 }} />刪除文章
           </button>
         </div>
       )}
@@ -1436,7 +1436,7 @@ export default function DraftsPage() {
         {/* Header */}
         <div className="px-4 pt-5 pb-3 hairline-b shrink-0 flex items-center justify-between">
           <div>
-            <h2 className="font-serif font-medium" style={{ fontSize: 15 }}>草稿</h2>
+            <h2 className="panel-title">文章</h2>
           </div>
         </div>
 
@@ -1453,7 +1453,7 @@ export default function DraftsPage() {
               </span>
               <button
                 onClick={clearDomain}
-                title="取消領域篩選，顯示全部草稿"
+                title="取消領域篩選，顯示全部文章"
                 className="shrink-0 w-[18px] h-[18px] flex items-center justify-center rounded hover:bg-black/10"
                 style={{ color: "var(--ink-3)" }}
               >
@@ -1497,8 +1497,8 @@ export default function DraftsPage() {
             <div className="px-4 py-8 text-center">
               <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-4)" }}>
                 {domainIdx !== null
-                  ? "這個領域還沒有這類草稿。"
-                  : <>還沒有草稿。當某個主題的筆記累積夠多，<br />AI 會自動整理成文章草稿出現在這裡。</>}
+                  ? "這個領域還沒有這類文章。換個分類，或取消領域篩選。"
+                  : <>還沒有文章。同一個主題的筆記種夠多，<br />文章會自己長在這裡。</>}
               </p>
             </div>
           ) : (
@@ -1536,15 +1536,15 @@ export default function DraftsPage() {
             <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} filled
               style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
             {genActive
-              ? `生成中…${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
-              : generating ? "啟動生成…" : "生成新草稿"}
+              ? `生成中⋯${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
+              : generating ? "啟動生成⋯" : "生成新文章"}
           </button>
           <button onClick={() => generateCompilation()} disabled={compiling || genActive}
             className="w-full btn mt-2 flex items-center justify-center gap-1.5"
             style={{ fontSize: 12 }}
             title="把同一領域的多篇子題文章往上合成一篇領域級長文">
             <Icon name={compiling ? "progress_activity" : "library_books"} filled style={{ fontSize: 14 }} />
-            {compiling ? "啟動合成…" : "生成領域綜述"}
+            {compiling ? "啟動合成⋯" : "生成領域綜述"}
           </button>
         </div>
       </div>
@@ -1567,7 +1567,7 @@ export default function DraftsPage() {
               {/* Left panel toggle */}
               <button
                 onClick={() => setShowLeft((v) => !v)}
-                title={showLeft ? "收起草稿清單" : "展開草稿清單"}
+                title={showLeft ? "收起文章清單" : "展開文章清單"}
                 className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
                 style={{ color: "var(--ink-3)" }}
               >
@@ -1613,7 +1613,7 @@ export default function DraftsPage() {
 
               {/* Auto-save */}
               <div className="flex items-center gap-1 shrink-0">
-                {/* 自動存檔要安靜（W2-12）：打字中是中性的「編輯中…」，存好閃一下綠；存檔失敗才由 toast 說 */}
+                {/* 自動存檔要安靜（W2-12）：打字中是中性的「編輯中⋯」，存好閃一下綠；存檔失敗才由 toast 說 */}
                 <span
                   className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{
@@ -1622,7 +1622,7 @@ export default function DraftsPage() {
                   }}
                 />
                 <span className="font-mono text-[10.5px]" style={{ color: autoSaved ? "var(--accent)" : "var(--ink-4)" }}>
-                  {autoSaved ? "已儲存" : dirty ? "編輯中…" : "已儲存"}
+                  {autoSaved ? "已儲存" : dirty ? "編輯中⋯" : "已儲存"}
                 </span>
               </div>
 
@@ -1755,7 +1755,7 @@ export default function DraftsPage() {
                         className="h-8 px-3 rounded-lg text-[12.5px] whitespace-nowrap"
                         style={{ color: "var(--paper)", background: running ? "rgba(255,255,255,.12)" : "transparent", opacity: quickActionRunning && !running ? 0.5 : 1 }}
                       >
-                        {running ? "改寫中…" : l}
+                        {running ? "改寫中⋯" : l}
                       </button>
                     );
                   })}
@@ -1764,7 +1764,7 @@ export default function DraftsPage() {
                     className="h-8 px-3 rounded-lg text-[12.5px] whitespace-nowrap"
                     style={{ color: "var(--accent-ink)", filter: "brightness(1.6)" }}
                   >
-                    問 AI…
+                    問 AI⋯
                   </button>
                 </div>
               )}
@@ -1834,7 +1834,7 @@ export default function DraftsPage() {
                 {sourceItems.length > 0 && (
                   <div className="px-10 pb-10 pt-2">
                     <div className="hairline-t pt-8">
-                      <h2 className="font-bold mb-4" style={{ fontSize: 17, color: "var(--ink)" }}>來源筆記</h2>
+                      <h2 className="section-title mb-4">來源筆記</h2>
                       <div className="space-y-2.5">
                         {sourceItems.map((item) => (
                           <div
@@ -1882,7 +1882,7 @@ export default function DraftsPage() {
                                   </div>
                                   {item.preview && (
                                     <p className="text-[12px] mt-1 leading-relaxed" style={{ color: "var(--ink-3)" }}>
-                                      「{item.preview.slice(0, 140)}…」
+                                      「{item.preview.slice(0, 140)}⋯」
                                     </p>
                                   )}
                                 </div>
@@ -1912,7 +1912,7 @@ export default function DraftsPage() {
                   id="ask-draft"
                   value={askDraftText}
                   onChange={(e) => setAskDraftText(e.target.value)}
-                  placeholder="問這篇文章，或叫 AI 改哪一段…"
+                  placeholder="問這篇文章，或叫 AI 改哪一段⋯"
                   className="flex-1 min-w-0 bg-transparent text-[14px]"
                 />
                 <button
@@ -1933,9 +1933,9 @@ export default function DraftsPage() {
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-12">
             <Icon name="auto_stories" className="mb-4" style={{ fontSize: 40, color: "var(--ink-4)" }} />
-            <h2 className="font-serif font-medium mb-2" style={{ fontSize: 22 }}>選一份草稿開始閱讀</h2>
+            <h2 className="section-title mb-2">選一篇文章來讀</h2>
             <p className="text-[14px]" style={{ color: "var(--ink-3)", maxWidth: 320 }}>
-              從左側選取草稿，或點擊「生成新草稿」讓 AI 整理你的筆記。
+              從左邊挑一篇，或按「生成新文章」用現有的筆記寫一篇。
             </p>
           </div>
         )}

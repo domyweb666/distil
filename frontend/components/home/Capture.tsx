@@ -89,9 +89,9 @@ export function Capture({ onToast }: CaptureProps) {
     onSuccess: () => {
       setVal("");
       refreshNotes();
-      onToast?.("已擷取，排入 AI 分析佇列", true);
+      onToast?.("種下了。分析好會自己長進主題", true);
     },
-    onError: (e: Error) => onToast?.(e.message || "擷取失敗", false),
+    onError: (e: Error) => onToast?.(e.message || "沒種成功，再按一次試試", false),
   });
 
   const { mutate: importUrl, isPending: urlPending } = useMutation({
@@ -99,7 +99,7 @@ export function Capture({ onToast }: CaptureProps) {
     onSuccess: () => {
       setVal("");
       refreshNotes();
-      onToast?.("網址已收下，AI 會抓取內容並分析", true);
+      onToast?.("網址種下了。讀完內容會自己長進主題", true);
     },
     onError: (e: Error) => onToast?.(e.message || "網址匯入失敗", false),
   });
@@ -157,7 +157,7 @@ export function Capture({ onToast }: CaptureProps) {
           }
         }
         refreshNotes();
-        if (okCount > 0) onToast?.(`已匯入 ${okCount} 篇，排入 AI 分析佇列`, true);
+        if (okCount > 0) onToast?.(`種下 ${okCount} 篇。分析好會自己長進主題`, true);
         if (failCount > 0) onToast?.(`${failCount} 個檔案匯入失敗，可到「匯入」頁看明細`, false);
         if (okCount === 0 && failCount === 0) onToast?.("沒有找到可匯入的內容", false);
       } finally {
@@ -218,7 +218,7 @@ export function Capture({ onToast }: CaptureProps) {
                 style={{ opacity: !val.trim() || busy ? 0.5 : 1 }}
               >
                 <Icon name={isUrl ? "link" : "auto_awesome"} filled style={{ fontSize: 16 }} />
-                {busy ? "傳送中…" : isUrl ? "抓取網址" : "擷取並分析"}
+                {busy ? "種下中⋯" : isUrl ? "種下網址" : "種下"}
               </button>
             </div>
           </div>

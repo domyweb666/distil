@@ -112,9 +112,9 @@ export function VersionHistoryDialog({
             <div className="text-[12.5px] py-8 text-center" style={{ color: "var(--ink-4)" }}>載入版本中⋯</div>
           ) : !versions || versions.length === 0 ? (
             <div className="text-[12.5px] py-8 text-center leading-relaxed" style={{ color: "var(--ink-3)" }}>
-              還沒有版本紀錄。
+              還沒有版本。
               <br />
-              AI 生成、編輯、潤飾、還原時都會自動留下可還原的快照。
+              AI 生成、你編輯、改寫或還原時，都會自動存一版。
             </div>
           ) : (
             <div className="flex flex-col gap-2">
@@ -162,7 +162,7 @@ export function VersionHistoryDialog({
                         className="btn btn-ink text-[11.5px] px-2.5 py-1"
                         style={{ opacity: restoringId ? 0.6 : 1 }}
                       >
-                        {restoringId === v.id ? "還原中…" : "還原此版"}
+                        {restoringId === v.id ? "還原中⋯" : "還原此版"}
                       </button>
                     </div>
                     {opened && (

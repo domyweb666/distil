@@ -74,7 +74,7 @@ function InsightStatsPanel() {
           <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>分析診斷</span>
           {data && (
             <span className="font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
-              {data.total_with_article} 個叢集有文章草稿 · {data.pending_insight} 個待生成跨領域連結
+              {data.total_with_article} 個叢集有文章 · {data.pending_insight} 個待生成跨領域連結
             </span>
           )}
           <button
@@ -82,12 +82,12 @@ function InsightStatsPanel() {
             disabled={triggering}
             className="btn btn-ink shrink-0 ml-auto"
             style={{ fontSize: 12 }}
-            title="補產所有尚未生成的分析草稿：文章 → 缺漏 → 矛盾 → 跨領域抽象連結"
+            title="補產所有尚未生成的分析文章：文章 → 缺漏 → 矛盾 → 跨領域抽象連結"
           >
             {triggering ? (
               <>
                 <Icon name="progress_activity" style={{ fontSize: 14, animation: "spin 1s linear infinite" }} />
-                分析中…
+                分析中⋯
               </>
             ) : (
               <>
@@ -101,10 +101,10 @@ function InsightStatsPanel() {
         {/* Stats */}
         <div className="px-5 py-4">
           {isFetching && !data ? (
-            <div className="text-[12px]" style={{ color: "var(--ink-4)" }}>載入中…</div>
+            <div className="text-[12px]" style={{ color: "var(--ink-4)" }}>載入中⋯</div>
           ) : data ? (
             <div className="grid grid-cols-3 gap-3">
-              <StatBox label="有文章草稿的叢集" value={data.total_with_article} color="var(--ink)" />
+              <StatBox label="有文章的叢集" value={data.total_with_article} color="var(--ink)" />
               <StatBox label="可生成跨領域連結" value={data.pending_insight} color="var(--accent)" />
               <StatBox label="已生成跨領域連結" value={data.cross_domain_insight} color="var(--ink-3)" />
             </div>
@@ -118,7 +118,7 @@ function InsightStatsPanel() {
             <div className="rounded-xl px-4 py-3 mt-3" style={{ background: "var(--warn-soft)", color: "var(--warn)" }}>
               <div className="text-[12.5px] font-medium mb-1">為什麼還沒有抽象連結？</div>
               <ul className="text-[11.5px] space-y-1" style={{ color: "var(--ink-2)" }}>
-                <li>· 尚無叢集達到文章草稿門檻——先到 <Link href="/notes" className="underline">筆記</Link> 累積更多同主題內容</li>
+                <li>· 還沒有叢集達到文章門檻——先到 <Link href="/notes" className="underline">筆記</Link> 累積更多同主題內容</li>
               </ul>
             </div>
           )}
@@ -325,7 +325,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
             {triggering ? (
               <>
                 <Icon name="progress_activity" style={{ fontSize: 14, animation: "spin 1s linear infinite" }} />
-                分析中…
+                分析中⋯
               </>
             ) : (
               <>
@@ -340,7 +340,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
         {expanded && (
           <div className="px-5 py-4">
             {isFetching && !stats ? (
-              <div className="text-[12px]" style={{ color: "var(--ink-4)" }}>載入診斷資料中…</div>
+              <div className="text-[12px]" style={{ color: "var(--ink-4)" }}>載入診斷資料中⋯</div>
             ) : !stats ? (
               <div className="text-[12px]" style={{ color: "var(--ink-4)" }}>無法取得叢集資料</div>
             ) : (
@@ -386,7 +386,7 @@ export function AnalysisDiagnostic({ scope }: Props) {
                     className="rounded-xl px-4 py-3"
                     style={{ background: "var(--canvas-dim)", color: "var(--ink-3)" }}
                   >
-                    <div className="text-[12.5px] font-medium mb-1" style={{ color: "var(--ink-2)" }}>尚無叢集</div>
+                    <div className="text-[12.5px] font-medium mb-1" style={{ color: "var(--ink-2)" }}>還沒有叢集</div>
                     <p className="text-[11.5px]">
                       叢集會在 Stage 2（embedding + 連結偵測）完成後自動形成。請先到 <Link href="/notes" className="underline">筆記</Link> 新增更多同主題內容，或到 <Link href="/settings" className="underline">設定</Link> 確認 API key 正確。
                     </p>

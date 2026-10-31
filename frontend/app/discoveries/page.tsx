@@ -13,14 +13,14 @@ import { api, type DraftListItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { markdownToHtmlBody, splitDraftContent } from "@/lib/draftContent";
 import { AnalysisDiagnostic } from "@/components/ui/AnalysisDiagnostic";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 type Tab = "gap" | "contradiction" | "insight";
 
 const TABS: {
   key: Tab;
   label: string;
-  icon: string;
+  icon: IconName;
   chipClass: string;
   colorVar: string;
   kicker: (n: number) => string;
@@ -36,8 +36,8 @@ const TABS: {
     chipClass: "chip-gap",
     colorVar: "var(--gap)",
     kicker: (n) => `AI 找到的缺漏 · ${n} 則待補`,
-    emptyTitle: "尚未偵測到知識缺漏",
-    emptyDesc: "繼續新增筆記，AI 會定期分析並找出待補充的領域。",
+    emptyTitle: "還沒找到知識缺漏",
+    emptyDesc: "繼續種筆記，AI 會定期找出哪個領域還缺一塊。",
     untitled: "(未命名缺漏)",
     deleteLabel: "刪除此缺漏",
   },
@@ -48,8 +48,8 @@ const TABS: {
     chipClass: "chip-warn",
     colorVar: "var(--warn)",
     kicker: (n) => `AI 偵測 · ${n} 個矛盾觀點`,
-    emptyTitle: "尚未偵測到觀點矛盾",
-    emptyDesc: "AI 會在你的筆記中尋找對同一主題持相反觀點的段落。",
+    emptyTitle: "還沒找到觀點矛盾",
+    emptyDesc: "同一個主題種了說法相反的筆記，這裡就會出現。",
     untitled: "(未命名矛盾)",
     deleteLabel: "刪除此矛盾",
   },
@@ -60,8 +60,8 @@ const TABS: {
     chipClass: "chip-accent",
     colorVar: "var(--accent)",
     kicker: (n) => `AI 推演 · ${n} 組底層共鳴`,
-    emptyTitle: "尚未挖掘出抽象連結",
-    emptyDesc: "AI 會在你的筆記中尋找跨領域的底層同構與類比映射。",
+    emptyTitle: "還沒找到跨領域連結",
+    emptyDesc: "不同領域的筆記多了，AI 會找出它們底層相通的地方。",
     untitled: "(未命名連結)",
     deleteLabel: "刪除此連結",
   },
@@ -260,7 +260,7 @@ function DiscoveriesInner() {
           {tab.kicker(list.length)}
         </div>
         <div className="flex items-end justify-between flex-wrap gap-3">
-          <h1 className="font-serif" style={{ fontSize: 32, letterSpacing: "-0.01em" }}>
+          <h1 className="page-title">
             AI 發現
           </h1>
           {/* Tabs */}
@@ -298,7 +298,7 @@ function DiscoveriesInner() {
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>
           <Icon name={tab.icon} className="mb-4 block"
             style={{ fontSize: 40, color: tab.colorVar }} />
-          <div className="font-serif" style={{ fontSize: 20 }}>{tab.emptyTitle}</div>
+          <div className="section-title">{tab.emptyTitle}</div>
           <div className="text-[13px] mt-2">{tab.emptyDesc}</div>
         </div>
       ) : (
@@ -373,7 +373,7 @@ function DiscoveriesInner() {
                 </div>
 
                 {/* Title */}
-                <h2 className="font-serif font-medium mb-5" style={{ fontSize: 22, lineHeight: 1.3 }}>
+                <h2 className="font-medium mb-5" style={{ fontSize: "var(--fs-xl)", lineHeight: 1.3 }}>
                   {active.title ?? tab.untitled}
                 </h2>
 
@@ -471,7 +471,7 @@ function DiscoveriesInner() {
                         style={{ color: "var(--ink-3)" }}
                       >
                         <Icon name="visibility_off" style={{ fontSize: 15 }} />
-                        {isArchiving ? "忽略中…" : "忽略"}
+                        {isArchiving ? "忽略中⋯" : "忽略"}
                       </button>
                     </>
                   )}
@@ -493,7 +493,7 @@ function DiscoveriesInner() {
                         className="btn btn-ghost w-full justify-center"
                       >
                         <Icon name="check_circle" style={{ fontSize: 15 }} />
-                        {isArchiving ? "處理中…" : "標記為已解決"}
+                        {isArchiving ? "處理中⋯" : "標記為已解決"}
                       </button>
                       <a
                         href={`/chat?q=${encodeURIComponent(
@@ -525,7 +525,7 @@ function DiscoveriesInner() {
                         className="btn btn-ghost w-full justify-center"
                       >
                         <Icon name="check_circle" style={{ fontSize: 15 }} />
-                        {isArchiving ? "處理中…" : "標記為已消化"}
+                        {isArchiving ? "處理中⋯" : "標記為已消化"}
                       </button>
                       <a
                         href={`/chat?q=${encodeURIComponent(
@@ -555,7 +555,7 @@ function DiscoveriesInner() {
                         className="btn"
                         style={{ background: "oklch(0.55 0.18 25)", color: "#fff", fontSize: 12 }}
                       >
-                        {isDeleting ? "刪除中…" : "確定刪除"}
+                        {isDeleting ? "刪除中⋯" : "確定刪除"}
                       </button>
                       <button
                         onClick={() => setShowDeleteConfirm(false)}

@@ -54,7 +54,7 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
     }
   }
   const merged = Array.from(byName.values());
-  // 未達門檻的長尾收起來：每張卡下半排一串「6 則、4 則、3 則…」是噪音
+  // 未達門檻的長尾收起來：每張卡下半排一串「6 則、4 則、3 則⋯」是噪音
   const bigSubs = merged.filter((s) => s.eligible).sort((a, b) => b.total - a.total);
   const smallSubs = merged.filter((s) => !s.eligible).sort((a, b) => b.total - a.total);
   const smallTotal = smallSubs.reduce((n, s) => n + s.total, 0);
@@ -94,7 +94,7 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
           style={{ color: "var(--accent)", textDecoration: "none", borderTop: "1px solid var(--line-2)" }}
         >
           <Icon name="article" filled style={{ fontSize: 14 }} />
-          看這個領域的 {draftCount} 篇草稿
+          看這個領域的 {draftCount} 篇文章
           <Icon name="arrow_forward" className="ml-auto" filled style={{ fontSize: 13, opacity: 0.6 }} />
         </a>
       )}
@@ -135,7 +135,7 @@ export default function MapPage() {
   return (
     <div className="min-h-screen overflow-y-auto" style={{ background: "var(--canvas)" }}>
       <div className="max-w-[1180px] mx-auto px-7 pt-9 pb-16">
-        <h1 className="font-serif font-medium mb-1" style={{ fontSize: 24 }}>知識地圖</h1>
+        <h1 className="page-title mb-1">長出</h1>
         <p className="text-[13px] mb-5" style={{ color: "var(--ink-3)" }}>
           每張卡是一個領域，每列是一個子題；綠色是已寫進文章的筆記比例，條長是子題在領域內的相對大小
         </p>

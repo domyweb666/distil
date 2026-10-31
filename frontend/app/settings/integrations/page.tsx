@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { API_PUBLIC_BASE } from "@/lib/api";
 import { parseUTC } from "@/lib/time";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 const API_BASE = API_PUBLIC_BASE;
 
@@ -25,7 +25,7 @@ type SyncResult = {
   error?: string;
 };
 
-const SERVICE_INFO: Record<string, { label: string; icon: string; desc: string; tokenHint: string }> = {
+const SERVICE_INFO: Record<string, { label: string; icon: IconName; desc: string; tokenHint: string }> = {
   readwise: {
     label: "Readwise",
     icon: "auto_stories",
@@ -175,7 +175,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 disabled={!tokenInput || connect.isPending}
                 className="btn btn-accent rounded-xl px-4 py-2 text-[13px]"
               >
-                {connect.isPending ? "驗證中…" : "連接"}
+                {connect.isPending ? "驗證中⋯" : "連接"}
               </button>
               <button
                 onClick={() => { setShowInput(false); setTokenInput(""); }}
@@ -202,7 +202,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 style={{ border: "1px solid var(--line)" }}
               >
                 <Icon name={sync.isPending ? "hourglass_top" : "sync"} style={{ fontSize: 14 }} />
-                {sync.isPending ? "同步中…" : "立即同步"}
+                {sync.isPending ? "同步中⋯" : "立即同步"}
               </button>
               <button
                 onClick={() => disconnect.mutate()}
@@ -251,10 +251,10 @@ export default function IntegrationsPage() {
         </span>
       </div>
 
-      <h1 className="font-serif mb-6" style={{ fontSize: 34, letterSpacing: "-0.01em" }}>整合服務</h1>
+      <h1 className="page-title mb-6">整合服務</h1>
 
       {isLoading && (
-        <div className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入中…</div>
+        <div className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入中⋯</div>
       )}
 
       {error && (

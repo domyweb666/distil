@@ -13,7 +13,7 @@ export default function ImportPage() {
         >
           新增筆記
         </div>
-        <h1 className="font-serif" style={{ fontSize: 34, letterSpacing: "-0.01em" }}>匯入</h1>
+        <h1 className="page-title">匯入</h1>
       </div>
 
       <ImportPanel />

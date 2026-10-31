@@ -117,7 +117,7 @@ function NotesPageContent() {
     onSuccess: (r) => {
       showToast(
         r.queued > 0
-          ? `找到 ${r.queued} 個成熟主題，開始生成…`
+          ? `找到 ${r.queued} 個成熟主題，開始生成⋯`
           : `目前沒有新的成熟主題可生成（累計已生成 ${r.already_done} 個）`,
         true,
       );
@@ -136,14 +136,14 @@ function NotesPageContent() {
         return `關閉中：先把已開跑的${now.length > 1 ? ` ${now.length} 篇` : ""}文章寫完，之後不再自動生成。`;
       return "關閉中：不會自動生成。";
     }
-    if (!autoStatus) return "開啟中：讀取狀態…";
+    if (!autoStatus) return "開啟中：讀取狀態⋯";
     if (autoStatus.running) {
       const now = autoStatus.now_generating ?? [];
       const done = `本次啟動已生成 ${autoStatus.generated_session} 篇`;
       // 把後台正在跑的主題名攤到前台：一篇顯示題名，多篇顯示第一篇＋還有幾篇
       if (now.length === 1) return `正在生成：${now[0]}（${done}）`;
       if (now.length > 1) return `正在生成：${now[0]} 等 ${now.length} 篇（${done}）`;
-      return `生成中…（${done}）`;
+      return `生成中⋯（${done}）`;
     }
     const when = autoStatus.next_run_at ? formatClock(autoStatus.next_run_at) : "";
     const mins = autoStatus.poll_seconds ? Math.round(autoStatus.poll_seconds / 60) : 0;
@@ -377,7 +377,7 @@ function NotesPageContent() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="text-[14px]" style={{ color: "var(--ink-3)" }}>{subtitle}</div>
-          <h1 className="m-0 text-[26px] nav:text-[32px] font-bold">種下</h1>
+          <h1 className="page-title">種下</h1>
         </div>
         <div className="flex items-center gap-2">
           {!selectMode ? (
@@ -513,7 +513,7 @@ function NotesPageContent() {
             title="把分析失敗的筆記重新排回佇列"
           >
             <Icon name={repairing ? "hourglass_top" : "autorenew"} size={15} />
-            {repairing ? "排入中…" : "重試失敗的"}
+            {repairing ? "排入中⋯" : "重試失敗的"}
           </button>
         )}
       </div>
@@ -563,7 +563,7 @@ function NotesPageContent() {
             title="現在就掃一次成熟主題，不等排程"
           >
             <Icon name={checkingNow ? "hourglass_top" : "bolt"} size={14} />
-            {checkingNow ? "檢查中…" : "現在檢查"}
+            {checkingNow ? "檢查中⋯" : "現在檢查"}
           </button>
         )}
         <button

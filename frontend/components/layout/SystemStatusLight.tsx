@@ -27,7 +27,7 @@ const LEVEL_LABEL: Record<LightLevel, string> = {
   ok: "系統正常",
   warn: "部分處理暫停中",
   down: "後端沒有回應",
-  loading: "檢查中…",
+  loading: "檢查中⋯",
 };
 
 export function SystemStatusLight() {
@@ -145,7 +145,7 @@ export function SystemStatusLight() {
                   className="w-full rounded-xl py-2 text-[13px] font-medium transition-opacity disabled:opacity-50"
                   style={{ background: "var(--ink)", color: "var(--paper)" }}
                 >
-                  {resuming ? "恢復中…" : "恢復處理"}
+                  {resuming ? "恢復中⋯" : "恢復處理"}
                 </button>
               )}
             </>

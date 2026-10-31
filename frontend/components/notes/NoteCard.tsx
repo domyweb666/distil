@@ -1,7 +1,7 @@
 import type { Note } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { NoteStatusDot } from "./NoteStatusDot";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 function friendlyErrorMessage(raw: string): string {
   const low = raw.toLowerCase();
@@ -18,7 +18,7 @@ function friendlyErrorMessage(raw: string): string {
   return raw;
 }
 
-const SRC_ICON: Record<string, string> = {
+const SRC_ICON: Record<string, IconName> = {
   pdf:     "picture_as_pdf",
   text:    "subject",
   youtube: "smart_display",
@@ -159,7 +159,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
           className="mt-2 text-[11px] leading-snug px-2.5 py-1.5 rounded"
           style={{ background: "oklch(0.97 0.03 80)", color: "oklch(0.50 0.12 65)", border: "1px solid oklch(0.85 0.09 80)" }}
         >
-          {(() => { const m = friendlyErrorMessage(note.error_message); return m.length > 140 ? m.slice(0, 140) + "…" : m; })()}
+          {(() => { const m = friendlyErrorMessage(note.error_message); return m.length > 140 ? m.slice(0, 140) + "⋯" : m; })()}
         </div>
       )}
 
