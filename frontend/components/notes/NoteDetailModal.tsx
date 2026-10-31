@@ -476,7 +476,7 @@ function NoteEditForm({
 
         {/* Tag input */}
         <div
-          className="flex items-center gap-2 mb-5 px-3 py-2 rounded-lg"
+          className="field flex items-center gap-2 mb-5 px-3 py-2 rounded-lg"
           style={{ background: "var(--canvas-dim)" }}
         >
           <Icon name="label" style={{ fontSize: 16, color: "var(--ink-4)" }} />

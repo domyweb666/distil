@@ -5,12 +5,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import JSZip from "jszip";
 import { api } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
+import { useModKey } from "@/lib/kbd";
 
 interface CaptureProps {
   onToast?: (msg: string, ok?: boolean) => void;
 }
 
-/** 首頁萬能輸入：打字、貼網址、拖檔案，全部同一個框。 */
+/**
+ * 首頁萬能輸入：打字、貼網址、拖檔案，全部同一個框。
+ * 格子是收成頁的主角（02-流程 方案 A）：預設展開、進頁即聚焦、Ctrl+N 從別頁跳來也直接落進格子。
+ * 打到一半的字存 sessionStorage，換頁、F5、關掉重開（同一個視窗）都還在（審查 #24、#26）。
+ */
+const DRAFT_KEY = "sunji-capture-draft";
 
 const BULK_EXTS = new Set([".zip", ".enex", ".json", ".csv"]);
 const TEXT_EXTS = new Set([".md", ".markdown", ".txt"]);
@@ -36,21 +42,33 @@ export function Capture({ onToast }: CaptureProps) {
   const [val, setVal] = useState("");
   const [dragging, setDragging] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [expanded, setExpanded] = useState(false); // Google Keep 式：預設收合成一行，點開才展開
   const ref = useRef<HTMLTextAreaElement>(null);
   const qc = useQueryClient();
+  const mod = useModKey();
 
-  // 收合條件：沒展開、沒內容、也沒在拖檔案時，縮成一行細條
-  const collapsed = !expanded && !val.trim() && !dragging;
+  // 進頁：撿回上次沒送出的字、游標直接進格子
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(DRAFT_KEY);
+      if (saved) setVal(saved);
+    } catch { /* 沒有 sessionStorage 就從空的開始 */ }
+    ref.current?.focus();
+  }, []);
 
-  const expand = () => {
-    setExpanded(true);
-    requestAnimationFrame(() => ref.current?.focus());
-  };
-  // 失焦時若沒打字就縮回去（有內容則保持展開，避免打到一半被收掉）
-  const maybeCollapse = () => {
-    if (!val.trim()) setExpanded(false);
-  };
+  // 每打一個字就存；送出後清掉
+  useEffect(() => {
+    try {
+      if (val) sessionStorage.setItem(DRAFT_KEY, val);
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch { /* 存不了就只活在這一頁 */ }
+  }, [val]);
+
+  // Ctrl+N（AppShell 發出）：已經在收成頁時把游標放回格子；從別頁跳來的靠上面的 mount 聚焦
+  useEffect(() => {
+    const h = () => ref.current?.focus();
+    window.addEventListener("sunji:capture", h);
+    return () => window.removeEventListener("sunji:capture", h);
+  }, []);
 
   // Auto-resize
   useEffect(() => {
@@ -70,7 +88,6 @@ export function Capture({ onToast }: CaptureProps) {
       api.notes.create({ raw_content: content, source_type: "text" }),
     onSuccess: () => {
       setVal("");
-      setExpanded(false);
       refreshNotes();
       onToast?.("已擷取，排入 AI 分析佇列", true);
     },
@@ -81,7 +98,6 @@ export function Capture({ onToast }: CaptureProps) {
     mutationFn: (url: string) => api.uploads.url(url, urlSourceType(url)),
     onSuccess: () => {
       setVal("");
-      setExpanded(false);
       refreshNotes();
       onToast?.("網址已收下，AI 會抓取內容並分析", true);
     },
@@ -163,11 +179,11 @@ export function Capture({ onToast }: CaptureProps) {
 
   return (
     <div
-      className="paper transition-[padding] duration-150"
+      className="paper field"
       style={{
-        padding: collapsed ? 0 : "24px 28px",
-        outline: dragging ? "2px dashed var(--accent)" : "none",
-        outlineOffset: -6,
+        padding: "24px 28px",
+        // 拖檔時換虛線框；平常不寫 outline，讓 .field:focus-within 畫鍵盤／點擊焦點框
+        ...(dragging ? { outline: "2px dashed var(--accent)", outlineOffset: -6 } : {}),
       }}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
@@ -177,26 +193,11 @@ export function Capture({ onToast }: CaptureProps) {
         if (e.dataTransfer.files?.length) handleDroppedFiles(e.dataTransfer.files);
       }}
     >
-      {collapsed ? (
-        /* 收合狀態：一行細條，點一下才展開（Google Keep 式） */
-        <button
-          type="button"
-          onClick={expand}
-          className="w-full flex items-center gap-3 text-left"
-          style={{ padding: "13px 20px", color: "var(--ink-4)" }}
-        >
-          <Icon name="edit_note" className="shrink-0" style={{ fontSize: 20 }} />
-          <span className="text-[14px] flex-1 truncate">放置想法、貼網址、拖檔案⋯</span>
-          <span className="font-mono text-[11px] shrink-0">＋</span>
-        </button>
-      ) : (
-        <>
           <textarea
             ref={ref}
             value={val}
             onChange={(e) => setVal(e.target.value)}
             onKeyDown={onKeyDown}
-            onBlur={maybeCollapse}
             className="capture"
             placeholder={dragging ? "放開就匯入⋯" : "放置想法、貼網址、拖檔案⋯"}
             style={{ minHeight: 88 }}
@@ -207,7 +208,7 @@ export function Capture({ onToast }: CaptureProps) {
             </span>
             <div className="flex items-center gap-3">
               <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
-                ⌘ + ↵ 送出
+                {mod}+Enter 送出
               </span>
               <button
                 type="button"
@@ -221,8 +222,6 @@ export function Capture({ onToast }: CaptureProps) {
               </button>
             </div>
           </div>
-        </>
-      )}
     </div>
   );
 }

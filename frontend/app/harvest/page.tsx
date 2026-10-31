@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ClusterInfo, type DraftListItem } from "@/lib/api";
@@ -83,19 +83,6 @@ function DraftCard({ d }: { d: DraftListItem }) {
 
 export default function HarvestPage() {
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-  const captureRef = useRef<HTMLDivElement>(null);
-
-  // Ctrl+N（AppShell 發出）→ 把游標放進「丟一則筆記」
-  useEffect(() => {
-    const h = () => {
-      const ta = captureRef.current?.querySelector("textarea, input") as HTMLElement | null;
-      ta?.focus();
-      ta?.click();
-    };
-    window.addEventListener("sunji:capture", h);
-    return () => window.removeEventListener("sunji:capture", h);
-  }, []);
-
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3200);
@@ -152,7 +139,7 @@ export default function HarvestPage() {
         </div>
       </header>
 
-      <section ref={captureRef} aria-label="種下一則筆記" className="flex flex-col gap-3">
+      <section aria-label="種下一則筆記" className="flex flex-col gap-3">
         <SetupBanner />
         <Capture onToast={(msg, ok = true) => setToast({ msg, ok })} />
       </section>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useModKey, type ModKey } from "@/lib/kbd";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
@@ -24,9 +25,9 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 function NavRow({
-  href, icon, label, active, shortcut, onClick,
-}: { href: string; icon: string; label: string; active: boolean; shortcut?: string; onClick?: () => void }) {
-  const title = shortcut ? `${label}　Ctrl+${shortcut}` : label;
+  href, icon, label, active, shortcut, onClick, mod,
+}: { href: string; icon: string; label: string; active: boolean; shortcut?: string; onClick?: () => void; mod: ModKey }) {
+  const title = shortcut ? `${label}　${mod}+${shortcut}` : label;
   return (
     <Link
       href={href}
@@ -46,7 +47,7 @@ function NavRow({
       <span className="hidden nav:inline text-[14px]">{label}</span>
       {shortcut && (
         <span className="hidden nav:inline ml-auto text-[11px] font-medium" style={{ color: "var(--ink-4)" }}>
-          Ctrl {shortcut}
+          {mod}+{shortcut}
         </span>
       )}
     </Link>
@@ -55,6 +56,7 @@ function NavRow({
 
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const pathname = usePathname();
+  const mod = useModKey();
 
   return (
     <aside
@@ -84,18 +86,18 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
       <button
         type="button"
         onClick={onSearch}
-        aria-label="搜尋　Ctrl+K"
-        title="搜尋　Ctrl+K"
+        aria-label={`搜尋　${mod}+K`}
+        title={`搜尋　${mod}+K`}
         className="flex items-center gap-3 h-10 rounded-xl mb-2 justify-center nav:justify-start px-0 nav:px-3 transition-colors"
         style={{ background: "var(--paper)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
       >
         <Icon name="search" size={18} />
         <span className="hidden nav:inline text-[13px] flex-1 text-left">搜尋</span>
-        <span className="hidden nav:inline text-[11px]" style={{ color: "var(--ink-4)" }}>Ctrl K</span>
+        <span className="hidden nav:inline text-[11px]" style={{ color: "var(--ink-4)" }}>{mod}+K</span>
       </button>
 
       {NAV_ALL.map(({ href, icon, label, key }) => (
-        <NavRow key={href} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} />
+        <NavRow key={href} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} mod={mod} />
       ))}
 
       <div className="flex-1" />
@@ -105,7 +107,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
           <SystemStatusLight />
           <span className="hidden nav:inline text-[12px]" style={{ color: "var(--ink-4)" }}>系統狀態</span>
         </div>
-        <NavRow href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} />
+        <NavRow href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} mod={mod} />
       </div>
     </aside>
   );

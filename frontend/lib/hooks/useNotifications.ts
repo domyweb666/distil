@@ -26,12 +26,12 @@ export function useNotifications() {
     if (event.type === "article_ready") {
       setArticleReadyDraft({
         draft_id: event.draft_id as string,
-        title: (event.title as string) || "新草稿已就緒",
+        title: (event.title as string) || "新文章",
       });
     }
 
     const messages: Record<string, string> = {
-      article_ready: `草稿已就緒：「${event.title || "新草稿"}」`,
+      // article_ready 只走底部橫幅（ArticleReadyBanner），不再同時彈 toast：一件事兩個通知（審查 #27）
       topic_draft_failed: (event.message as string) || "主題寫作生成失敗",
       style_polish_done: Array.isArray(event.warnings) && event.warnings.length
         ? `風格潤飾完成（有風險：${(event.warnings as string[]).join("；")}）：「${event.title || "草稿"}」`

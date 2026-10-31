@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useModKey } from "@/lib/kbd";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -48,6 +49,7 @@ interface GlobalSearchProps {
 }
 
 export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
+  const mod = useModKey();
   const [q, setQ] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -270,7 +272,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
         >
           <span className="flex items-center gap-1"><Kbd>ESC</Kbd> 關閉</span>
           <div className="flex-1" />
-          <span>⌘ K 喚出搜尋</span>
+          <span>{mod}+K 喚出搜尋</span>
         </div>
       </div>
     </div>

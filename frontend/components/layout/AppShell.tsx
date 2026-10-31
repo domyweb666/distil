@@ -84,9 +84,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (k === "f" || k === "k") { e.preventDefault(); setSearchOpen(true); return; }
       if (k === "n") {
         e.preventDefault();
-        router.push("/harvest");
-        // 收成頁掛了監聽：把游標放進「丟一則筆記」
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent("sunji:capture")), 60);
+        // 已經在收成頁：叫格子把游標收回去；在別頁：切過去，格子掛上時自己聚焦（不用計時器賽跑）
+        if (window.location.pathname === "/harvest" || window.location.pathname === "/") {
+          window.dispatchEvent(new CustomEvent("sunji:capture"));
+        } else {
+          router.push("/harvest");
+        }
         return;
       }
       const nav = NAV_ALL.find((n) => n.key === k);

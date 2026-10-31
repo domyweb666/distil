@@ -264,7 +264,7 @@ export default function TopicWritingPage() {
               rows={3}
               autoFocus
               placeholder="例如：AI 普及之後，真正稀缺的可能不是知識，而是判斷力"
-              className="w-full rounded-xl px-4 py-3 resize-none text-[15px]"
+              className="field w-full rounded-xl px-4 py-3 resize-none text-[15px]"
               style={{ background: "var(--canvas-dim)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.7 }}
             />
 
@@ -278,7 +278,7 @@ export default function TopicWritingPage() {
               rows={7}
               maxLength={30_000}
               placeholder="可以貼新聞、文章片段、事件背景，或你剛看到的一段話……"
-              className="w-full rounded-xl px-4 py-3 resize-y text-[13.5px]"
+              className="field w-full rounded-xl px-4 py-3 resize-y text-[13.5px]"
               style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.75 }}
             />
             {sourceText.length > MAX_SOURCE_CHARS && (
@@ -371,7 +371,7 @@ export default function TopicWritingPage() {
                 value={thesis}
                 onChange={(event) => setThesis(event.target.value)}
                 rows={5}
-                className="w-full rounded-xl px-3 py-2.5 resize-y text-[12.5px]"
+                className="field w-full rounded-xl px-3 py-2.5 resize-y text-[12.5px]"
                 style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.7 }}
               />
               <label className="block text-[11px] font-medium mt-4 mb-1.5" style={{ color: "var(--ink-3)" }}>補充要求</label>
@@ -380,7 +380,7 @@ export default function TopicWritingPage() {
                 onChange={(event) => setInstructions(event.target.value)}
                 rows={3}
                 placeholder="例如：寫給一般讀者、不要太樂觀、從個人經驗開場……"
-                className="w-full rounded-xl px-3 py-2.5 resize-y text-[12px]"
+                className="field w-full rounded-xl px-3 py-2.5 resize-y text-[12px]"
                 style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.65 }}
               />
 

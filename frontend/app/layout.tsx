@@ -51,9 +51,8 @@ export default function RootLayout({
     // 由 script 在 client 加上，server 端的 HTML 沒有它。
     <html lang="zh-Hant" suppressHydrationWarning>
       <head>
+        {/* 字型由 next/font 打包自帶（--font-* 變數），離線桌面版不連 googleapis */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
       <body
         className={`${inter.variable} ${notoSansTC.variable} ${notoSerifTC.variable} ${jetbrainsMono.variable} grain`}

@@ -606,7 +606,7 @@ function ChatPageInner() {
         >
           <div className="max-w-[600px] mx-auto">
             <div
-              className="flex items-end gap-3 rounded-2xl px-4 py-3"
+              className="field flex items-end gap-3 rounded-2xl px-4 py-3"
               style={{
                 background: "var(--canvas-dim)",
                 border: "1px solid var(--line)",
@@ -656,9 +656,9 @@ function ChatPageInner() {
             </div>
 
             {/* Footer */}
-            {/* 索引數上方狀態列已有，這裡不重複；快捷鍵照實寫（Enter 送出，不是 ⌘+Enter） */}
+            {/* 索引數上方狀態列已有，這裡不重複；快捷鍵照實寫（Enter 送出，不是 Ctrl+Enter），字樣規則見 lib/kbd.ts */}
             <div className="flex items-center justify-center gap-1.5 mt-2 font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
-              <span>↵ 送出 · Shift + ↵ 換行</span>
+              <span>Enter 送出 · Shift+Enter 換行</span>
               <span style={{ color: "var(--line)" }}>·</span>
               <span>{modelLabel}</span>
             </div>

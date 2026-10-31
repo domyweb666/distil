@@ -121,7 +121,7 @@ function PaperInput({
   suffix?: React.ReactNode;
 }) {
   return (
-    <div className="relative">
+    <div className="relative field rounded-xl">
       <input
         type={type}
         placeholder={placeholder}
