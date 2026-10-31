@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ClusterInfo, type DraftListItem } from "@/lib/api";
 import { Capture } from "@/components/home/Capture";
+import { SetupBanner } from "@/components/home/SetupBanner";
 import { Icon } from "@/components/ui/Icon";
 import { parseUTC, formatAgo } from "@/lib/time";
 
@@ -151,7 +152,8 @@ export default function HarvestPage() {
         </div>
       </header>
 
-      <section ref={captureRef} aria-label="種下一則筆記">
+      <section ref={captureRef} aria-label="種下一則筆記" className="flex flex-col gap-3">
+        <SetupBanner />
         <Capture onToast={(msg, ok = true) => setToast({ msg, ok })} />
       </section>
 
