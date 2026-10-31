@@ -75,7 +75,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         style={{ textDecoration: "none" }}
       >
         <span className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0">
-          <Image src="/sunji-mark.svg" alt="" width={32} height={32} className="object-contain" />
+          <Image src="/sunji-mark.png" alt="" width={32} height={32} className="object-contain" />
         </span>
         <span className="hidden nav:inline" style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)" }}>筍記</span>
       </Link>

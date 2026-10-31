@@ -36,7 +36,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "筍記",
   description: "筆記丟進來，文章長出來。",
-  icons: { icon: "/sunji-mark.svg" },
+  icons: { icon: "/sunji-mark.png" },
 };
 
 export default function RootLayout({
