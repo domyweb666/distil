@@ -10,10 +10,16 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
 
 # macOS/Linux 關閉時 killpg 整組進程用（Windows 走 taskkill /T）
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Windows「協助工具 → 文字大小」存在 HKCU\Software\Microsoft\Accessibility\TextScaleFactor
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 
 [profile.release]
 strip = true

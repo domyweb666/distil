@@ -63,6 +63,26 @@
   mix-blend-mode: screen !important;
 }
 
+/* 介面文字不可選取（W2-13）：殼層（側欄、工具列、chip、按鈕）不能反白、雙擊不會選字；
+   內容區（筆記、文章、回答、輸入框）維持可選。要讓某塊介面不可選就加 .ui-noselect。 */
+aside[aria-label="主要導覽"],
+[role="toolbar"],
+[role="tablist"],
+button,
+.chip,
+.ui-noselect {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable=""],
+.ui-select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* 鍵盤焦點：雙色框，淺底深底都看得見（W2-8）。只在 focus-visible 出現，滑鼠點不會冒框。 */
 :focus-visible {
   outline: 2px solid var(--focus);

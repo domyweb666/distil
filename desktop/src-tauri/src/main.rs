@@ -1,31 +1,120 @@
 // 筍記（原 Distil）桌面外殼：
 // 1. 開 splash 視窗（tauri.conf.json 定義，載 ui/loading.html）
-// 2. 選一個空埠，spawn PyInstaller 打包的後端（resources/backend/）
-// 3. 輪詢 /health 直到就緒 → 開主視窗指向 http://127.0.0.1:<port>/ → 關 splash
+// 2. 決定埠（config.json 的 desktop_port，預設 8710；被佔往上找，結果寫回），
+//    spawn PyInstaller 打包的後端（resources/backend/）
+// 3. 輪詢 /health 直到就緒 → 建主視窗（先藏著）指向 http://127.0.0.1:<port>/
+//    → 頁面載完才 show、關 splash（夜筍使用者不會先看到一片白）
 // 4. 退出時把後端整棵進程樹殺掉（後端會再 spawn claude 子進程；Windows 走
 //    taskkill /T，Unix 走自建 process group + killpg，兩邊都不能只殺 python 本體）
+//
+// 殼層系統行為（.uiux-win/04-互動/技術選型決定.md，2026-11-01 多米勾「補」的 10 項）：
+// 固定埠（localStorage origin 穩定）、視窗位置大小記憶（tauri-plugin-window-state）、
+// 啟動不閃白、文字大小跟系統、Ctrl+加減與 Ctrl+滾輪縮放關掉、HTML5 拖檔。
+// 深淺色跟系統、Ctrl+S／P／F5／F 攔截、預設右鍵、user-select 在前端（AppShell、globals.css）。
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
+use tauri_plugin_window_state::StateFlags;
 
 struct BackendChild(Mutex<Option<Child>>);
 
-fn pick_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .expect("無法取得本機埠")
-        .local_addr()
-        .unwrap()
-        .port()
+/// 固定埠：後端 run_desktop.py 的預設也是 8710，兩邊要一致。
+const DEFAULT_PORT: u16 = 8710;
+/// 被佔時往上最多找這麼多個，再不行才讓 OS 隨機配。
+const PORT_SCAN_SPAN: u16 = 50;
+/// 頁面 Finished 事件沒來（例如前端 JS 炸掉）時，最多藏這麼久就強制把主視窗亮出來。
+const REVEAL_FALLBACK: Duration = Duration::from_secs(8);
+
+type ConfigMap = serde_json::Map<String, serde_json::Value>;
+
+// ── 固定埠與 config.json ─────────────────────────────────────────────────────
+
+fn config_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .home_dir()
+        .ok()
+        .map(|home| home.join(".ainote").join("config.json"))
 }
 
-/// 極簡 HTTP GET /health：不拉 reqwest 依賴，60 秒內每 400ms 試一次。
+/// 讀 ~/.ainote/config.json。檔案不存在 → 空物件；壞檔 → None。
+/// 壞檔不在這裡「洗白」：後端 load_config 會把它改名成 .corrupt 保留現場，
+/// Rust 這邊若寫回新檔，使用者的 API 金鑰與旋鈕就永久消失。
+fn read_config(path: &Path) -> Option<ConfigMap> {
+    if !path.exists() {
+        return Some(ConfigMap::new());
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(serde_json::Value::Object(map)) => Some(map),
+        _ => None,
+    }
+}
+
+/// 原子寫入（tmp + rename），跟後端 save_config 同一套；寫到一半斷電不會留半截檔。
+fn write_config(path: &Path, cfg: &ConfigMap) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let body = serde_json::to_string_pretty(&serde_json::Value::Object(cfg.clone()))?;
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(&tmp, path)
+}
+
+fn port_is_free(port: u16) -> bool {
+    TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+/// preferred 可用就用；被佔往上找 PORT_SCAN_SPAN 個；都不行才讓 OS 配一個。
+fn pick_port(preferred: u16) -> u16 {
+    let last = preferred.saturating_add(PORT_SCAN_SPAN);
+    if let Some(p) = (preferred..=last).find(|p| port_is_free(*p)) {
+        return p;
+    }
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .unwrap_or(preferred)
+}
+
+/// 固定埠：WebView2 的 localStorage／IndexedDB 跟著 origin（含埠）走，
+/// 以前每次啟動隨機埠，色調、對話、欄寬每次重開都歸零。
+/// 現在 config.json 的 desktop_port（預設 8710）優先，被佔往上找，找到的寫回去，
+/// 下次就直接用同一個——origin 穩定。
+fn resolve_port(app: &AppHandle) -> u16 {
+    let path = config_file(app);
+    let cfg = path.as_deref().and_then(read_config);
+    let preferred = cfg
+        .as_ref()
+        .and_then(|c| c.get("desktop_port"))
+        .and_then(|v| v.as_u64())
+        .filter(|p| (1024..=65535).contains(p))
+        .map(|p| p as u16)
+        .unwrap_or(DEFAULT_PORT);
+    let port = pick_port(preferred);
+    if let (Some(path), Some(mut cfg)) = (path, cfg) {
+        let stored = cfg.get("desktop_port").and_then(|v| v.as_u64());
+        if stored != Some(u64::from(port)) {
+            cfg.insert("desktop_port".into(), serde_json::Value::from(port));
+            if let Err(e) = write_config(&path, &cfg) {
+                eprintln!("[distil] desktop_port 寫回 config.json 失敗：{e}");
+            }
+        }
+    }
+    port
+}
+
+// ── 後端進程 ─────────────────────────────────────────────────────────────────
+
+/// 極簡 HTTP GET /health：不拉 reqwest 依賴，每 400ms 試一次。
 fn wait_health(port: u16, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -47,7 +136,7 @@ fn wait_health(port: u16, timeout: Duration) -> bool {
 
 /// 後端執行檔位置：resources/backend/（onedir 內容直接進來）或
 /// resources/backend/ainote-backend/（整個資料夾被複製進來）都找得到。
-fn backend_exe(resource_dir: &PathBuf) -> Option<PathBuf> {
+fn backend_exe(resource_dir: &Path) -> Option<PathBuf> {
     let name = if cfg!(windows) { "ainote-backend.exe" } else { "ainote-backend" };
     for candidate in [
         resource_dir.join("backend").join(name),
@@ -60,7 +149,7 @@ fn backend_exe(resource_dir: &PathBuf) -> Option<PathBuf> {
     None
 }
 
-fn spawn_backend(exe: &PathBuf, port: u16) -> std::io::Result<Child> {
+fn spawn_backend(exe: &Path, port: u16) -> std::io::Result<Child> {
     // macOS/Linux：資源複製可能掉執行位元，先補回
     #[cfg(unix)]
     {
@@ -136,6 +225,114 @@ fn show_error_and_exit(app: &AppHandle, message: &str) {
     app.exit(1);
 }
 
+// ── 文字大小跟系統（Windows）────────────────────────────────────────────────
+
+/// Windows「設定 → 協助工具 → 文字大小」：UISettings.TextScaleFactor 讀的就是這個
+/// 登錄值（100–225，百分比）。走 registry 不拉 windows crate，省一大包編譯。
+/// Mac 沒有對應的系統文字縮放，回 1.0 略過。
+#[cfg(windows)]
+fn system_text_scale() -> f64 {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Microsoft\\Accessibility")
+        .and_then(|key| key.get_value::<u32, _>("TextScaleFactor"))
+        .map(|pct| f64::from(pct.clamp(100, 225)) / 100.0)
+        .unwrap_or(1.0)
+}
+
+#[cfg(not(windows))]
+fn system_text_scale() -> f64 {
+    1.0
+}
+
+/// 套到整個 WebView 的 zoom：前端大半文字用 Tailwind 的 px 類別，光改 html font-size 動不了，
+/// zoom 才能讓系統「文字大小」真的生效。同時把倍率寫進 CSS 變數，之後 tokens 改 rem 時
+/// 可以改成只放大文字。Ctrl+加減已關掉，不會跟使用者手動縮放疊兩套。
+fn apply_text_scale(win: &WebviewWindow) {
+    #[allow(unused_mut)]
+    let mut scale = system_text_scale();
+    // 開發用：debug build 設 SUNJI_TEXT_SCALE=1.25 模擬系統文字大小，不必真的去改協助工具設定
+    #[cfg(debug_assertions)]
+    if let Some(v) = std::env::var("SUNJI_TEXT_SCALE").ok().and_then(|v| v.parse::<f64>().ok()) {
+        scale = v.clamp(1.0, 2.25);
+    }
+    let _ = win.set_zoom(scale);
+    let _ = win.eval(&format!(
+        "document.documentElement.style.setProperty('--sys-text-scale','{scale}')"
+    ));
+}
+
+// ── 主視窗 ───────────────────────────────────────────────────────────────────
+
+/// 記住的位置不在任何螢幕上（拔掉外接螢幕）就拉回置中。
+/// window-state 外掛本身遇到「存的螢幕不存在」會不還原位置，這裡再補一道：
+/// 標題列（上緣 48 px）至少要有一部分落在某個螢幕的工作區，否則抓不到視窗。
+fn ensure_on_screen(win: &WebviewWindow) {
+    let (Ok(pos), Ok(size), Ok(monitors)) =
+        (win.outer_position(), win.outer_size(), win.available_monitors())
+    else {
+        return;
+    };
+    if monitors.is_empty() {
+        return;
+    }
+    let on_screen = monitors.iter().any(|m| {
+        let area = m.work_area();
+        let (mx, my) = (area.position.x, area.position.y);
+        let (mw, mh) = (area.size.width as i32, area.size.height as i32);
+        let title_bottom = pos.y + 48;
+        pos.x < mx + mw && pos.x + size.width as i32 > mx && pos.y < my + mh && title_bottom > my
+    });
+    if !on_screen {
+        let _ = win.center();
+    }
+}
+
+/// 頁面載完才亮：先套文字縮放，再 show，最後關 splash。重複呼叫安全。
+fn reveal_main(win: &WebviewWindow) {
+    apply_text_scale(win);
+    if !win.is_visible().unwrap_or(true) {
+        ensure_on_screen(win);
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+    if let Some(splash) = win.app_handle().get_webview_window("splash") {
+        let _ = splash.close();
+    }
+}
+
+fn open_main_window(handle: &AppHandle, url: tauri::Url) -> tauri::Result<WebviewWindow> {
+    let win = tauri::WebviewWindowBuilder::new(handle, "main", tauri::WebviewUrl::External(url))
+        .title("筍記")
+        .inner_size(1360.0, 880.0)
+        .min_inner_size(480.0, 560.0)
+        .center()
+        // 先藏著：WebView2 建好到第一次繪製之間是一片白，夜筍使用者會先被閃一下
+        .visible(false)
+        // Ctrl+加減、Ctrl+滾輪縮放整個介面關掉：文字大小已跟系統，不疊兩套縮放
+        .zoom_hotkeys_enabled(false)
+        // Windows 上 Tauri 自己的拖放處理器會先接走 OLE 拖放，HTML5 的 drop 事件收不到
+        // files（Tauri 原始碼註解明講：要用 HTML5 拖放就得關掉它）。前端（Capture、
+        // ImportPanel）只寫 HTML5 drop，所以關掉。2026-11-01 沒能在自動化環境裡做真的
+        // OS 拖檔（檔案總管不給拖），待多米在發行版實機拖一次。
+        .disable_drag_drop_handler()
+        .on_page_load(|win, payload| {
+            if let PageLoadEvent::Finished = payload.event() {
+                reveal_main(&win);
+            }
+        })
+        .build()?;
+
+    // 保險絲：前端 JS 炸掉、Finished 永遠不來時，也不能讓使用者面對一個沒視窗的 app
+    let fallback = win.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(REVEAL_FALLBACK);
+        reveal_main(&fallback);
+    });
+    Ok(win)
+}
+
 fn main() {
     tauri::Builder::default()
         // 防雙開：首次啟動等防毒掃描 10-30 秒，使用者常不耐煩再點一次圖示 →
@@ -150,16 +347,37 @@ fn main() {
                 }
             }
         }))
+        // 視窗位置、大小、最大化記憶（存在 app config 目錄的 .window-state.json）。
+        // 不記 VISIBLE：顯示時機由 reveal_main 控制。splash 固定置中，不記。
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .with_denylist(&["splash"])
+                .build(),
+        )
         .setup(|app| {
             let handle = app.handle().clone();
             let resource_dir = app.path().resource_dir().expect("找不到資源目錄");
 
             std::thread::spawn(move || {
+                // 開發用：debug build 設 SUNJI_DEV_URL（例如 http://localhost:3200）
+                // 就不 spawn 後端，直接把殼開到跑著的 dev server 上，驗殼層行為不用先打包。
+                #[cfg(debug_assertions)]
+                if let Ok(dev_url) = std::env::var("SUNJI_DEV_URL") {
+                    if let Ok(url) = dev_url.parse::<tauri::Url>() {
+                        eprintln!("[distil] dev 模式：不啟動後端，主視窗指向 {url}");
+                        if open_main_window(&handle, url).is_err() {
+                            show_error_and_exit(&handle, "無法建立主視窗。");
+                        }
+                        return;
+                    }
+                }
+
                 let Some(exe) = backend_exe(&resource_dir) else {
                     show_error_and_exit(&handle, "安裝不完整：找不到後端程式（backend/ainote-backend）。請重新安裝。");
                     return;
                 };
-                let port = pick_port();
+                let port = resolve_port(&handle);
                 let child = match spawn_backend(&exe, port) {
                     Ok(c) => c,
                     Err(e) => {
@@ -176,28 +394,26 @@ fn main() {
                 }
 
                 let url: tauri::Url = format!("http://127.0.0.1:{port}/").parse().unwrap();
-                let main_win = tauri::WebviewWindowBuilder::new(&handle, "main", tauri::WebviewUrl::External(url))
-                    .title("筍記")
-                    .inner_size(1360.0, 880.0)
-                    .min_inner_size(480.0, 560.0)
-                    .center()
-                    .build();
-                if main_win.is_err() {
+                if open_main_window(&handle, url).is_err() {
                     kill_backend(&handle);
                     show_error_and_exit(&handle, "無法建立主視窗。");
-                    return;
-                }
-                if let Some(splash) = handle.get_webview_window("splash") {
-                    let _ = splash.close();
                 }
             });
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "main" {
-                if let WindowEvent::Destroyed = event {
-                    kill_backend(&window.app_handle());
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                WindowEvent::Destroyed => kill_backend(window.app_handle()),
+                // 使用者在系統設定改了文字大小再切回來：重讀一次
+                WindowEvent::Focused(true) => {
+                    if let Some(win) = window.app_handle().get_webview_window("main") {
+                        apply_text_scale(&win);
+                    }
                 }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())

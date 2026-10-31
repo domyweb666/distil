@@ -421,7 +421,23 @@ export const api = {
         api_model?: string;
         draft_word_target_min?: number;
         draft_word_target_max?: number;
+        ui_theme?: "system" | "light" | "dark";
       }>("/api/v1/settings"),
+    /** 色調單欄更新：後端 payload 其他欄位都是「沒送就不動」，只送這一欄不會洗掉別的設定 */
+    setTheme: (ui_theme: "system" | "light" | "dark") =>
+      fetchAPI<{ ui_theme: string }>("/api/v1/settings", { method: "POST", body: JSON.stringify({ ui_theme }) }),
+  },
+  chat: {
+    /** 問問的對話歷史（存後端 SQLite；桌面版 localStorage 跟埠走，不能當儲存處） */
+    listConversations: () => fetchAPI<ChatConversationRecord[]>("/api/v1/chat/conversations"),
+    saveConversation: (id: string, body: { title: string; messages: ChatConversationRecord["messages"]; updated_at: string }) =>
+      fetch(`${API_BASE}/api/v1/chat/conversations/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    deleteConversation: (id: string) =>
+      fetch(`${API_BASE}/api/v1/chat/conversations/${id}`, { method: "DELETE" }),
   },
   search: {
     query: (q: string) => fetchAPI<Note[]>(`/api/v1/search?q=${encodeURIComponent(q)}`),
@@ -474,6 +490,18 @@ export const api = {
     markRead: (id: string) =>
       fetch(`${API_BASE}/api/v1/notifications/${id}/read`, { method: "POST" }),
   },
+};
+
+export type ChatConversationRecord = {
+  id: string;
+  title: string;
+  messages: {
+    role: "user" | "assistant";
+    content: string;
+    referencedNotes?: { id: string; title: string | null }[];
+    error?: boolean;
+  }[];
+  updated_at: string;
 };
 
 export type Note = {

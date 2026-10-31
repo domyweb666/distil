@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { api, API_PUBLIC_BASE, type Note } from "@/lib/api";
+import { api, API_PUBLIC_BASE, type Note, type ChatConversationRecord } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { chatMarkdownToHtml } from "@/lib/chatMarkdown";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
@@ -28,23 +28,33 @@ interface Conversation {
   updatedAt: string;
 }
 
-// ─── localStorage helpers ────────────────────────────────────────────────────
+// ─── 儲存：後端 SQLite（/api/v1/chat/conversations）────────────────────────
+//
+// 以前存 localStorage：桌面版 WebView2 的 localStorage 跟著 origin（含埠）走，殼層每次
+// 啟動隨機埠，對話每次重開都歸零。現在後端存；舊 localStorage 裡還有的對話第一次進頁
+// 會搬過去，搬完就把舊 key 刪掉。
 
-const STORE_KEY = "seednote-conversations-v2";
+const LEGACY_STORE_KEY = "seednote-conversations-v2";
 
-function loadConversations(): Conversation[] {
+function loadLegacyConversations(): Conversation[] {
   if (typeof window === "undefined") return [];
   try {
-    const list: Conversation[] = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]");
-    // 空殼對話（進頁自動建立但一句都沒問）不算歷史，載入時順手清掉
-    return list.filter((c) => (c.messages?.length ?? 0) > 0);
+    const list: Conversation[] = JSON.parse(localStorage.getItem(LEGACY_STORE_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((c) => (c.messages?.length ?? 0) > 0) : [];
   } catch { return []; }
 }
 
-function saveConversations(convs: Conversation[]) {
-  if (typeof window === "undefined") return;
-  // 只存真的對話：沒送出過訊息的空對話不落地，歷史列才不會被「新對話」空殼塞滿
-  localStorage.setItem(STORE_KEY, JSON.stringify(convs.filter((c) => c.messages.length > 0).slice(0, 80)));
+function fromRecord(r: ChatConversationRecord): Conversation {
+  return { id: r.id, title: r.title, messages: r.messages, updatedAt: r.updated_at };
+}
+
+function persistConversation(c: Conversation) {
+  // 串流中的暫態不落地（後端也會濾掉 streaming）；空殼對話後端視同刪除
+  return api.chat.saveConversation(c.id, {
+    title: c.title,
+    messages: c.messages.filter((m) => !m.streaming),
+    updated_at: c.updatedAt,
+  });
 }
 
 function newConv(): Conversation {
@@ -66,14 +76,12 @@ function ChatPageInner() {
   const searchParams = useSearchParams();
   const initQ = searchParams.get("q") ?? "";
 
-  const [convs, setConvs] = useState<Conversation[]>(() => {
-    const stored = loadConversations();
-    return stored.length > 0 ? stored : [newConv()];
-  });
-  const [activeId, setActiveId] = useState<string>(() => {
-    const stored = loadConversations();
-    return stored.length > 0 ? stored[0].id : convs[0]?.id ?? "";
-  });
+  const [convs, setConvs] = useState<Conversation[]>(() => [newConv()]);
+  const [activeId, setActiveId] = useState<string>(() => convs[0]?.id ?? "");
+  // 後端歷史還沒回來前不要把空殼對話存回去
+  const [loaded, setLoaded] = useState(false);
+  // 每段對話上次存成功的樣子（物件參考）：convs 變了只存真的變過的那幾段
+  const savedRef = useRef<Map<string, Conversation>>(new Map());
   const [input, setInput] = useState(initQ);
   const [streaming, setStreaming] = useState(false);
   const [previewNote, setPreviewNote] = useState<Note | null>(null);
@@ -135,8 +143,49 @@ function ChatPageInner() {
   const active = convs.find((c) => c.id === activeId) ?? convs[0];
   const messages = active?.messages ?? [];
 
-  // persist whenever convs changes
-  useEffect(() => { saveConversations(convs); }, [convs]);
+  // 進頁：讀後端歷史；舊 localStorage 有東西就搬過去（只搬一次）
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let remote: Conversation[] = [];
+      try {
+        remote = (await api.chat.listConversations()).map(fromRecord);
+      } catch {
+        // 後端沒醒：維持單一新對話，之後送出的訊息會在重試時存進去
+      }
+      const legacy = loadLegacyConversations().filter((c) => !remote.some((r) => r.id === c.id));
+      if (legacy.length > 0) {
+        await Promise.allSettled(legacy.map(persistConversation));
+        try { localStorage.removeItem(LEGACY_STORE_KEY); } catch { /* noop */ }
+      }
+      if (cancelled) return;
+      const all = [...remote, ...legacy].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 80);
+      for (const c of all) savedRef.current.set(c.id, c);
+      if (all.length > 0 && !initQ) {
+        setConvs(all);
+        setActiveId(all[0].id);
+      } else if (all.length > 0) {
+        // 帶 ?q= 進來：保留自動建立的新對話在最前面
+        setConvs((prev) => [...prev, ...all]);
+      }
+      setLoaded(true);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 存檔：對話變了（且不在串流中）就把變過的那幾段 PUT 回後端，停 600ms 才送
+  useEffect(() => {
+    if (!loaded || streaming) return;
+    const t = window.setTimeout(() => {
+      for (const c of convs) {
+        if (c.messages.length === 0 || savedRef.current.get(c.id) === c) continue;
+        savedRef.current.set(c.id, c);
+        persistConversation(c).catch(() => savedRef.current.delete(c.id));
+      }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [convs, loaded, streaming]);
 
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current) {
@@ -352,6 +401,8 @@ function ChatPageInner() {
                         });
                         const remaining = convs.filter((x) => x.id !== c.id);
                         setActiveId(remaining[0]?.id ?? fresh.id);
+                        savedRef.current.delete(c.id);
+                        api.chat.deleteConversation(c.id).catch(() => { /* 後端沒醒：下次列表還會看到，再刪一次 */ });
                       }}
                       aria-label="刪除這段對話" className="opacity-40 hover:opacity-100 focus-visible:opacity-100 w-6 h-6 flex items-center justify-center rounded"
                       style={{ color: "var(--ink-4)" }}
