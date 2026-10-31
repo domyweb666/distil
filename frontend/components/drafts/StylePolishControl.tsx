@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
+import { useEscape } from "@/lib/escapeStack";
 
 const LAST_STYLE_KEY = "distil.lastStyleId";
 
@@ -33,6 +34,7 @@ export function StylePolishControl({
 }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEscape(menuOpen, () => setMenuOpen(false));
   const [progress, setProgress] = useState(0);
   const [remainSec, setRemainSec] = useState(0);
   const initedRef = useRef(false);
@@ -91,7 +93,8 @@ export function StylePolishControl({
   return (
     <div className="relative shrink-0 flex items-center">
       {menuOpen && (
-        <div className="fixed inset-0 z-[19]" onClick={() => setMenuOpen(false)} />
+        // 點外面關：透明一層墊在選單底下，走 z 階梯的下拉那級，不再自己挑 19／20（審查 C6）
+        <div className="fixed inset-0" style={{ zIndex: "calc(var(--z-dropdown) - 1)" }} onClick={() => setMenuOpen(false)} />
       )}
 
       <div
@@ -141,8 +144,8 @@ export function StylePolishControl({
       {/* 下拉選單 */}
       {menuOpen && (
         <div
-          className="absolute right-0 top-full mt-1 paper rounded-xl py-1 z-20"
-          style={{ width: 240, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
+          className="absolute right-0 top-full mt-1 paper rounded-xl py-1"
+          style={{ zIndex: "var(--z-dropdown)", width: 240, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
         >
           {usable.length === 0 ? (
             <div className="px-3 py-3 text-[12px] leading-relaxed" style={{ color: "var(--ink-3)" }}>

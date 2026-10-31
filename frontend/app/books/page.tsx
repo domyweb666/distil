@@ -13,6 +13,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Book, type BookChapterItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { Icon } from "@/components/ui/Icon";
+import { Dialog } from "@/components/ui/Dialog";
+import { InlineEdit } from "@/components/ui/InlineEdit";
+import { ask } from "@/lib/confirm";
+import { deferDelete } from "@/lib/deferredDelete";
 
 const STATUS_LABEL: Record<string, string> = {
   outline_generating: "編目錄中⋯",
@@ -31,6 +35,8 @@ export default function BooksPage() {
   const qc = useQueryClient();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // 按了刪除、還在 6 秒復原窗口裡的書：先從清單藏起來
+  const [hiddenBookIds, setHiddenBookIds] = useState<Set<string>>(new Set());
 
   const showToast = useCallback((msg: string) => {
     // 書的訊息多半是「開始生成，幾分鐘後通知」這種要讀的，給 5 秒
@@ -109,13 +115,21 @@ export default function BooksPage() {
     onError: (e) => showToast(e instanceof Error ? e.message : "全書生成啟動失敗"),
   });
 
-  const { mutate: deleteBook } = useMutation({
-    mutationFn: (id: string) => api.books.delete(id),
-    onSuccess: () => {
-      setActiveId(null);
-      qc.invalidateQueries({ queryKey: ["books"] });
-    },
-  });
+  // 延後刪＋復原（審查 #30）：以前是 window.confirm 確定就直接刪
+  const requestDeleteBook = (b: Book) => {
+    deferDelete({
+      message: `已刪除《${b.title || "未命名書"}》`,
+      hide: () => {
+        setHiddenBookIds((h) => new Set([...Array.from(h), b.id]));
+        setActiveId((cur) => (cur === b.id ? null : cur));
+      },
+      restore: () => {
+        setHiddenBookIds((h) => { const n = new Set(h); n.delete(b.id); return n; });
+        setActiveId(b.id);
+      },
+      commit: () => api.books.delete(b.id).then(() => qc.invalidateQueries({ queryKey: ["books"] })),
+    });
+  };
 
   const { mutate: regenerateOutline } = useMutation({
     mutationFn: () => api.books.regenerateOutline(activeId!),
@@ -144,7 +158,7 @@ export default function BooksPage() {
           </button>
         </div>
 
-        {(books ?? []).length === 0 && (
+        {(books ?? []).filter((b) => !hiddenBookIds.has(b.id)).length === 0 && (
           <div className="px-2 py-8 text-[12.5px] leading-relaxed" style={{ color: "var(--ink-3)" }}>
             還沒有書。按「新書」選一個領域，AI 會把該領域的文章編排成一本書的目錄，
             你調整後再逐章生成。
@@ -152,7 +166,7 @@ export default function BooksPage() {
         )}
 
         <div className="flex flex-col gap-2">
-          {(books ?? []).map((b) => (
+          {(books ?? []).filter((b) => !hiddenBookIds.has(b.id)).map((b) => (
             <button
               key={b.id}
               onClick={() => setActiveId(b.id)}
@@ -177,7 +191,7 @@ export default function BooksPage() {
 
       {/* 書詳情 */}
       <div className="flex-1 min-w-0 h-full overflow-y-auto">
-        {!book ? (
+        {!book || hiddenBookIds.has(book.id) ? (
           <div className="h-full flex items-center justify-center text-[13px]" style={{ color: "var(--ink-4)" }}>
             選一本書，或按「新書」開始
           </div>
@@ -186,26 +200,30 @@ export default function BooksPage() {
             book={book}
             busy={busy}
             onGenerate={(cid) => generateChapter(cid)}
-            onWriteAll={() => {
+            onWriteAll={async () => {
               const pending = book.chapters.filter((c) => !c.content).length;
               if (pending === 0) { showToast("所有章節都已生成"); return; }
-              if (window.confirm(`還有 ${pending} 章未生成，會依序全部寫完（統整章壓最後），估 ${pending * 5}–${pending * 8} 分鐘。開始？`)) {
+              if (await ask({
+                title: `把剩下 ${pending} 章全部寫完？`,
+                body: `一章一章依序寫，統整章壓最後，估 ${pending * 5}–${pending * 8} 分鐘。每章寫好都會通知，可以先去做別的事。`,
+                confirmLabel: "開始寫",
+              })) {
                 writeAll();
               }
             }}
             onChanged={refetchBook}
-            onRegenerate={() => {
+            onRegenerate={async () => {
               const generated = book.chapters.filter((c) => c.content).length;
-              const warn = generated > 0 ? `已生成的 ${generated} 章內容會被清掉，` : "";
-              if (window.confirm(`重編目錄會重跑架構師（每次編排都不同），${warn}現有章節安排會整份換新。確定？`)) {
+              if (await ask({
+                title: "重編目錄？",
+                body: (generated > 0 ? `已經寫好的 ${generated} 章會被清掉。` : "") + "架構師會重新排一份章節，每次排的都不一樣。",
+                confirmLabel: "重編",
+                danger: generated > 0,
+              })) {
                 regenerateOutline();
               }
             }}
-            onDelete={() => {
-              if (window.confirm(`確定刪除《${book.title || "未命名書"}》？章節內容會一併刪除（來源文章不受影響）`)) {
-                deleteBook(book.id);
-              }
-            }}
+            onDelete={() => requestDeleteBook(book)}
             showToast={showToast}
           />
         )}
@@ -213,8 +231,7 @@ export default function BooksPage() {
 
       {/* 選領域 */}
       {pickerOpen && (
-        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center" style={{ background: "rgba(0,0,0,0.35)" }} onClick={() => setPickerOpen(false)}>
-          <div className="paper rounded-2xl w-full max-w-md max-h-[70vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <Dialog onClose={() => setPickerOpen(false)} label="把哪個領域編成書" className="paper rounded-2xl w-full max-w-md max-h-[70vh] flex flex-col">
             <div className="px-5 py-4 hairline-b">
               <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>把哪個領域編成書？</div>
               <div className="text-[11.5px] mt-1" style={{ color: "var(--ink-3)" }}>
@@ -235,10 +252,12 @@ export default function BooksPage() {
                     <button
                       key={d.domain_idx}
                       disabled={creating}
-                      onClick={() => {
-                        if (booked && !window.confirm(
-                          `「${d.name}」已經編過《${d.book_title || "未命名書"}》了，還要再編一本新的嗎？（原本那本不受影響）`
-                        )) return;
+                      onClick={async () => {
+                        if (booked && !(await ask({
+                          title: `「${d.name}」已經編過一本了`,
+                          body: `已經有《${d.book_title || "未命名書"}》。再編一本新的，原本那本不受影響。`,
+                          confirmLabel: "再編一本",
+                        }))) return;
                         createBook(d.domain_idx);
                       }}
                       className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-left ui-hover"
@@ -258,8 +277,7 @@ export default function BooksPage() {
                 })
               )}
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
     </main>
@@ -279,7 +297,11 @@ function BookDetail({
   showToast: (msg: string) => void;
 }) {
   const [openChapter, setOpenChapter] = useState<string | null>(null);
-  const chapters = useMemo(() => [...book.chapters].sort((a, b) => a.position - b.position), [book.chapters]);
+  const [hiddenChapterIds, setHiddenChapterIds] = useState<Set<string>>(new Set());
+  const chapters = useMemo(
+    () => [...book.chapters].filter((c) => !hiddenChapterIds.has(c.id)).sort((a, b) => a.position - b.position),
+    [book.chapters, hiddenChapterIds],
+  );
 
   const move = async (ch: BookChapterItem, dir: -1 | 1) => {
     const idx = chapters.findIndex((c) => c.id === ch.id);
@@ -295,9 +317,7 @@ function BookDetail({
     }
   };
 
-  const renameChapter = async (ch: BookChapterItem) => {
-    const title = window.prompt("章名", ch.title ?? "");
-    if (title === null) return;
+  const renameChapter = async (ch: BookChapterItem, title: string) => {
     try {
       await api.books.updateChapter(book.id, ch.id, { title });
       onChanged();
@@ -306,19 +326,16 @@ function BookDetail({
     }
   };
 
-  const removeChapter = async (ch: BookChapterItem) => {
-    if (!window.confirm(`刪除「${ch.title || "未命名章"}」？`)) return;
-    try {
-      await api.books.deleteChapter(book.id, ch.id);
-      onChanged();
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : "刪章失敗");
-    }
+  const removeChapter = (ch: BookChapterItem) => {
+    deferDelete({
+      message: `已刪除「${ch.title || "未命名章"}」`,
+      hide: () => setHiddenChapterIds((h) => new Set([...Array.from(h), ch.id])),
+      restore: () => setHiddenChapterIds((h) => { const n = new Set(h); n.delete(ch.id); return n; }),
+      commit: () => api.books.deleteChapter(book.id, ch.id).then(onChanged),
+    });
   };
 
-  const renameBook = async () => {
-    const title = window.prompt("書名", book.title ?? "");
-    if (title === null || !title.trim()) return;
+  const renameBook = async (title: string) => {
     try {
       await api.books.update(book.id, { title });
       onChanged();
@@ -363,13 +380,8 @@ function BookDetail({
       {/* 書頭：窄視窗時按鈕列換到下一行，標題不被擠成一條 */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-[240px]">
-          <h2
-            className="font-semibold cursor-pointer hover:opacity-70"
-            style={{ fontSize: "var(--fs-xl)", color: "var(--ink)" }}
-            title="點擊改書名"
-            onClick={renameBook}
-          >
-            {book.title || "（未命名書）"}
+          <h2 className="font-semibold m-0" style={{ fontSize: "var(--fs-xl)", color: "var(--ink)" }}>
+            <InlineEdit value={book.title ?? ""} placeholder="（未命名書）" label="書名" onSave={renameBook} />
           </h2>
           {book.thesis && (
             <div className="mt-1.5 text-[13px] leading-relaxed" style={{ color: "var(--ink-2)" }}>{book.thesis}</div>
@@ -453,14 +465,14 @@ function BookDetail({
                   第 {ch.position} 章
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div
-                    className="font-medium text-[13.5px] truncate cursor-pointer hover:opacity-70"
+                  <InlineEdit
+                    value={ch.title ?? ""}
+                    placeholder="（未命名章）"
+                    label="章名"
+                    onSave={(t) => renameChapter(ch, t)}
+                    className="font-medium text-[13.5px] block"
                     style={{ color: "var(--ink)" }}
-                    title="點擊改章名"
-                    onClick={() => renameChapter(ch)}
-                  >
-                    {ch.title || "（未命名章）"}
-                  </div>
+                  />
                   {ch.goal && (
                     <div className="text-[11.5px] mt-0.5 truncate" style={{ color: "var(--ink-3)" }}>{ch.goal}</div>
                   )}

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useEscape } from "@/lib/escapeStack";
 import { useModKey } from "@/lib/kbd";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { Dialog } from "@/components/ui/Dialog";
 
 // 真的最近搜尋（localStorage），取代原本寫死的假資料
 const RECENT_KEY = "distil-recent-searches";
@@ -54,20 +54,30 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const [q, setQ] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  // ↑↓ 移動的是哪一筆結果（審查 #31）；Enter 開這一筆
+  const [activeIdx, setActiveIdx] = useState(0);
 
-  // Fetch for live results when there's a query
+  // 打字停 200 ms 才查（審查 #31）：以前每個字元打一次 /search
+  const [debouncedQ, setDebouncedQ] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQ(q), 200);
+    return () => window.clearTimeout(t);
+  }, [q]);
+
   const { data: notesData } = useQuery({
-    queryKey: ["search-notes", q],
-    queryFn: () => api.search.query(q),
-    enabled: open && q.trim().length >= 2,
+    queryKey: ["search-notes", debouncedQ],
+    queryFn: () => api.search.query(debouncedQ),
+    enabled: open && debouncedQ.trim().length >= 2,
     staleTime: 15_000,
+    placeholderData: (prev) => prev,
   });
 
   const { data: draftsData } = useQuery({
-    queryKey: ["search-drafts", q],
+    queryKey: ["search-drafts"],
     queryFn: () => api.drafts.listAll("article"),
-    enabled: open && q.trim().length >= 2,
+    enabled: open && debouncedQ.trim().length >= 2,
     staleTime: 60_000,
   });
 
@@ -84,7 +94,6 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     setQ("");
   }, [onClose]);
 
-  useEscape(open, close);
 
   const go = useCallback(
     (href: string) => {
@@ -124,32 +133,56 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
         )
         .slice(0, 4);
   const total = notes.length + drafts.length;
+  // 結果依畫面順序排成一條，↑↓ 在這條上走
+  const hrefs = [
+    ...notes.map((n) => `/notes?id=${n.id}`),
+    ...drafts.map((d) => `/drafts#${d.id}`),
+  ];
+  const active = Math.min(activeIdx, Math.max(0, hrefs.length - 1));
+
+  const onInputKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || hrefs.length === 0) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = (active + (e.key === "ArrowDown" ? 1 : -1) + hrefs.length) % hrefs.length;
+      setActiveIdx(next);
+      listRef.current?.querySelector(`#gs-opt-${next}`)?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      goResult(hrefs[active]);
+    }
+  };
 
   return (
-    <div
-      onClick={close}
-      className="fixed inset-0 flex items-start justify-center px-4"
-      style={{ background: "rgba(0,0,0,0.32)", zIndex: "var(--z-modal)", paddingTop: "12vh" }}
+    <Dialog
+      onClose={close}
+      label="搜尋"
+      placement="top"
+      initialFocusRef={inputRef}
+      scrimStyle={{ paddingTop: "12vh" }}
+      className="paper flex flex-col overflow-hidden"
+      style={{ width: "min(640px, 100%)", maxHeight: "70vh", boxShadow: "0 40px 100px -20px rgba(0,0,0,.4)" }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="paper flex flex-col overflow-hidden"
-        style={{ width: "min(640px, 100%)", maxHeight: "70vh", boxShadow: "0 40px 100px -20px rgba(0,0,0,.4)" }}
-      >
         {/* Input */}
         <div className="flex items-center gap-3 px-5 py-3.5 hairline-b">
           <Icon name="search" style={{ fontSize: 20, color: "var(--ink-3)" }} />
           <input
             ref={inputRef}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); setActiveIdx(0); }}
+            onKeyDown={onInputKey}
+            role="combobox"
+            aria-expanded={total > 0}
+            aria-controls="gs-results"
+            aria-activedescendant={total > 0 ? `gs-opt-${active}` : undefined}
+            aria-label="搜尋筆記或文章"
             placeholder="輸入名稱，快速開啟筆記或文章⋯"
             className="flex-1 bg-transparent text-[15px]"
           />
           <Kbd>ESC</Kbd>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto" ref={listRef} id="gs-results" role={query ? "listbox" : undefined}>
           {/* Empty state / quick actions */}
           {!query && (
             <div className="p-5">
@@ -219,11 +252,17 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               >
                 筆記 · {notes.length}
               </div>
-              {notes.map((n) => (
+              {notes.map((n, i) => (
                 <button
                   key={n.id}
+                  id={`gs-opt-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  tabIndex={-1}
                   onClick={() => goResult(`/notes?id=${n.id}`)}
-                  className="w-full text-left px-3 py-2.5 rounded-lg ui-hover block"
+                  onMouseMove={() => setActiveIdx(i)}
+                  className="w-full text-left px-3 py-2.5 rounded-lg block"
+                  style={{ background: i === active ? "var(--hover)" : undefined }}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
                     <span className="font-serif font-medium text-[14px] truncate">{n.title ?? "(無標題)"}</span>
@@ -243,11 +282,19 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               >
                 文章 · {drafts.length}
               </div>
-              {drafts.map((d) => (
+              {drafts.map((d, j) => {
+                const i = notes.length + j;
+                return (
                 <button
                   key={d.id}
+                  id={`gs-opt-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  tabIndex={-1}
                   onClick={() => goResult(`/drafts#${d.id}`)}
-                  className="w-full text-left px-3 py-2.5 rounded-lg ui-hover block"
+                  onMouseMove={() => setActiveIdx(i)}
+                  className="w-full text-left px-3 py-2.5 rounded-lg block"
+                  style={{ background: i === active ? "var(--hover)" : undefined }}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
                     <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ink-4)" }} />
@@ -255,7 +302,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                     <span className="chip ml-auto shrink-0">{d.status}</span>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -265,11 +313,12 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           className="px-4 py-2.5 hairline-t flex items-center gap-3 font-mono text-[10px]"
           style={{ color: "var(--ink-4)" }}
         >
+          <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 選擇</span>
+          <span className="flex items-center gap-1"><Kbd>Enter</Kbd> 開啟</span>
           <span className="flex items-center gap-1"><Kbd>ESC</Kbd> 關閉</span>
           <div className="flex-1" />
           <span>{mod}+K 喚出搜尋</span>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

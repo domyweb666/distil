@@ -347,7 +347,8 @@ function ChatPageInner() {
 
   return (
     <>
-    <div className="flex" style={{ height: "calc(100vh - 80px)", background: "var(--canvas)" }}>
+    {/* 撐滿視窗：以前扣 80 px，768 高的視窗底下空一條、輸入列懸在半空（審查 #33） */}
+    <div className="flex" style={{ height: "100vh", background: "var(--canvas)" }}>
 
       {/* ── Left sidebar ── */}
       <div

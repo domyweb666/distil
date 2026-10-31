@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { toast } from "@/lib/toast";
+import { deferDelete } from "@/lib/deferredDelete";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type WritingStyle } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -173,14 +174,23 @@ export default function WritingStylesPage() {
     return () => clearInterval(timer);
   }, [trainJobId, qc]);
 
-  const { mutate: deleteStyle } = useMutation({
-    mutationFn: (id: string) => api.writingStyles.delete(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["writing-styles"] });
-      setSelectedId(null);
-      loadedIdRef.current = null;
-    },
-  });
+  // 延後刪＋復原（審查 #30）：以前是原生 confirm 確定就直接刪
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const requestDeleteStyle = (s: WritingStyle) => {
+    deferDelete({
+      message: `已刪除風格「${s.name || "未命名"}」`,
+      hide: () => {
+        setHiddenIds((h) => new Set([...Array.from(h), s.id]));
+        setSelectedId(null);
+        loadedIdRef.current = null;
+      },
+      restore: () => {
+        setHiddenIds((h) => { const n = new Set(h); n.delete(s.id); return n; });
+        setSelectedId(s.id);
+      },
+      commit: () => api.writingStyles.delete(s.id).then(() => qc.invalidateQueries({ queryKey: ["writing-styles"] })),
+    });
+  };
 
   async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -190,7 +200,7 @@ export default function WritingStylesPage() {
     setSampleInput((prev) => (prev.trim() ? `${prev}\n\n---\n\n${text}` : text));
   }
 
-  const list = styles ?? [];
+  const list = (styles ?? []).filter((s) => !hiddenIds.has(s.id));
   const profile = selected?.style_profile ?? null;
   const readinessPct = Math.round(selected?.readiness ?? 0);
 
@@ -384,7 +394,7 @@ export default function WritingStylesPage() {
                 {/* 刪除 */}
                 <div className="flex">
                   <button
-                    onClick={() => { if (confirm(`刪除風格「${selected.name || "未命名"}」？`)) deleteStyle(selected.id); }}
+                    onClick={() => requestDeleteStyle(selected)}
                     className="btn shrink-0"
                     style={{ fontSize: 12, background: "transparent", color: "oklch(0.5 0.18 25)", border: "1px solid var(--line-2)" }}
                   >

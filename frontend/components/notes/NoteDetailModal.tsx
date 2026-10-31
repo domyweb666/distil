@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { useEscape } from "@/lib/escapeStack";
+import { Dialog } from "@/components/ui/Dialog";
+import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note, type NoteConnection } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -515,8 +516,6 @@ function NoteEditForm({
 
 // ─── NoteDetailModal (orchestrator) ──────────────────────────────────────────
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
-
 interface Props {
   note: Note;
   onClose: () => void;
@@ -532,7 +531,6 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
   const [expanded, setExpanded] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const tagInputRef = useRef<HTMLInputElement>(null);
-  const modalRef = useRef<HTMLElement>(null);
   const lastSavedRef = useRef(note.raw_content ?? "");
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [isRelinking, setIsRelinking] = useState(false);
@@ -594,37 +592,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     setReanalyzeTick(0);
   }, [note.id]);
 
-  // 進得去、出得來、回得去（W2-8 怎麼做八；審查 #46）：
-  // 開啟時記住是誰打開的，焦點放到面板裡第一個可操作項；關閉（卸載）時還回去。
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const first = modalRef.current?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? modalRef.current)?.focus();
-    return () => {
-      if (opener && document.contains(opener)) opener.focus();
-    };
-  }, []);
-
-  // Tab 在面板裡循環，不會跑到底下的頁面
-  const trapTab = (e: React.KeyboardEvent) => {
-    if (e.key !== "Tab" || !modalRef.current) return;
-    const nodes = Array.from(modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-      .filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
-    if (nodes.length === 0) { e.preventDefault(); return; }
-    const first = nodes[0];
-    const last = nodes[nodes.length - 1];
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || active === modalRef.current)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
-  };
-
-  // ESC 走全站堆疊（只關最上面那層）；body scroll lock
-  useEscape(true, onClose);
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, []);
+  // 焦點進出、Tab 循環、Escape、背景不捲動都交給 <Dialog>（審查 #46、C6）
 
   // ── Data queries ─────────────────────────────────────────────────────────
   const { data: connections } = useQuery({
@@ -682,13 +650,16 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       qc.invalidateQueries({ queryKey: ["notes"] });
       qc.invalidateQueries({ queryKey: ["note-tags", note.id] });
       if (!analysis_queued) {
-        alert("尚未設定 Anthropic API 金鑰（或金鑰為空白）。請至設定頁填寫後再按「重新分析」。");
+        toast("還沒設定 AI 引擎，這則沒辦法重新分析。", {
+          tone: "error",
+          action: { label: "去設定", run: () => { window.location.href = "/settings"; } },
+        });
         return;
       }
       setReanalyzeTick((t) => t + 1);
       setIsReanalyzing(true);
     },
-    onError: (e: Error) => alert(e.message || "重新分析失敗"),
+    onError: (e: Error) => toast(e.message || "重新分析失敗", { tone: "error" }),
   });
 
   const { mutate: normalizeText, isPending: normalizing } = useMutation({
@@ -699,13 +670,13 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       qc.invalidateQueries({ queryKey: ["notes"] });
       qc.invalidateQueries({ queryKey: ["note-tags", note.id] });
     },
-    onError: (e: Error) => alert(e.message || "清理失敗"),
+    onError: (e: Error) => toast(e.message || "清理失敗", { tone: "error" }),
   });
 
   const { mutate: relink, isPending: triggeringRelink } = useMutation({
     mutationFn: () => api.notes.relink(note.id),
     onSuccess: () => setIsRelinking(true),
-    onError: (e: Error) => alert(e.message || "重新連結失敗"),
+    onError: (e: Error) => toast(e.message || "重新連結失敗", { tone: "error" }),
   });
 
   const { mutate: deleteNote, isPending: deleting } = useMutation({
@@ -724,7 +695,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       qc.invalidateQueries({ queryKey: ["notes"] });
       setTagInput("");
     },
-    onError: (e: Error) => alert(e.message || "無法新增標籤"),
+    onError: (e: Error) => toast(e.message || "標籤沒加上去", { tone: "error" }),
   });
 
   const { mutate: removeTag } = useMutation({
@@ -733,7 +704,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       qc.invalidateQueries({ queryKey: ["note-tags", note.id] });
       qc.invalidateQueries({ queryKey: ["notes"] });
     },
-    onError: (e: Error) => alert(e.message || "無法移除標籤"),
+    onError: (e: Error) => toast(e.message || "標籤沒拿掉", { tone: "error" }),
   });
 
   const submitTag = useCallback(() => {
@@ -747,28 +718,19 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 flex items-center justify-center p-6"
-      style={{ background: "rgba(0,0,0,0.32)", zIndex: "var(--z-modal)" }}
-    >
-      <aside
-        ref={modalRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={note.title || "筆記"}
-        onKeyDown={trapTab}
-        onClick={(e) => e.stopPropagation()}
-        className="paper overflow-y-auto relative"
-        style={{ outline: "none",
+    <Dialog
+      onClose={onClose}
+      label={note.title || "筆記"}
+      scrimStyle={{ padding: 24 }}
+      className="paper overflow-y-auto relative"
+      style={{
           width: expanded ? "min(1100px, 96vw)" : "min(720px, 94vw)",
           height: expanded ? "96vh" : undefined,
           maxHeight: expanded ? "96vh" : "92vh",
           boxShadow: "0 40px 100px -20px rgba(0,0,0,.35)",
           transition: "width 0.18s ease, height 0.18s ease",
         }}
-      >
+    >
         {/* Header */}
         <div
           className="px-7 py-5 hairline-b flex items-center justify-between sticky top-0"
@@ -863,7 +825,6 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             onDelete={() => deleteNote()}
           />
         )}
-      </aside>
-    </div>
+    </Dialog>
   );
 }

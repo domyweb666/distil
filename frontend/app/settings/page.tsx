@@ -5,6 +5,7 @@ import Link from "next/link";
 import ImportPanel from "@/components/import/ImportPanel";
 import { Icon } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
+import { ask } from "@/lib/confirm";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
 
 /* ─── Design system ─────────────────────────────────────────── */
@@ -243,11 +244,12 @@ function BackupCard() {
   };
 
   const doImport = async (f: File) => {
-    const yes = window.confirm(
-      "匯入會用備份檔的內容蓋掉目前的筆記庫。\n\n" +
-      "系統會先把現況留一份在資料夾裡（ainote.pre-import.db），出錯救得回來。\n" +
-      "確定要匯入嗎？"
-    );
+    const yes = await ask({
+      title: "用備份檔蓋掉目前的筆記庫？",
+      body: "匯入前會先把現況留一份在資料夾裡（ainote.pre-import.db），出錯救得回來。",
+      confirmLabel: "匯入",
+      danger: true,
+    });
     if (!yes) return;
     setErr(""); setMsg(""); setImporting(true);
     try {
@@ -415,6 +417,42 @@ export default function SettingsPage() {
     api.settings.setTheme(t).catch(() => setThemeError("色調這次沒存到後端，下次打開可能跳回舊的。"));
   };
 
+  // 這頁要送出的欄位，跟 save() 的 body 是同一份
+  const formValues = {
+    anthropic_api_key: anthropicKey,
+    openai_api_key: openaiKey,
+    draft_word_target_min: wordMin,
+    draft_word_target_max: wordMax,
+    ai_mode: aiMode,
+    codex_model_low: codexModelLow,
+    codex_model_mid: codexModelMid,
+    codex_model_high: codexModelHigh,
+    api_protocol: apiProtocol,
+    api_base_url: apiBaseUrl,
+    api_model: apiModel,
+    api_advanced: apiAdvanced,
+    api_model_low: apiModelLow,
+    api_model_mid: apiModelMid,
+    api_model_high: apiModelHigh,
+  };
+  // 有沒有沒存的變更（審查 #37）：拿後端最後一次回來的值當基準，金鑰欄有字就算有變更
+  const dirty = !!settings && (
+    !!anthropicKey.trim() || !!openaiKey.trim() ||
+    wordMin !== (settings.draft_word_target_min ?? wordMin) ||
+    wordMax !== (settings.draft_word_target_max ?? wordMax) ||
+    aiMode !== (settings.ai_mode ?? aiMode) ||
+    codexModelLow !== (settings.codex_model_low ?? codexModelLow) ||
+    codexModelMid !== (settings.codex_model_mid ?? codexModelMid) ||
+    codexModelHigh !== (settings.codex_model_high ?? codexModelHigh) ||
+    apiProtocol !== (settings.api_protocol ?? apiProtocol) ||
+    apiBaseUrl !== (settings.api_base_url ?? apiBaseUrl) ||
+    apiModel !== (settings.api_model ?? apiModel) ||
+    apiAdvanced !== Boolean(settings.api_advanced) ||
+    apiModelLow !== (settings.api_model_low ?? apiModelLow) ||
+    apiModelMid !== (settings.api_model_mid ?? apiModelMid) ||
+    apiModelHigh !== (settings.api_model_high ?? apiModelHigh)
+  );
+
   const save = async () => {
     // 設定尚未成功載入就不准存：否則會把前端寫死的初始值 POST 回去、靜默蓋掉後端調校值
     // （含把省錢旗標翻成 false）。GET 逾時後按儲存就會踩到（2026-07-11）。
@@ -434,23 +472,7 @@ export default function SettingsPage() {
       const res = await fetchWithTimeout(`${API_BASE}/api/v1/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          anthropic_api_key: anthropicKey,
-          openai_api_key: openaiKey,
-          draft_word_target_min: wordMin,
-          draft_word_target_max: wordMax,
-          ai_mode: aiMode,
-          codex_model_low: codexModelLow,
-          codex_model_mid: codexModelMid,
-          codex_model_high: codexModelHigh,
-          api_protocol: apiProtocol,
-          api_base_url: apiBaseUrl,
-          api_model: apiModel,
-          api_advanced: apiAdvanced,
-          api_model_low: apiModelLow,
-          api_model_mid: apiModelMid,
-          api_model_high: apiModelHigh,
-        }),
+        body: JSON.stringify(formValues),
       });
       if (!res.ok) throw new Error(await parseErrorDetail(res));
       const updated: SettingsData = await res.json();
@@ -1171,25 +1193,9 @@ export default function SettingsPage() {
             })}
           </div>
           <p className="text-[12px] mt-3" style={{ color: "var(--ink-4)" }}>
-            長文更花時間、也更容易在額度見底時整篇報廢重生。改完按下方「儲存設定」，下次生成即生效。
+            長文更花時間、也更容易在額度見底時整篇報廢重生。改完按底下冒出來的「儲存設定」，下次生成就生效。
           </p>
         </div>
-      </SettingSection>
-
-      {/* ── 儲存 ── */}
-      <SettingSection title="">
-        {saveError && (
-          <p className="text-[13px] mb-3" style={{ color: "oklch(0.50 0.18 25)" }}>{saveError}</p>
-        )}
-        <button
-          onClick={() => save()}
-          disabled={saving || saved}
-          className="btn btn-ink w-full justify-center py-3"
-          style={{ opacity: saving ? 0.6 : 1 }}
-        >
-          <Icon name={saving ? "hourglass_top" : saved ? "check" : "save"} filled style={{ fontSize: 16 }} />
-          {saving ? "儲存中⋯" : saved ? "儲存成功" : "儲存設定"}
-        </button>
       </SettingSection>
 
       {/* ── 寫作風格 ── */}
@@ -1341,6 +1347,29 @@ export default function SettingsPage() {
           </a>
         </div>
       </SettingSection>
+
+      {/* ── 儲存列（審查 #37）：以前「儲存設定」埋在 3,700 px 長的頁面中段，改完找不到。
+             現在有沒存的變更才從底部冒出來，捲到哪都看得到；色調那種即時生效的不走這裡 ── */}
+      {(dirty || saving || saved || saveError) && (
+        <div
+          className="sticky bottom-4 mt-6 paper rounded-2xl px-5 py-3 flex items-center gap-3"
+          style={{ boxShadow: "0 8px 32px -8px rgba(0,0,0,.18)", zIndex: "var(--z-dropdown)" }}
+          role="status"
+        >
+          <span className="flex-1 text-[13px]" style={{ color: saveError ? "var(--warn)" : "var(--ink-2)" }}>
+            {saveError || (saving ? "儲存中⋯" : saved && !dirty ? "已儲存" : "有沒存的變更")}
+          </span>
+          <button
+            onClick={() => save()}
+            disabled={saving || !dirty}
+            className="btn btn-ink shrink-0"
+            style={{ opacity: saving || !dirty ? 0.5 : 1 }}
+          >
+            <Icon name={saving ? "hourglass_top" : saved && !dirty ? "check" : "save"} filled style={{ fontSize: 16 }} />
+            儲存設定
+          </button>
+        </div>
+      )}
     </div>
   );
 }

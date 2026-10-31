@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
+import { Dialog } from "@/components/ui/Dialog";
 
 export function StyleRefineDialog({
   open,
@@ -54,16 +55,13 @@ export function StyleRefineDialog({
   const untrained = (styles ?? []).filter((s) => s.name && !s.style_profile);
 
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-      style={{ background: "rgba(0,0,0,0.35)" }}
-      onClick={applying ? undefined : onClose}
+    <Dialog
+      onClose={onClose}
+      label="風格潤飾"
+      dismissible={!applying}
+      className="rounded-2xl w-full max-w-md flex flex-col"
+      style={{ background: "var(--paper)", border: "1px solid var(--line)", maxHeight: "80vh" }}
     >
-      <div
-        className="rounded-2xl w-full max-w-md flex flex-col"
-        style={{ background: "var(--paper)", border: "1px solid var(--line)", maxHeight: "80vh" }}
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
           <Icon name="brush" style={{ fontSize: 20, color: "var(--accent)" }} />
           <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>風格潤飾</div>
@@ -164,7 +162,6 @@ export function StyleRefineDialog({
             {applying ? "潤飾中⋯約 30–60 秒" : "用此風格重寫"}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

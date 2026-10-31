@@ -186,7 +186,8 @@ export function Capture({ onToast }: CaptureProps) {
         ...(dragging ? { outline: "2px dashed var(--accent)", outlineOffset: -6 } : {}),
       }}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-      onDragLeave={() => setDragging(false)}
+      // 游標滑過框裡的子元素也會觸發 dragleave；只有真的離開整個框才收虛線（審查 #50）
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);

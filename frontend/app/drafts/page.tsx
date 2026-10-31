@@ -25,6 +25,7 @@ import PlaceholderExt from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { ContextMenu } from "@/components/ui/ContextMenu";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -1400,11 +1401,7 @@ export default function DraftsPage() {
     >
       {/* Right-click context menu */}
       {ctxMenu && (
-        <div
-          className="fixed rounded-xl shadow-2xl py-1.5"
-          style={{ top: ctxMenu.y, left: ctxMenu.x, zIndex: "var(--z-menu)", background: "var(--paper)", border: "1px solid var(--line)", minWidth: 160 }}
-          onClick={(e) => e.stopPropagation()}
-        >
+        <ContextMenu x={ctxMenu.x} y={ctxMenu.y} onClose={() => setCtxMenu(null)}>
           <button
             className="w-full text-left px-4 py-2 text-[12.5px] ui-hover flex items-center gap-2"
             onClick={() => { setActiveId(ctxMenu.draft.id); setCtxMenu(null); }}
@@ -1425,7 +1422,7 @@ export default function DraftsPage() {
           >
             <Icon name="delete" style={{ fontSize: 14 }} />刪除文章
           </button>
-        </div>
+        </ContextMenu>
       )}
 
       {/* ── Left panel ── */}
@@ -1786,13 +1783,30 @@ export default function DraftsPage() {
                     suppressContentEditableWarning
                     className="font-bold mb-2"
                     style={{
-                      fontFamily: '"Noto Sans TC", ui-sans-serif, system-ui, sans-serif',
+                      fontFamily: 'var(--font-noto-sans-tc), "Noto Sans TC", ui-sans-serif, system-ui, sans-serif',
                       fontSize: 28,
                       lineHeight: 1.25,
                       letterSpacing: "-0.015em",
                       color: "var(--ink)",
                     }}
                     onInput={() => setDirty(true)}
+                    // 標題是一行：Enter 確定（失焦就存）、Escape 還原、貼上時把換行壓成空白（審查 #29）
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.currentTarget.textContent = activeTitle || "(無標題文章)";
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      const text = e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, " ");
+                      document.execCommand("insertText", false, text);
+                    }}
                     onBlur={(e) => {
                       if (!activeDraft) return;
                       const newTitle = e.currentTarget.textContent?.trim() ?? "";

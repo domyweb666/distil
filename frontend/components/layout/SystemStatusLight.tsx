@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_PUBLIC_BASE } from "@/lib/api";
+import { useEscape } from "@/lib/escapeStack";
 
 /** Sidebar 系統狀態燈：綠=正常消化中、黃=有東西暫停了（可一鍵恢復）、紅=後端沒回應。 */
 
@@ -59,6 +60,8 @@ export function SystemStatusLight() {
     return () => clearInterval(t);
   }, [refresh]);
 
+  useEscape(open, () => setOpen(false));
+
   // 點外面關閉
   useEffect(() => {
     if (!open) return;
@@ -113,8 +116,9 @@ export function SystemStatusLight() {
 
       {open && (
         <div
-          className="absolute left-[56px] bottom-0 w-[300px] rounded-2xl p-4 z-[100] paper"
-          style={{ border: "1px solid var(--line-2)", background: "var(--paper)", boxShadow: "0 8px 32px rgba(0,0,0,0.12)" }}
+          // 錨在側欄右緣外 8 px（側欄 56／220 兩種寬），以前固定 left 56，帶字側欄時壓在字上（審查 #36）
+          className="fixed left-[64px] nav:left-[228px] bottom-4 w-[300px] rounded-2xl p-4 paper"
+          style={{ zIndex: "var(--z-dropdown)", border: "1px solid var(--line-2)", background: "var(--paper)", boxShadow: "0 8px 32px rgba(0,0,0,0.12)" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <span style={{ width: 8, height: 8, borderRadius: "50%", background: DOT_COLOR[level] }} />

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftVersionItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { Icon } from "@/components/ui/Icon";
+import { Dialog } from "@/components/ui/Dialog";
 
 const TYPE_LABEL: Record<string, string> = {
   ai_generated: "AI 生成",
@@ -77,16 +78,13 @@ export function VersionHistoryDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-modal)] flex justify-end"
-      style={{ background: "rgba(0,0,0,0.35)" }}
-      onClick={onClose}
+    <Dialog
+      onClose={onClose}
+      label="版本歷史"
+      placement="right"
+      className="h-full w-full max-w-md flex flex-col"
+      style={{ background: "var(--paper)", borderLeft: "1px solid var(--line)" }}
     >
-      <div
-        className="h-full w-full max-w-md flex flex-col"
-        style={{ background: "var(--paper)", borderLeft: "1px solid var(--line)" }}
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
           <Icon name="history" style={{ fontSize: 20, color: "var(--accent)" }} />
           <div className="font-medium" style={{ fontSize: 15, color: "var(--ink)" }}>版本歷史</div>
@@ -180,7 +178,6 @@ export function VersionHistoryDialog({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
