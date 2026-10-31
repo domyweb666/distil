@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useMemo, useEffect, memo, type CSSProperties } from "react";
+import { toast } from "@/lib/toast";
 import { useEscape } from "@/lib/escapeStack";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Draft, type DraftListItem, type DraftType, type Note, type RelatedDraft, API_PUBLIC_BASE } from "@/lib/api";
@@ -746,19 +747,10 @@ export default function DraftsPage() {
   const [focusMode, setFocusMode] = useState(false);
   const [wordGoal, setWordGoal] = useState(0); // 0 = 關閉；其餘為目標字數
   const [dirty, setDirty] = useState(false);
-  const [genToast, setGenToast] = useState<string | null>(null);
-  // toast 附帶的一鍵動作（如風格潤飾後的「還原原文」）；每次新 toast 都會清掉舊動作，避免殘留
-  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
-  const toastTimerRef = useRef<number | undefined>(undefined);
+  // 這頁的訊息走全站 toast（審查 #60）；原本塞在左欄底的那塊拿掉。動作（如「還原原文」）跟著 toast 走
   const showToast = useCallback(
     (msg: string, action?: { label: string; run: () => void }, ms = 6000) => {
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      setGenToast(msg);
-      setToastAction(action ?? null);
-      toastTimerRef.current = window.setTimeout(() => {
-        setGenToast(null);
-        setToastAction(null);
-      }, ms);
+      toast(msg, { tone: /失敗|錯誤|不夠|沒有/.test(msg) ? "info" : "ok", action, duration: ms, key: "drafts" });
     },
     []
   );
@@ -1554,22 +1546,6 @@ export default function DraftsPage() {
             <Icon name={compiling ? "progress_activity" : "library_books"} filled style={{ fontSize: 14 }} />
             {compiling ? "啟動合成…" : "生成領域綜述"}
           </button>
-          {genToast && (
-            <div
-              className="mt-2 rounded-lg px-3 py-2 text-[11px] leading-snug flex items-center gap-2"
-              style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}
-            >
-              <span className="flex-1">{genToast}</span>
-              {toastAction && (
-                <button
-                  onClick={() => { toastAction.run(); setGenToast(null); setToastAction(null); }}
-                  className="btn btn-ink shrink-0 text-[11px] px-2 py-1"
-                >
-                  {toastAction.label}
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
@@ -1637,15 +1613,16 @@ export default function DraftsPage() {
 
               {/* Auto-save */}
               <div className="flex items-center gap-1 shrink-0">
+                {/* 自動存檔要安靜（W2-12）：打字中是中性的「編輯中…」，存好閃一下綠；存檔失敗才由 toast 說 */}
                 <span
                   className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{
-                    background: autoSaved ? "var(--accent)" : dirty ? "var(--warn)" : "var(--line)",
+                    background: autoSaved ? "var(--accent)" : "var(--line)",
                     transition: "background 0.3s",
                   }}
                 />
-                <span className="font-mono text-[10.5px]" style={{ color: autoSaved ? "var(--accent)" : dirty ? "var(--warn)" : "var(--ink-4)" }}>
-                  {autoSaved ? "自動儲存" : dirty ? "未儲存" : "已儲存"}
+                <span className="font-mono text-[10.5px]" style={{ color: autoSaved ? "var(--accent)" : "var(--ink-4)" }}>
+                  {autoSaved ? "已儲存" : dirty ? "編輯中…" : "已儲存"}
                 </span>
               </div>
 
@@ -1950,42 +1927,8 @@ export default function DraftsPage() {
               </form>
             </div>
 
-            {/* Save footer — shows only when there are unsaved changes */}
-            {dirty && (
-              <div className="shrink-0 px-6 py-3 hairline-t flex items-center justify-end gap-3"
-                style={{ background: "var(--paper)" }}>
-                <button
-                  onMouseDown={(e) => {
-                    // 用 onMouseDown + preventDefault 阻止編輯器失焦：否則 onBlur flush 會
-                    // 在 onClick 之前先把要捨棄的內容存進後端。取消待存 + 還原成伺服器版本，
-                    // 讓「捨棄」真的捨棄，而不是只隱藏頁尾（2026-07-11）。
-                    e.preventDefault();
-                    autosaveRef.current.cancel();
-                    if (editor && !editor.isDestroyed) {
-                      isSettingContentRef.current = true;
-                      editor.commands.setContent(bodyRaw);
-                      isSettingContentRef.current = false;
-                    }
-                    if (titleRef.current) titleRef.current.textContent = activeTitle || "(無標題草稿)";
-                    dirtyRef.current = false;
-                    setDirty(false);
-                  }}
-                  className="btn btn-ghost" style={{ fontSize: 12 }}>
-                  捨棄
-                </button>
-                <button onClick={() => {
-                  if (!activeDraft || !editor) return;
-                  const md = editorMarkdown(editor);
-                  const full = sourcesBlock ? `${md}\n\n${sourcesBlock}` : md;
-                  saveDraft({ content: full });
-                }}
-                  disabled={saving}
-                  className="btn btn-ink" style={{ fontSize: 12 }}>
-                  <Icon name="check" filled style={{ fontSize: 14 }} />
-                  {saving ? "儲存中…" : "儲存變更"}
-                </button>
-              </div>
-            )}
+            {/* 存檔頁尾已拿掉（審查 #28）：自動存檔 1.2 秒後自己寫回，頁尾出現又消失讓版面每停一下跳 50 px。
+                「捨棄」改成「更多」選單裡的「還原到上次儲存」（revertToSaved）。 */}
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-12">

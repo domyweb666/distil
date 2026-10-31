@@ -201,10 +201,24 @@ main[data-layout="with-pill"] {
   animation: shimmer 2.2s infinite;
 }
 
+/* toast 進場 167 ms 減速、離場 83 ms 加速（參數表附錄 C；Toaster.tsx） */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(4px); }
+}
+.toast-in { animation: toast-in 167ms cubic-bezier(0, 0, 0, 1) both; }
+.toast-out { animation: toast-out 83ms cubic-bezier(1, 0, 1, 1) both; }
+
 @media (prefers-reduced-motion: reduce) {
   .live-dot,
   .shimmer,
-  .hover-lift {
+  .hover-lift,
+  .toast-in,
+  .toast-out {
     animation: none !important;
     transition: none !important;
   }

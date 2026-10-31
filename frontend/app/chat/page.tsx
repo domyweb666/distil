@@ -110,6 +110,9 @@ function ChatPageInner() {
   }, [savingMsgIdx]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // 使用者離底部 80 px 內就跟著回答往下捲；自己往上捲了就不搶（審查 #32）
+  const stickToBottomRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   // Infinity so first render never triggers a scroll (initial load should not auto-scroll)
@@ -190,9 +193,16 @@ function ChatPageInner() {
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      stickToBottomRef.current = true;
+    } else if (streaming && stickToBottomRef.current && listRef.current) {
+      // 串流中每個 delta 都會改 messages：貼著底就跟著捲
+      listRef.current.scrollTop = listRef.current.scrollHeight;
     }
     prevMsgCountRef.current = messages.length;
-  }, [messages]);
+  }, [messages, streaming]);
+
+  // 進頁游標就在輸入框（W2-8 起始焦點）
+  useEffect(() => { textareaRef.current?.focus(); }, []);
 
   const patchActive = useCallback((msgs: ChatMessage[], title?: string) => {
     setConvs((prev) =>
@@ -448,7 +458,14 @@ function ChatPageInner() {
         </div>
 
         {/* Messages area */}
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div
+          ref={listRef}
+          className="flex-1 overflow-y-auto px-6 py-5"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+        >
           {messages.length === 0 ? (
             /* ── Empty state ── */
             <div className="max-w-[600px] mx-auto pt-10">
@@ -483,7 +500,7 @@ function ChatPageInner() {
                 {PROMPTS.map((p) => (
                   <button
                     key={p}
-                    onClick={() => send(p)}
+                    onClick={() => { send(p); textareaRef.current?.focus(); }}
                     className="text-left px-4 py-3 rounded-xl text-[13px] transition-colors hover-lift"
                     style={{
                       background: "var(--canvas)",
@@ -642,7 +659,7 @@ function ChatPageInner() {
               ) : (
                 <button
                   disabled={!input.trim()}
-                  onClick={() => send(input)}
+                  onClick={() => { send(input); textareaRef.current?.focus(); }}
                   className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
                   style={{
                     background: input.trim() ? "var(--ink)" : "var(--canvas)",

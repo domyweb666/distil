@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ClusterInfo, type DraftListItem } from "@/lib/api";
@@ -82,13 +83,6 @@ function DraftCard({ d }: { d: DraftListItem }) {
 }
 
 export default function HarvestPage() {
-  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3200);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   const { data: drafts, isLoading: draftsLoading } = useQuery({
     queryKey: ["drafts", "article"],
     queryFn: () => api.drafts.listAll("article"),
@@ -141,7 +135,7 @@ export default function HarvestPage() {
 
       <section aria-label="種下一則筆記" className="flex flex-col gap-3">
         <SetupBanner />
-        <Capture onToast={(msg, ok = true) => setToast({ msg, ok })} />
+        <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
       </section>
 
       <section className="flex flex-col gap-4">
@@ -253,16 +247,6 @@ export default function HarvestPage() {
         </div>
       </section>
 
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] z-[var(--z-toast)]"
-          style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}
-        >
-          <Icon name={toast.ok ? "check_circle" : "info"} size={15} />
-          {toast.msg}
-        </div>
-      )}
     </div>
   );
 }

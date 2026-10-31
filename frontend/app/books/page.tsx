@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Book, type BookChapterItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -30,11 +31,10 @@ export default function BooksPage() {
   const qc = useQueryClient();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 5000);
+    // 書的訊息多半是「開始生成，幾分鐘後通知」這種要讀的，給 5 秒
+    toast(msg, { tone: /失敗|錯誤/.test(msg) ? "error" : "info", duration: 5000 });
   }, []);
 
   const { data: books } = useQuery({
@@ -262,14 +262,6 @@ export default function BooksPage() {
         </div>
       )}
 
-      {toast && (
-        <div
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[var(--z-toast)] px-4 py-2.5 rounded-xl text-[12.5px]"
-          style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 8px 24px -4px rgba(0,0,0,.3)" }}
-        >
-          {toast}
-        </div>
-      )}
     </main>
   );
 }

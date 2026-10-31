@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
+import { toast } from "@/lib/toast";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type WritingStyle } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
@@ -83,8 +84,7 @@ export default function WritingStylesPage() {
   const dirtySample = selected ? sampleInput !== (selected.sample_text ?? "") : false;
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 4000); };
+  const flash = (m: string) => toast(m, { tone: /失敗|錯誤/.test(m) ? "error" : "ok", duration: 4000 });
 
   const { mutate: createStyle } = useMutation({
     mutationFn: () => api.writingStyles.create({}),
@@ -210,13 +210,6 @@ export default function WritingStylesPage() {
           新增風格
         </button>
       </div>
-
-      {toast && (
-        <div className="mx-10 mb-3 px-4 py-2 rounded-xl text-[12.5px]"
-          style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-          {toast}
-        </div>
-      )}
 
       {list.length === 0 ? (
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>

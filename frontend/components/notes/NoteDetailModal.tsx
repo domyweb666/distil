@@ -528,6 +528,8 @@ function NoteEditForm({
 
 // ─── NoteDetailModal (orchestrator) ──────────────────────────────────────────
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
 interface Props {
   note: Note;
   onClose: () => void;
@@ -605,8 +607,29 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     setReanalyzeTick(0);
   }, [note.id]);
 
-  // Focus modal on mount so SearchPill loses :focus-visible state
-  useEffect(() => { modalRef.current?.focus(); }, []);
+  // 進得去、出得來、回得去（W2-8 怎麼做八；審查 #46）：
+  // 開啟時記住是誰打開的，焦點放到面板裡第一個可操作項；關閉（卸載）時還回去。
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const first = modalRef.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? modalRef.current)?.focus();
+    return () => {
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, []);
+
+  // Tab 在面板裡循環，不會跑到底下的頁面
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab" || !modalRef.current) return;
+    const nodes = Array.from(modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+      .filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+    if (nodes.length === 0) { e.preventDefault(); return; }
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === modalRef.current)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  };
 
   // ESC 走全站堆疊（只關最上面那層）；body scroll lock
   useEscape(true, onClose);
@@ -745,6 +768,10 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       <aside
         ref={modalRef}
         tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={note.title || "筆記"}
+        onKeyDown={trapTab}
         onClick={(e) => e.stopPropagation()}
         className="paper overflow-y-auto relative"
         style={{ outline: "none",

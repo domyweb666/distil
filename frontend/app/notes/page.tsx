@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef, Suspense } from "react";
+import { toast } from "@/lib/toast";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -83,7 +84,6 @@ function NotesPageContent() {
     return () => window.removeEventListener("mousedown", onDown);
   }, [viewMenuOpen]);
   const [openNote, setOpenNote] = useState<Note | null>(null);
-  const [toast, setToast] = useState<{ msg: string; ok?: boolean } | null>(null);
   const qc = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -292,12 +292,20 @@ function NotesPageContent() {
     const timer = window.setTimeout(() => { setUndoable(null); void commitDelete(ids); }, 6000);
     setUndoable({ ids, timer });
     exitSelect();
-  };
-  const undoDelete = () => {
-    if (!undoable) return;
-    window.clearTimeout(undoable.timer);
-    setHiddenIds((h) => { const n = new Set(h); undoable.ids.forEach((i) => n.delete(i)); return n; });
-    setUndoable(null);
+    // 6 秒內可復原（W2-12）；toast 的「復原」按鈕與上面的計時器同一個 6 秒
+    toast(`已刪除 ${ids.length} 則`, {
+      tone: "info",
+      duration: 6000,
+      key: "notes:undo",
+      action: {
+        label: "復原",
+        run: () => {
+          window.clearTimeout(timer);
+          setHiddenIds((h) => { const n = new Set(h); ids.forEach((i) => n.delete(i)); return n; });
+          setUndoable(null);
+        },
+      },
+    });
   };
   // 離開頁面前把還沒送出的刪除送掉，免得「以為刪了其實沒刪」
   useEffect(() => {
@@ -327,10 +335,7 @@ function NotesPageContent() {
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   /* ── Helpers ── */
-  const showToast = (msg: string, ok = false) => {
-    setToast({ msg, ok });
-    setTimeout(() => setToast(null), 2800);
-  };
+  const showToast = (msg: string, ok = false) => toast(msg, { tone: ok ? "ok" : "error" });
 
   const toggleSel = (id: string) =>
     setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -720,26 +725,6 @@ function NotesPageContent() {
             下一頁
             <Icon name="chevron_right" size={18} />
           </button>
-        </div>
-      )}
-
-      {/* ── 復原刪除 ── */}
-      {undoable && (
-        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl z-[var(--z-toast)]"
-          style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)" }}>
-          <span className="text-[13px]">已刪除 {undoable.ids.length} 則</span>
-          <button onClick={undoDelete} className="text-[13px] font-bold px-3 h-8 rounded-lg" style={{ background: "rgba(255,255,255,.12)", color: "var(--paper)" }}>
-            復原
-          </button>
-        </div>
-      )}
-
-      {/* ── Toast ── */}
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl flex items-center gap-2 z-[var(--z-toast)]"
-          style={{ background: "var(--ink)", color: "var(--paper)", boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)" }}>
-          <Icon name={toast.ok ? "check_circle" : "info"} size={15} style={{ color: toast.ok ? "var(--accent-mid)" : "#f0a59c" }} />
-          <span className="text-[13px]">{toast.msg}</span>
         </div>
       )}
 

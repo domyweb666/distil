@@ -6,7 +6,8 @@ import { Sidebar, NAV_ALL } from "./Sidebar";
 import { GlobalSearch } from "@/components/ui/GlobalSearch";
 import { useSSE } from "@/lib/hooks/useSSE";
 import { useNotifications } from "@/lib/hooks/useNotifications";
-import { ToastStack } from "@/components/ui/ToastStack";
+import { Toaster } from "@/components/ui/Toaster";
+import { toast } from "@/lib/toast";
 import { ArticleReadyBanner } from "@/components/home/ArticleReadyBanner";
 import { api } from "@/lib/api";
 import { applyTheme, isTheme, readCachedTheme, THEME_EVENT, type Theme } from "@/lib/theme";
@@ -28,7 +29,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // 全 app 唯一的 SSE 連線：掛在 shell（所有頁面都在其下），事件經由 window 廣播扇出。
   useSSE(useCallback(() => {}, []));
   // 全域通知：SSE toast + 「文章長出來了」橫幅，原本只掛在筆記頁，停在別頁會漏看
-  const { toasts, articleReadyDraft, dismissArticleReady, dismissToast, notify } = useNotifications();
+  const { articleReadyDraft, dismissArticleReady } = useNotifications();
 
   // ── 色調：後端 ui_theme 是事實來源，localStorage 只是首繪前的快取 ──
   useEffect(() => {
@@ -75,7 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (k === "s") {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent("sunji:save"));
-        notify("已儲存");
+        toast("已儲存", { tone: "ok", key: "saved", duration: 2500 });
         return;
       }
       // Ctrl+P：列印整個 app 畫面沒有意義（文章匯出在文章工具列）
@@ -97,7 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [router, notify]);
+  }, [router]);
 
   // ── 右鍵：桌面版攔掉 WebView2 預設選單（上一頁、重新載入、檢查），
   //    可編輯區、選了字的地方、app 自己畫的選單（已 preventDefault）放行 ──
@@ -123,7 +124,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <Toaster />
       {articleReadyDraft && <ArticleReadyBanner draft={articleReadyDraft} onDismiss={dismissArticleReady} />}
     </>
   );
