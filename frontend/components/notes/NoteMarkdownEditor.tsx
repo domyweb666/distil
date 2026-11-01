@@ -158,7 +158,7 @@ export function NoteMarkdownEditor({
       ) : (
         <div
           className="prose-note px-4 py-3.5"
-          style={{ minHeight, fontSize: 15, lineHeight: 1.75, color: "var(--ink-2)" }}
+          style={{ minHeight, fontSize: "var(--fs-base)", lineHeight: 1.75, color: "var(--ink-2)" }}
           dangerouslySetInnerHTML={{ __html: marked.parse(value || "") as string }}
         />
       )}

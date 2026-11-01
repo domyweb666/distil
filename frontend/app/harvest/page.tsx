@@ -52,22 +52,22 @@ function DraftCard({ d }: { d: DraftListItem }) {
       className="flex flex-col gap-3 p-5 rounded-2xl transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
       style={{ background: "var(--paper)", border: "1px solid var(--line-2)", color: "var(--ink)", textDecoration: "none" }}
     >
-      <div className="flex items-center gap-2 text-[13px]" style={{ color: "var(--ink-3)" }}>
+      <div className="flex items-center gap-2 text-sm" style={{ color: "var(--ink-3)" }}>
         {fresh && (
-          <span className="text-[12px] font-bold rounded-full px-2.5 py-0.5" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
+          <span className="text-sm font-bold rounded-full px-2.5 py-0.5" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
             新
           </span>
         )}
         {domain && <span className="truncate">{domain}</span>}
         <span className="ml-auto shrink-0">{formatAgo(d.updated_at)}</span>
       </div>
-      <div className="text-[18px] font-bold leading-[1.45]">{d.title || "（還沒有標題）"}</div>
+      <div className="text-lg font-bold leading-[1.45]">{d.title || "（還沒有標題）"}</div>
       {d.preview && (
-        <div className="text-[14px] leading-[1.7] line-clamp-2" style={{ color: "var(--ink-2)" }}>
+        <div className="text-base leading-[1.7] line-clamp-2" style={{ color: "var(--ink-2)" }}>
           {d.preview}
         </div>
       )}
-      <div className="mt-auto text-[13px]" style={{ color: "var(--ink-3)" }}>
+      <div className="mt-auto text-sm" style={{ color: "var(--ink-3)" }}>
         {d.note_count} 則筆記
       </div>
     </Link>
@@ -137,7 +137,7 @@ export default function HarvestPage() {
     <div className="mx-auto w-full max-w-[1040px] px-5 mid:px-8 nav:px-12 py-7 nav:py-10 flex flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <div className="text-[14px]" style={{ color: "var(--ink-3)" }}>{todayLabel()}</div>
+          <div className="text-base" style={{ color: "var(--ink-3)" }}>{todayLabel()}</div>
           <h1 className="page-title">{headline}</h1>
         </div>
       </header>
@@ -150,7 +150,7 @@ export default function HarvestPage() {
       <section className="flex flex-col gap-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="section-title">剛長出來</h2>
-          <Link href="/drafts" className="text-[14px]" style={{ color: "var(--accent)" }}>
+          <Link href="/drafts" className="text-base" style={{ color: "var(--accent)" }}>
             所有文章
           </Link>
         </div>
@@ -163,8 +163,8 @@ export default function HarvestPage() {
         ) : recent.length === 0 ? (
           <div className="rounded-2xl p-8 text-center" style={{ background: "var(--paper)", border: "1px dashed var(--line)" }}>
             <Icon name="sprout" size={28} style={{ color: "var(--accent-mid)" }} />
-            <div className="mt-3 text-[15px] font-bold">還在土裡</div>
-            <div className="mt-1 text-[14px] leading-[1.7]" style={{ color: "var(--ink-3)" }}>
+            <div className="mt-3 text-base font-bold">還在土裡</div>
+            <div className="mt-1 text-base leading-[1.7]" style={{ color: "var(--ink-3)" }}>
               丟幾則同一個主題的筆記進來，主題夠熟，文章就會自己冒出來。
             </div>
           </div>
@@ -179,7 +179,7 @@ export default function HarvestPage() {
         <section className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="section-title">快長好了</h2>
-            <Link href="/map" className="text-[14px]" style={{ color: "var(--accent)" }}>
+            <Link href="/map" className="text-base" style={{ color: "var(--accent)" }}>
               看全部主題
             </Link>
           </div>
@@ -196,8 +196,8 @@ export default function HarvestPage() {
                 }}
               >
                 <div className="flex-1 min-w-0 flex flex-col gap-1">
-                  <div className="text-[15px] font-bold truncate">{c.name}</div>
-                  <div className="text-[13px] truncate" style={{ color: "var(--ink-3)" }}>
+                  <div className="text-base font-bold truncate">{c.name}</div>
+                  <div className="text-sm truncate" style={{ color: "var(--ink-3)" }}>
                     {ripenHint(c, minNotes)}
                   </div>
                 </div>
@@ -234,8 +234,8 @@ export default function HarvestPage() {
           >
             <Icon name="menu_book" size={22} style={{ color: "var(--accent)", marginTop: 2 }} />
             <div className="flex flex-col gap-1 min-w-0">
-              <div className="text-[16px] font-bold">編成一本書</div>
-              <div className="text-[14px] leading-[1.7]" style={{ color: "var(--ink-3)" }}>
+              <div className="text-lg font-bold">編成一本書</div>
+              <div className="text-base leading-[1.7]" style={{ color: "var(--ink-3)" }}>
                 挑一個長得夠多的領域，排目錄、逐章寫出來。
               </div>
             </div>
@@ -247,8 +247,8 @@ export default function HarvestPage() {
           >
             <Icon name="edit_square" size={22} style={{ color: "var(--accent)", marginTop: 2 }} />
             <div className="flex flex-col gap-1 min-w-0">
-              <div className="text-[16px] font-bold">出個題目寫一篇</div>
-              <div className="text-[14px] leading-[1.7]" style={{ color: "var(--ink-3)" }}>
+              <div className="text-lg font-bold">出個題目寫一篇</div>
+              <div className="text-base leading-[1.7]" style={{ color: "var(--ink-3)" }}>
                 你給題目，從筆記裡找材料，馬上寫成一篇文章。
               </div>
             </div>

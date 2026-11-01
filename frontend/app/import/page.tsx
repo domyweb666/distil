@@ -8,7 +8,7 @@ export default function ImportPage() {
       {/* Header */}
       <div className="mb-8">
         <div
-          className="font-mono text-[11px] uppercase tracking-[0.18em] mb-1"
+          className="font-mono text-xs uppercase tracking-[0.18em] mb-1"
           style={{ color: "var(--ink-3)" }}
         >
           新增筆記

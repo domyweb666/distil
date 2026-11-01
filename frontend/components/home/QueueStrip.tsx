@@ -53,16 +53,16 @@ export function QueueStrip() {
             aria-hidden
           />
           <span
-            className="font-mono text-[11px] uppercase tracking-[0.14em]"
+            className="font-mono text-xs uppercase tracking-[0.14em]"
             style={{ color: "var(--ink-3)" }}
           >
             ai · 處理中
           </span>
-          <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
+          <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
             {active} 件{estMin ? ` · 約 ${estMin} 分` : ""}
           </span>
         </div>
-        <div className="text-[12px] font-mono" style={{ color: "var(--ink-3)" }}>
+        <div className="text-sm font-mono" style={{ color: "var(--ink-3)" }}>
           {processing > 0 && `${processing} 則分析中`}
           {processing > 0 && pending > 0 && " · "}
           {pending > 0 && `${pending} 則排隊`}

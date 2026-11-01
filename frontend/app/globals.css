@@ -71,13 +71,16 @@
   --scrollbar: color-mix(in srgb, var(--ink) 15%, transparent);
   --scrollbar-hover: color-mix(in srgb, var(--ink) 30%, transparent);
   color-scheme: light;
-  /* 字級階（一致性審查 C2）：新寫的字一律從這六級挑，舊的 text-[Npx] 碰到一頁收一頁 */
+  /* 字級階（一致性審查 C2）：全站字級只從這幾級挑。Tailwind 的 text-xs／sm／base／lg／xl／2xl／display
+     已經指到這裡（tailwind.config.ts），寫 class 用那個；inline 用 var(--fs-*)。不要再寫 text-[Npx]。 */
   --fs-xs: 11px;
   --fs-sm: 13px;
   --fs-base: 15px;
   --fs-lg: 17px;
   --fs-xl: 22px;
   --fs-2xl: 32px;
+  /* 文章與筆記自己的大標題（編輯器、筆記面板），不屬於頁面標題系統 */
+  --fs-display: 28px;
   /* 行高（審查 #53）：先填現值，數字等盲讀決定，別順手改 */
   --lh-read: 1.95;
   --lh-ui: 1.5;
@@ -609,7 +612,7 @@ main[data-layout="with-pill"] {
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
   background: var(--canvas-dim);
 }
@@ -668,7 +671,7 @@ textarea.capture {
   resize: none;
   width: 100%;
   font-family: var(--font-noto-sans-tc), "Noto Sans TC", var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
-  font-size: 22px;
+  font-size: var(--fs-xl);
   line-height: 1.55;
   color: var(--ink);
 }
@@ -936,7 +939,7 @@ input:focus-visible:not(.field) {
 .tiptap-editor .tiptap {
   outline: none;
   min-height: 300px;
-  font-size: 15px;
+  font-size: var(--fs-base);
   line-height: var(--lh-read);
   color: var(--ink-2);
 }

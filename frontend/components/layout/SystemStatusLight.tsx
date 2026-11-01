@@ -122,13 +122,13 @@ export function SystemStatusLight() {
         >
           <div className="flex items-center gap-2 mb-3">
             <span style={{ width: 8, height: 8, borderRadius: "50%", background: DOT_COLOR[level] }} />
-            <span className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>
+            <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>
               {LEVEL_LABEL[level]}
             </span>
           </div>
 
           {level === "down" && (
-            <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
               連不上後端 API。請確認 start-ai-note.bat 有跑起來；筆記資料都在資料庫裡，不會因此不見。
             </p>
           )}
@@ -137,7 +137,7 @@ export function SystemStatusLight() {
             <>
               <ul className="mb-3 space-y-2">
                 {status.reasons.map((r) => (
-                  <li key={r.code} className="text-[12px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+                  <li key={r.code} className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
                     {r.message}
                   </li>
                 ))}
@@ -154,7 +154,7 @@ export function SystemStatusLight() {
           )}
 
           {level === "ok" && q && (
-            <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
               {q.pending + q.processing + q.linking_pending > 0
                 ? `佇列消化中：待分析 ${q.pending}、分析中 ${q.processing}、待連結 ${q.linking_pending}`
                 : `佇列已清空，${q.ready} 篇筆記完成`}

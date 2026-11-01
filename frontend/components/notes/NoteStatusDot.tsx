@@ -22,7 +22,7 @@ export function NoteStatusDot({ status }: Props) {
   const cfg = STATUS_MAP[status] ?? { label: status, color: "var(--ink-4)" };
   return (
     <span
-      className="inline-flex items-center gap-1.5 font-mono text-[10.5px]"
+      className="inline-flex items-center gap-1.5 font-mono text-xs"
       style={{ color: "var(--ink-3)" }}
       title={cfg.label}
     >

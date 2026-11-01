@@ -78,7 +78,7 @@ export function Toaster() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`toast flex items-center gap-2.5 pl-4 pr-2 py-2 rounded-xl text-[13px] pointer-events-auto ${t.leaving ? "toast-out" : "toast-in"}`}
+          className={`toast flex items-center gap-2.5 pl-4 pr-2 py-2 rounded-xl text-sm pointer-events-auto ${t.leaving ? "toast-out" : "toast-in"}`}
           style={{
             background: "var(--ink)",
             color: "var(--paper)",
@@ -92,7 +92,7 @@ export function Toaster() {
             <button
               type="button"
               onClick={() => { t.action!.run(); dismissToast(t.id); }}
-              className="text-[13px] font-bold px-3 h-8 rounded-lg shrink-0 ui-hover"
+              className="text-sm font-bold px-3 h-8 rounded-lg shrink-0 ui-hover"
               style={{ backgroundColor: "var(--on-ink-hover)", color: "var(--paper)" }}
             >
               {t.action.label}

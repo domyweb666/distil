@@ -125,28 +125,28 @@ function ServiceCard({ integration }: { integration: Integration }) {
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
-            <span className="font-serif font-medium" style={{ fontSize: 16 }}>{info.label}</span>
+            <span className="font-serif font-medium" style={{ fontSize: "var(--fs-lg)" }}>{info.label}</span>
             {integration.connected && (
-              <span className="chip chip-accent text-[10px]">已連接</span>
+              <span className="chip chip-accent text-xs">已連接</span>
             )}
           </div>
-          <p className="text-[12px]" style={{ color: "var(--ink-3)" }}>{info.desc}</p>
+          <p className="text-sm" style={{ color: "var(--ink-3)" }}>{info.desc}</p>
 
           {integration.connected && (
-            <p className="font-mono text-[11px] mt-1" style={{ color: "var(--ink-4)" }}>
+            <p className="font-mono text-xs mt-1" style={{ color: "var(--ink-4)" }}>
               上次同步：{fmtDate(integration.last_synced_at)}
             </p>
           )}
 
           {integration.error_message && (
-            <p className="font-mono text-[11px] mt-1" style={{ color: "var(--danger)" }}>
+            <p className="font-mono text-xs mt-1" style={{ color: "var(--danger)" }}>
               錯誤：{integration.error_message}
             </p>
           )}
 
           {syncResult && (
             <div
-              className="mt-2 text-[12px] rounded-lg px-3 py-2"
+              className="mt-2 text-sm rounded-lg px-3 py-2"
               style={{
                 background: syncResult.ok ? "var(--accent-soft)" : "var(--danger-soft)",
                 color: syncResult.ok ? "var(--accent)" : "var(--danger-ink)",
@@ -166,7 +166,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 value={tokenInput}
                 onChange={(e) => setTokenInput(e.target.value)}
                 placeholder={info.tokenHint}
-                className="flex-1 rounded-xl px-3 py-2 text-[13px] font-mono"
+                className="flex-1 rounded-xl px-3 py-2 text-sm font-mono"
                 style={{ border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink-1)", outline: "none" }}
                 onKeyDown={(e) => e.key === "Enter" && tokenInput && connect.mutate()}
               />
@@ -187,7 +187,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
           )}
 
           {connect.isError && (
-            <p className="text-[12px] mt-1" style={{ color: "var(--danger)" }}>{(connect.error as Error).message}</p>
+            <p className="text-sm mt-1" style={{ color: "var(--danger)" }}>{(connect.error as Error).message}</p>
           )}
         </div>
 
@@ -240,13 +240,13 @@ export default function IntegrationsPage() {
       <div className="mb-2 flex items-center gap-2">
         <Link
           href="/settings"
-          className="font-mono text-[11px] uppercase tracking-[0.18em]"
+          className="font-mono text-xs uppercase tracking-[0.18em]"
           style={{ color: "var(--ink-3)" }}
         >
           設定
         </Link>
         <span style={{ color: "var(--ink-4)" }}>/</span>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color: "var(--ink-2)" }}>
+        <span className="font-mono text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ink-2)" }}>
           整合服務
         </span>
       </div>
@@ -254,11 +254,11 @@ export default function IntegrationsPage() {
       <h1 className="page-title mb-6">整合服務</h1>
 
       {isLoading && (
-        <div className="font-mono text-[12px]" style={{ color: "var(--ink-4)" }}>載入中⋯</div>
+        <div className="font-mono text-sm" style={{ color: "var(--ink-4)" }}>載入中⋯</div>
       )}
 
       {error && (
-        <div className="text-[12px]" style={{ color: "var(--danger)" }}>無法連接後端：{(error as Error).message}</div>
+        <div className="text-sm" style={{ color: "var(--danger)" }}>無法連接後端：{(error as Error).message}</div>
       )}
 
       {integrations && (
@@ -269,7 +269,7 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      <p className="mt-8 text-[12px]" style={{ color: "var(--ink-4)" }}>
+      <p className="mt-8 text-sm" style={{ color: "var(--ink-4)" }}>
         整合服務的 token 以明文儲存在本機資料庫，不會上傳至任何第三方服務。
       </p>
     </div>

@@ -32,13 +32,13 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
           <Icon name="auto_awesome" filled style={{ fontSize: 18, color: "var(--paper)" }} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-serif text-[14px] font-medium">文章長出來了</p>
-          <p className="text-[12.5px] truncate mt-0.5" style={{ opacity: 0.72 }}>
+          <p className="font-serif text-base font-medium">文章長出來了</p>
+          <p className="text-sm truncate mt-0.5" style={{ opacity: 0.72 }}>
             {draft.title}
           </p>
           <button
             onClick={() => { router.push(`/drafts#${draft.draft_id}`); onDismiss(); }}
-            className="flex items-center gap-1 mt-2 text-[13px]"
+            className="flex items-center gap-1 mt-2 text-sm"
             style={{ color: "var(--accent)" }}
           >
             打開文章

@@ -370,7 +370,7 @@ function NotesPageContent() {
       {/* ── Header ── */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <div className="text-[14px]" style={{ color: "var(--ink-3)" }}>{subtitle}</div>
+          <div className="text-base" style={{ color: "var(--ink-3)" }}>{subtitle}</div>
           <h1 className="page-title">種下</h1>
         </div>
         <div className="flex items-center gap-2">
@@ -399,18 +399,18 @@ function NotesPageContent() {
                 className="absolute right-0 top-[44px] w-[220px] rounded-xl p-3 z-30"
                 style={{ border: "1px solid var(--line-2)", background: "var(--paper)", boxShadow: "0 8px 24px rgba(0,0,0,0.10)" }}
               >
-                <div className="text-[11px] font-medium mb-2" style={{ color: "var(--ink-4)" }}>排序</div>
+                <div className="text-xs font-medium mb-2" style={{ color: "var(--ink-4)" }}>排序</div>
                 <div className="seg flex mb-3">
                   {([ ["recent","最近"], ["links","連結數"], ["words","字數"] ] as const).map(([k,l]) => (
                     <SegBtn key={k} active={sort === k} onClick={() => setSort(k)}>{l}</SegBtn>
                   ))}
                 </div>
-                <div className="text-[11px] font-medium mb-2" style={{ color: "var(--ink-4)" }}>版面</div>
+                <div className="text-xs font-medium mb-2" style={{ color: "var(--ink-4)" }}>版面</div>
                 <div className="seg flex mb-3">
                   <SegBtn active={view === "list"} onClick={() => setView("list")}><Icon name="view_list" size={15} /> 清單</SegBtn>
                   <SegBtn active={view === "grid"} onClick={() => setView("grid")}><Icon name="grid_view" size={15} /> 卡片</SegBtn>
                 </div>
-                <div className="text-[11px] font-medium mb-2" style={{ color: "var(--ink-4)" }}>來源</div>
+                <div className="text-xs font-medium mb-2" style={{ color: "var(--ink-4)" }}>來源</div>
                 <div className="flex flex-wrap rounded-lg p-0.5" style={{ background: "var(--canvas-dim)" }}>
                   {SRC_FILTERS.map(({ k, l }) => (
                     <SegBtn key={k} active={srcFilter === k} onClick={() => setSrcFilter(k)}>{l}</SegBtn>
@@ -431,7 +431,7 @@ function NotesPageContent() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="找筆記，用關鍵字或一句話描述都行"
-          className="flex-1 bg-transparent text-[15px]"
+          className="flex-1 bg-transparent text-base"
         />
         {q && (
           <button onClick={() => setQ("")} aria-label="清除搜尋" className="btn-icon" >
@@ -509,12 +509,12 @@ function NotesPageContent() {
           style={{ color: autoOn ? "var(--accent)" : "var(--ink-4)" }}
         />
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <div className="text-[13px]" style={{ color: autoOn ? "var(--ink)" : "var(--ink-3)" }}>
+          <div className="text-sm" style={{ color: autoOn ? "var(--ink)" : "var(--ink-3)" }}>
             <span className="font-medium">自動長出文章</span>
             <span style={{ color: "var(--ink-3)" }}>　{autoStatusLine}</span>
           </div>
           {autoErrorLine && (
-            <div className="text-[12px] flex items-start gap-1" style={{ color: "var(--warn)" }}>
+            <div className="text-sm flex items-start gap-1" style={{ color: "var(--warn)" }}>
               <Icon name="warning" size={13} style={{ marginTop: 2 }} />
               <span className="min-w-0">{autoErrorLine}</span>
             </div>
@@ -524,7 +524,7 @@ function NotesPageContent() {
               <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--line)" }}>
                 <div className="h-full rounded-full transition-all duration-700" style={{ width: `${autoProgress.pct}%`, background: "var(--accent)", opacity: autoProgress.running ? 1 : 0.65 }} />
               </div>
-              <span className="text-[11px] tabular-nums shrink-0" style={{ color: "var(--ink-4)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
+              <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ink-4)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
                 {autoProgress.done}/{autoProgress.total}
               </span>
             </div>
@@ -560,26 +560,26 @@ function NotesPageContent() {
       {selectMode && (
         <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl sticky z-10"
           style={{ top: 12, background: "var(--ink)", color: "var(--paper)" }}>
-          <span className="text-[13px] tabular-nums">已選 {selected.size} 則</span>
+          <span className="text-sm tabular-nums">已選 {selected.size} 則</span>
           <button onClick={() => setSelected(new Set(pageNotes.map((n) => n.id)))}
-            className="text-[12px] opacity-80 hover:opacity-100 underline underline-offset-2">
+            className="text-sm opacity-80 hover:opacity-100 underline underline-offset-2">
             全選本頁
           </button>
           {selected.size > 0 && (
             <button onClick={() => setSelected(new Set())}
-              className="text-[12px] opacity-80 hover:opacity-100 underline underline-offset-2">清除</button>
+              className="text-sm opacity-80 hover:opacity-100 underline underline-offset-2">清除</button>
           )}
           <div className="flex-1" />
           <button disabled={selected.size === 0}
             onClick={() => reanalyzeBulk(Array.from(selected))}
-            className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-[12px]"
+            className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-sm"
             style={{ color: selected.size > 0 ? "var(--paper)" : "var(--on-ink-muted)" }}>
             <Icon name="auto_awesome" size={15} />重新分析
           </button>
           <span aria-hidden="true" className="w-3" />
           <button disabled={selected.size === 0}
             onClick={() => deleteNotes(Array.from(selected))}
-            className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-[12px]"
+            className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-sm"
             style={{ color: selected.size > 0 ? "var(--danger-on-ink)" : "var(--on-ink-muted)" }}>
             <Icon name="delete" size={15} />刪除
           </button>
@@ -595,8 +595,8 @@ function NotesPageContent() {
         </div>
       ) : pageNotes.length === 0 ? (
         <div className="p-12 text-center rounded-2xl" style={{ color: "var(--ink-3)", background: "var(--paper)", border: "1px dashed var(--line)" }}>
-          <div className="text-[16px] font-bold" style={{ color: "var(--ink)" }}>沒有符合的筆記</div>
-          <div className="text-[13px] mt-2">換個關鍵字，或把篩選切回「最近」。</div>
+          <div className="text-lg font-bold" style={{ color: "var(--ink)" }}>沒有符合的筆記</div>
+          <div className="text-sm mt-2">換個關鍵字，或把篩選切回「最近」。</div>
         </div>
       ) : view === "grid" ? (
         <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
@@ -609,7 +609,7 @@ function NotesPageContent() {
         <div className="flex flex-col gap-5">
           {grouped.map((g) => (
             <section key={g.label || "all"} className="flex flex-col gap-2">
-              {g.label && <h2 className="m-0 px-1 text-[13px] font-medium" style={{ color: "var(--ink-3)" }}>{g.label}</h2>}
+              {g.label && <h2 className="m-0 px-1 text-sm font-medium" style={{ color: "var(--ink-3)" }}>{g.label}</h2>}
               <div className="rounded-2xl overflow-hidden" style={{ background: "var(--paper)", border: "1px solid var(--line-2)" }}>
                 {g.items.map((n, i) => {
                   const tags = n.tag_names ?? [];
@@ -634,18 +634,18 @@ function NotesPageContent() {
                       )}
                       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[15px] font-bold truncate" style={{ color: "var(--ink)" }}>{n.title ?? "（無標題）"}</span>
+                          <span className="text-base font-bold truncate" style={{ color: "var(--ink)" }}>{n.title ?? "（無標題）"}</span>
                           {n.status !== "ready" && <NoteStatusDot status={n.status} />}
                         </div>
-                        <div className="text-[13.5px] truncate" style={{ color: "var(--ink-2)" }}>{n.summary ?? ""}</div>
+                        <div className="text-sm truncate" style={{ color: "var(--ink-2)" }}>{n.summary ?? ""}</div>
                       </div>
                       <div className="hidden mid:flex items-center gap-1.5 shrink-0">
                         {tags.slice(0, 2).map((t) => (
-                          <span key={t} className="text-[12px] rounded-full px-2.5 py-0.5" style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>{t}</span>
+                          <span key={t} className="text-sm rounded-full px-2.5 py-0.5" style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>{t}</span>
                         ))}
-                        {tags.length > 2 && <span className="text-[12px]" style={{ color: "var(--ink-4)" }}>+{tags.length - 2}</span>}
+                        {tags.length > 2 && <span className="text-sm" style={{ color: "var(--ink-4)" }}>+{tags.length - 2}</span>}
                       </div>
-                      <span className="text-[12px] shrink-0 w-14 text-right tabular-nums" style={{ color: "var(--ink-4)" }}>
+                      <span className="text-sm shrink-0 w-14 text-right tabular-nums" style={{ color: "var(--ink-4)" }}>
                         {formatAgo(n.updated_at)}
                       </span>
                     </button>
@@ -669,7 +669,7 @@ function NotesPageContent() {
             <Icon name="chevron_left" size={18} />
             上一頁
           </button>
-          <span className="text-[13px] flex items-center gap-1.5 tabular-nums" style={{ color: "var(--ink-3)" }}>
+          <span className="text-sm flex items-center gap-1.5 tabular-nums" style={{ color: "var(--ink-3)" }}>
             <input
               key={page}
               type="number"

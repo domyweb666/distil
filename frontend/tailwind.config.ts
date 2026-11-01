@@ -43,6 +43,16 @@ const config: Config = {
         line: ink("line"),
         "line-2": ink("line-2"),
       },
+      // 字級只有這幾級（一致性審查 C2）；值在 globals.css 的 --fs-*。只給字級、不帶行高
+      fontSize: {
+        xs: "var(--fs-xs)",
+        sm: "var(--fs-sm)",
+        base: "var(--fs-base)",
+        lg: "var(--fs-lg)",
+        xl: "var(--fs-xl)",
+        "2xl": "var(--fs-2xl)",
+        display: "var(--fs-display)",
+      },
       fontFamily: {
         serif: [
           "var(--font-noto-serif-tc)",

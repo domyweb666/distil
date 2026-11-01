@@ -204,11 +204,11 @@ export function Capture({ onToast }: CaptureProps) {
             style={{ minHeight: 88 }}
           />
           <div className="flex items-center justify-between mt-4 pt-4 hairline-t">
-            <span className="text-[12px] font-mono" style={{ color: "var(--ink-4)" }}>
+            <span className="text-sm font-mono" style={{ color: "var(--ink-4)" }}>
               {importing ? "檔案匯入中⋯" : "文字、網址、PDF、Markdown、ZIP 都吃"}
             </span>
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
+              <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
                 {mod}+Enter 送出
               </span>
               <button

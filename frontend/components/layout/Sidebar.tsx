@@ -44,9 +44,9 @@ function NavRow({
       }}
     >
       <Icon name={icon} size={20} />
-      <span className="hidden nav:inline text-[14px]">{label}</span>
+      <span className="hidden nav:inline text-base">{label}</span>
       {shortcut && (
-        <span className="hidden nav:inline ml-auto text-[11px] font-medium" style={{ color: "var(--ink-4)" }}>
+        <span className="hidden nav:inline ml-auto text-xs font-medium" style={{ color: "var(--ink-4)" }}>
           {mod}+{shortcut}
         </span>
       )}
@@ -79,7 +79,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         <span className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0">
           <Image src="/sunji-mark.png" alt="" width={32} height={32} className="object-contain" />
         </span>
-        <span className="hidden nav:inline" style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)" }}>筍記</span>
+        <span className="hidden nav:inline" style={{ fontSize: "var(--fs-lg)", fontWeight: 700, color: "var(--ink)" }}>筍記</span>
       </Link>
 
       {/* 搜尋：窄時只剩圖示，寬時是一顆帶快捷鍵的按鈕 */}
@@ -92,8 +92,8 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         style={{ backgroundColor: "var(--paper)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
       >
         <Icon name="search" size={18} />
-        <span className="hidden nav:inline text-[13px] flex-1 text-left">搜尋</span>
-        <span className="hidden nav:inline text-[11px]" style={{ color: "var(--ink-4)" }}>{mod}+K</span>
+        <span className="hidden nav:inline text-sm flex-1 text-left">搜尋</span>
+        <span className="hidden nav:inline text-xs" style={{ color: "var(--ink-4)" }}>{mod}+K</span>
       </button>
 
       {NAV_ALL.map(({ href, icon, label, key }) => (
@@ -105,7 +105,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
       <div className="flex flex-col gap-1 pt-2" style={{ borderTop: "1px solid var(--line)" }}>
         <div className="flex items-center gap-2 justify-center nav:justify-start nav:px-1">
           <SystemStatusLight />
-          <span className="hidden nav:inline text-[12px]" style={{ color: "var(--ink-4)" }}>系統狀態</span>
+          <span className="hidden nav:inline text-sm" style={{ color: "var(--ink-4)" }}>系統狀態</span>
         </div>
         <NavRow href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} mod={mod} />
       </div>

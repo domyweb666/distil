@@ -25,8 +25,8 @@ function SubRow({ sub, domainMax, minNotes }: { sub: MergedSub; domainMax: numbe
         opacity: sub.eligible ? 1 : 0.45,
       }}
     >
-      <span className="text-[12.5px] overflow-hidden text-ellipsis whitespace-nowrap">{sub.name}</span>
-      <span className="text-right text-[11.5px]" style={{ fontVariantNumeric: "tabular-nums" }}>
+      <span className="text-sm overflow-hidden text-ellipsis whitespace-nowrap">{sub.name}</span>
+      <span className="text-right text-xs" style={{ fontVariantNumeric: "tabular-nums" }}>
         {sub.covered}
         <span style={{ color: "var(--ink-4)" }}>/{sub.total}</span>
       </span>
@@ -63,8 +63,8 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
   return (
     <section className="paper rounded-2xl px-4 py-3.5 flex flex-col">
       <header className="flex items-baseline justify-between gap-2 mb-2">
-        <h2 className="text-[14.5px] font-medium m-0" style={{ color: "var(--ink)" }}>{domain.name}</h2>
-        <span className="text-[11px] whitespace-nowrap" style={{ color: "var(--ink-4)", fontVariantNumeric: "tabular-nums" }}>
+        <h2 className="text-base font-medium m-0" style={{ color: "var(--ink)" }}>{domain.name}</h2>
+        <span className="text-xs whitespace-nowrap" style={{ color: "var(--ink-4)", fontVariantNumeric: "tabular-nums" }}>
           {domain.total} 則・{merged.length} 子題・{pct}% 已入文
         </span>
       </header>
@@ -75,7 +75,7 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
         {smallSubs.length > 0 && (
           <details className="mt-1">
             <summary
-              className="text-[11.5px] cursor-pointer select-none py-1 list-none flex items-center gap-1"
+              className="text-xs cursor-pointer select-none py-1 list-none flex items-center gap-1"
               style={{ color: "var(--ink-4)" }}
             >
               <Icon name="unfold_more" style={{ fontSize: 13 }} />
@@ -90,7 +90,7 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
       {(draftCount ?? 0) > 0 && (
         <a
           href={`/drafts?domain=${domain.idx}`}
-          className="mt-2.5 pt-2.5 flex items-center gap-1.5 text-[12px] font-medium transition-colors hover-lift"
+          className="mt-2.5 pt-2.5 flex items-center gap-1.5 text-sm font-medium transition-colors hover-lift"
           style={{ color: "var(--accent)", textDecoration: "none", borderTop: "1px solid var(--line-2)" }}
         >
           <Icon name="article" filled style={{ fontSize: 14 }} />
@@ -105,8 +105,8 @@ function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNo
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div className="paper rounded-xl px-4 py-2.5" style={{ minWidth: 118 }}>
-      <div className="font-serif font-semibold" style={{ fontSize: 22, fontVariantNumeric: "tabular-nums" }}>{value}</div>
-      <div className="text-[12px]" style={{ color: "var(--ink-3)" }}>{label}</div>
+      <div className="font-serif font-semibold" style={{ fontSize: "var(--fs-xl)", fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      <div className="text-sm" style={{ color: "var(--ink-3)" }}>{label}</div>
     </div>
   );
 }
@@ -136,7 +136,7 @@ export default function MapPage() {
     <div className="min-h-screen overflow-y-auto" style={{ background: "var(--canvas)" }}>
       <div className="max-w-[1180px] mx-auto px-7 pt-9 pb-16">
         <h1 className="page-title mb-1">長出</h1>
-        <p className="text-[13px] mb-5" style={{ color: "var(--ink-3)" }}>
+        <p className="text-sm mb-5" style={{ color: "var(--ink-3)" }}>
           每張卡是一個領域，每列是一個子題；綠色是已寫進文章的筆記比例，條長是子題在領域內的相對大小
         </p>
 
@@ -159,13 +159,13 @@ export default function MapPage() {
             </div>
 
             {data.unassigned_ready > 0 && (
-              <p className="text-[12.5px] mb-4 rounded-lg px-3 py-2"
+              <p className="text-sm mb-4 rounded-lg px-3 py-2"
                 style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>
                 另有 {data.unassigned_ready.toLocaleString()} 則筆記還沒進地圖，啟動與每週維護會自動收編（收編後領域會重新洗牌）
               </p>
             )}
 
-            <div className="flex gap-4 flex-wrap items-center mb-5 text-[12px]" style={{ color: "var(--ink-3)" }}>
+            <div className="flex gap-4 flex-wrap items-center mb-5 text-sm" style={{ color: "var(--ink-3)" }}>
               <span><span className="inline-block w-3.5 h-2 rounded-full mr-1.5 align-[1px]" style={{ background: "var(--accent)" }} />已寫進文章</span>
               <span><span className="inline-block w-3.5 h-2 rounded-full mr-1.5 align-[1px]" style={{ background: "var(--canvas-dim)", outline: "1px solid var(--line-2)" }} />還沒入文</span>
               <span><span className="inline-block w-3.5 h-2 rounded-full mr-1.5 align-[1px] opacity-45" style={{ background: "var(--canvas-dim)", outline: "1px solid var(--line-2)" }} />未達 {data.min_notes} 則門檻（不生成）</span>
@@ -177,7 +177,7 @@ export default function MapPage() {
               ))}
             </div>
 
-            <p className="text-[12px] mt-6" style={{ color: "var(--ink-4)" }}>
+            <p className="text-sm mt-6" style={{ color: "var(--ink-4)" }}>
               快照時間 {new Date(data.generated_at).toLocaleString()}・地圖由 Leiden 分群產生，每則筆記只屬於一個子題
             </p>
           </>

@@ -177,7 +177,7 @@ function NoteDetailView({
     <div className="px-7 py-6 pb-28">
       {/* Status strip */}
       <div
-        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-4 px-3 py-2 rounded-lg text-[12px]"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-4 px-3 py-2 rounded-lg text-sm"
         style={{ background: "var(--canvas-dim)", color: "var(--ink-3)" }}
       >
         {/* 只說使用者在意的：連了幾則、幾個字。清理、向量是工程狀態，只在卡住時用人話冒出來（審查 #40） */}
@@ -199,14 +199,14 @@ function NoteDetailView({
       {/* Title */}
       <h2
         className="font-serif font-medium mb-3"
-        style={{ fontSize: 26, lineHeight: 1.25, letterSpacing: "-0.01em" }}
+        style={{ fontSize: "var(--fs-display)", lineHeight: 1.25, letterSpacing: "-0.01em" }}
       >
         {note.title ?? "(無標題)"}
       </h2>
 
       {/* Summary */}
       {note.summary && (
-        <p className="font-serif italic mb-5" style={{ fontSize: 15, color: "var(--ink-3)" }}>
+        <p className="font-serif italic mb-5" style={{ fontSize: "var(--fs-base)", color: "var(--ink-3)" }}>
           {note.summary}
         </p>
       )}
@@ -223,7 +223,7 @@ function NoteDetailView({
       {/* Pending warning banner */}
       {note.status === "pending" && note.error_message && (
         <div
-          className="mb-4 rounded-lg px-3 py-2.5 text-[12px] leading-relaxed"
+          className="mb-4 rounded-lg px-3 py-2.5 text-sm leading-relaxed"
           style={{ background: "var(--caution-soft)", color: "var(--caution-ink)", border: "1px solid var(--caution-line)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
@@ -238,7 +238,7 @@ function NoteDetailView({
       {/* Error banner */}
       {note.status === "error" && note.error_message && (
         <div
-          className="mb-4 rounded-lg px-3 py-2.5 text-[12px] leading-relaxed"
+          className="mb-4 rounded-lg px-3 py-2.5 text-sm leading-relaxed"
           style={{ background: "var(--danger-soft)", color: "var(--danger-ink)", border: "1px solid var(--danger-line)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
@@ -265,7 +265,7 @@ function NoteDetailView({
       {/* Content body */}
       <article
         className="font-serif whitespace-pre-wrap"
-        style={{ fontSize: 15, lineHeight: 1.75, color: "var(--ink-2)" }}
+        style={{ fontSize: "var(--fs-base)", lineHeight: 1.75, color: "var(--ink-2)" }}
       >
         {body}
       </article>
@@ -274,7 +274,7 @@ function NoteDetailView({
       {note.status === "ready" && (
         <div className="mt-10 pt-6 hairline-t">
           <div className="flex items-center justify-between mb-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em]" style={{ color: "var(--ink-3)" }}>
+            <div className="font-mono text-xs uppercase tracking-[0.2em]" style={{ color: "var(--ink-3)" }}>
               相關筆記{connections && connections.length > 0 ? ` · ${connections.length}` : ""}
             </div>
             <button
@@ -287,7 +287,7 @@ function NoteDetailView({
             </button>
           </div>
           {!note.has_embedding && !isRelinking && (
-            <p className="text-[12px] mb-3" style={{ color: "var(--ink-4)" }}>
+            <p className="text-sm mb-3" style={{ color: "var(--ink-4)" }}>
               尚未向量化。後台會自動排隊；久未更新可按上方「生成向量」重試。
             </p>
           )}
@@ -301,21 +301,21 @@ function NoteDetailView({
                   className="paper hover-lift w-full text-left px-4 py-3 disabled:cursor-default"
                 >
                   <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <div className="font-serif text-[14px] font-medium truncate flex-1">
+                    <div className="font-serif text-base font-medium truncate flex-1">
                       {rel.title ?? "(無標題)"}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {connection_type && (
-                        <span className="font-mono text-[9px] uppercase tracking-[0.14em]" style={{ color: "var(--ink-4)" }}>
+                        <span className="font-mono text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ink-4)" }}>
                           {connection_type}
                         </span>
                       )}
-                      <span className="font-mono text-[10px] tabular-nums" style={{ color: "var(--ink-3)" }}>
+                      <span className="font-mono text-xs tabular-nums" style={{ color: "var(--ink-3)" }}>
                         {Math.round(strength * 100)}%
                       </span>
                     </div>
                   </div>
-                  <div className="text-[12px] truncate" style={{ color: "var(--ink-3)" }}>
+                  <div className="text-sm truncate" style={{ color: "var(--ink-3)" }}>
                     {rel.summary ?? ""}
                   </div>
                 </button>
@@ -323,7 +323,7 @@ function NoteDetailView({
             </div>
           ) : (
             note.has_embedding && !isRelinking && (
-              <p className="text-[12px]" style={{ color: "var(--ink-4)" }}>
+              <p className="text-sm" style={{ color: "var(--ink-4)" }}>
                 尚未發現相關筆記。
               </p>
             )
@@ -377,7 +377,7 @@ function NoteDetailView({
           className="mt-8 px-4 py-3 rounded-lg flex flex-wrap items-center gap-2"
           style={{ background: "var(--danger-soft)", border: "1px solid var(--danger-line)" }}
         >
-          <span className="text-[13px] font-semibold" style={{ color: "var(--danger-ink)" }}>
+          <span className="text-sm font-semibold" style={{ color: "var(--danger-ink)" }}>
             確定刪除此筆記？此動作無法復原。
           </span>
           <div className="flex items-center gap-2 ml-auto">
@@ -476,7 +476,7 @@ function NoteEditForm({
             }}
             placeholder="輸入標籤後按 Enter⋯"
             disabled={assigningTag}
-            className="flex-1 bg-transparent text-[13px]"
+            className="flex-1 bg-transparent text-sm"
           />
         </div>
 
@@ -492,12 +492,12 @@ function NoteEditForm({
         <button onClick={onCancel} className="btn btn-ghost">取消</button>
         <div className="flex items-center gap-2">
           {autoSaved && (
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: "var(--ink-4)" }}>
+            <span className="flex items-center gap-1 text-xs" style={{ color: "var(--ink-4)" }}>
               <Icon name="cloud_done" style={{ fontSize: 13 }} />
               已自動儲存
             </span>
           )}
-          <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
+          <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
             {rawContent.length} 字
           </span>
           <button onClick={onSave} disabled={saving} className="btn btn-ink">
@@ -751,7 +751,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             ) : (
               <>
                 <NoteStatusDot status={displayNote.status} />
-                <span className="font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
+                <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
                   {formatAgo(displayNote.updated_at)}
                 </span>
               </>

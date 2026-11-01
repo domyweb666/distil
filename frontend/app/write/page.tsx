@@ -25,7 +25,7 @@ function Step({ number, label, active, done }: {
   return (
     <div className="flex items-center gap-2">
       <span
-        className="w-6 h-6 rounded-full flex items-center justify-center font-mono text-[11px]"
+        className="w-6 h-6 rounded-full flex items-center justify-center font-mono text-xs"
         style={{
           background: active || done ? "var(--ink)" : "var(--canvas-dim)",
           color: active || done ? "var(--paper)" : "var(--ink-4)",
@@ -33,7 +33,7 @@ function Step({ number, label, active, done }: {
       >
         {done ? <Icon name="check" filled style={{ fontSize: 13 }} /> : number}
       </span>
-      <span className="text-[12.5px]" style={{ color: active ? "var(--ink)" : "var(--ink-4)" }}>
+      <span className="text-sm" style={{ color: active ? "var(--ink)" : "var(--ink-4)" }}>
         {label}
       </span>
     </div>
@@ -62,13 +62,13 @@ function NoteCard({ note, selected, recommended, disabled, onToggle }: {
         <Icon name={selected ? "check_box" : "check_box_outline_blank"} className="mt-0.5" filled
           style={{ fontSize: 17, color: selected ? "var(--accent)" : "var(--ink-4)" }} />
         <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-medium truncate" style={{ color: "var(--ink)" }}>
+          <div className="text-sm font-medium truncate" style={{ color: "var(--ink)" }}>
             {note.title}
           </div>
-          <p className="text-[12px] mt-1 line-clamp-3" style={{ color: "var(--ink-3)", lineHeight: 1.65 }}>
+          <p className="text-sm mt-1 line-clamp-3" style={{ color: "var(--ink-3)", lineHeight: 1.65 }}>
             {note.summary || note.preview}
           </p>
-          <div className="flex items-center gap-2 font-mono text-[10px] mt-2" style={{ color: "var(--ink-4)" }}>
+          <div className="flex items-center gap-2 font-mono text-xs mt-2" style={{ color: "var(--ink-4)" }}>
             {recommended && (
               <span style={{ color: "var(--accent)" }}>這個角度的推薦</span>
             )}
@@ -223,13 +223,13 @@ export default function TopicWritingPage() {
       <div className="max-w-[1040px] mx-auto">
         <header className="pt-7 pb-6 flex items-start justify-between gap-6">
           <div>
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.2em] mb-2" style={{ color: "var(--accent)" }}>
+            <div className="font-mono text-xs uppercase tracking-[0.2em] mb-2" style={{ color: "var(--accent)" }}>
               Topic writing
             </div>
             <h1 className="page-title">
               主題寫作
             </h1>
-            <p className="text-[13.5px] mt-2" style={{ color: "var(--ink-3)" }}>
+            <p className="text-sm mt-2" style={{ color: "var(--ink-3)" }}>
               先提出你想寫的事，再從筆記庫裡找出真正能發展的角度。
             </p>
           </div>
@@ -253,7 +253,7 @@ export default function TopicWritingPage() {
 
         {!result && (
           <section className="rounded-2xl p-6" style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
-            <label className="block text-[12px] font-medium mb-2" style={{ color: "var(--ink-2)" }}>
+            <label className="block text-sm font-medium mb-2" style={{ color: "var(--ink-2)" }}>
               你想寫什麼？
             </label>
             <textarea
@@ -262,13 +262,13 @@ export default function TopicWritingPage() {
               rows={3}
               autoFocus
               placeholder="例如：AI 普及之後，真正稀缺的可能不是知識，而是判斷力"
-              className="field w-full rounded-xl px-4 py-3 resize-none text-[15px]"
+              className="field w-full rounded-xl px-4 py-3 resize-none text-base"
               style={{ background: "var(--canvas-dim)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.7 }}
             />
 
             <div className="mt-5 flex items-center gap-2 mb-2">
-              <label className="text-[12px] font-medium" style={{ color: "var(--ink-2)" }}>外部材料</label>
-              <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>選填 · 不會自動存成筆記</span>
+              <label className="text-sm font-medium" style={{ color: "var(--ink-2)" }}>外部材料</label>
+              <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>選填 · 不會自動存成筆記</span>
             </div>
             <textarea
               value={sourceText}
@@ -276,17 +276,17 @@ export default function TopicWritingPage() {
               rows={7}
               maxLength={30_000}
               placeholder="可以貼新聞、文章片段、事件背景，或你剛看到的一段話⋯"
-              className="field w-full rounded-xl px-4 py-3 resize-y text-[13.5px]"
+              className="field w-full rounded-xl px-4 py-3 resize-y text-sm"
               style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.75 }}
             />
             {sourceText.length > MAX_SOURCE_CHARS && (
-              <p className="mt-1.5 font-mono text-[10.5px]" style={{ color: "var(--ink-4)" }}>
+              <p className="mt-1.5 font-mono text-xs" style={{ color: "var(--ink-4)" }}>
                 目前 {sourceText.length.toLocaleString()} 字，AI 只會使用前 {MAX_SOURCE_CHARS.toLocaleString()} 字。
               </p>
             )}
 
             {exploreMutation.error && (
-              <p className="mt-3 text-[12px]" style={{ color: "var(--danger-ink)" }}>
+              <p className="mt-3 text-sm" style={{ color: "var(--danger-ink)" }}>
                 {(exploreMutation.error as Error).message}
               </p>
             )}
@@ -307,13 +307,13 @@ export default function TopicWritingPage() {
             <div className="flex items-end justify-between gap-5 mb-4">
               <div>
                 <h2 className="section-title">可以從這幾個方向切入</h2>
-                <p className="text-[12.5px] mt-1" style={{ color: "var(--ink-4)" }}>
+                <p className="text-sm mt-1" style={{ color: "var(--ink-4)" }}>
                   搜尋到 {result.notes.length} 則相關筆記，整理成 {result.angles.length} 個角度。
                 </p>
               </div>
               <div className="hidden md:flex flex-wrap justify-end gap-1.5 max-w-[480px]">
                 {result.queries.map((query) => (
-                  <span key={query} className="chip chip-accent" style={{ fontSize: 10 }}>{query}</span>
+                  <span key={query} className="chip chip-accent" style={{ fontSize: "var(--fs-xs)" }}>{query}</span>
                 ))}
               </div>
             </div>
@@ -321,8 +321,8 @@ export default function TopicWritingPage() {
             {result.angles.length === 0 ? (
               <div className="rounded-2xl p-8 text-center" style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
                 <Icon name="content_paste_search" className="mb-2" style={{ fontSize: 28, color: "var(--ink-4)" }} />
-                <p className="text-[14px]" style={{ color: "var(--ink-2)" }}>這個題目暫時找不到足夠的相關筆記。</p>
-                <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>可以換個說法，或先補幾則相關材料。</p>
+                <p className="text-base" style={{ color: "var(--ink-2)" }}>這個題目暫時找不到足夠的相關筆記。</p>
+                <p className="text-sm mt-1" style={{ color: "var(--ink-4)" }}>可以換個說法，或先補幾則相關材料。</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -334,17 +334,17 @@ export default function TopicWritingPage() {
                     style={{ background: "var(--paper)", border: "1px solid var(--line)" }}
                   >
                     <div className="flex items-center justify-between mb-3">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.15em]" style={{ color: "var(--accent)" }}>Angle {index + 1}</span>
-                      <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>{angle.note_ids.length} 則筆記</span>
+                      <span className="font-mono text-xs uppercase tracking-[0.15em]" style={{ color: "var(--accent)" }}>Angle {index + 1}</span>
+                      <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>{angle.note_ids.length} 則筆記</span>
                     </div>
-                    <h3 className="font-serif text-[19px]" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{angle.title}</h3>
-                    <p className="text-[13px] mt-2" style={{ color: "var(--ink-2)", lineHeight: 1.7 }}>{angle.thesis}</p>
+                    <h3 className="font-serif text-xl" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{angle.title}</h3>
+                    <p className="text-sm mt-2" style={{ color: "var(--ink-2)", lineHeight: 1.7 }}>{angle.thesis}</p>
                     {angle.rationale && (
-                      <p className="text-[11.5px] mt-3 pt-3" style={{ color: "var(--ink-4)", lineHeight: 1.65, borderTop: "1px solid var(--line)" }}>
+                      <p className="text-xs mt-3 pt-3" style={{ color: "var(--ink-4)", lineHeight: 1.65, borderTop: "1px solid var(--line)" }}>
                         {angle.rationale}
                       </p>
                     )}
-                    <div className="flex items-center gap-1 mt-4 text-[11px]" style={{ color: "var(--accent)" }}>
+                    <div className="flex items-center gap-1 mt-4 text-xs" style={{ color: "var(--accent)" }}>
                       查看素材 <Icon name="arrow_forward" style={{ fontSize: 14 }} />
                     </div>
                   </button>
@@ -357,40 +357,40 @@ export default function TopicWritingPage() {
         {result && selectedAngle && (
           <section className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5 items-start">
             <div className="rounded-2xl p-5 lg:sticky lg:top-[96px]" style={{ background: "var(--paper)", border: "1px solid var(--line)" }}>
-              <button onClick={() => setSelectedAngle(null)} className="flex items-center gap-1 text-[11px] mb-4" style={{ color: "var(--ink-4)" }}>
+              <button onClick={() => setSelectedAngle(null)} className="flex items-center gap-1 text-xs mb-4" style={{ color: "var(--ink-4)" }}>
                 <Icon name="arrow_back" style={{ fontSize: 14 }} />重選角度
               </button>
-              <h2 className="text-[length:var(--fs-xl)]" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{selectedAngle.title}</h2>
+              <h2 className="text-xl" style={{ color: "var(--ink)", lineHeight: 1.45 }}>{selectedAngle.title}</h2>
 
-              <label className="block text-[11px] font-medium mt-5 mb-1.5" style={{ color: "var(--ink-3)" }}>核心主張</label>
+              <label className="block text-xs font-medium mt-5 mb-1.5" style={{ color: "var(--ink-3)" }}>核心主張</label>
               <textarea
                 value={thesis}
                 onChange={(event) => setThesis(event.target.value)}
                 rows={5}
-                className="field w-full rounded-xl px-3 py-2.5 resize-y text-[12.5px]"
+                className="field w-full rounded-xl px-3 py-2.5 resize-y text-sm"
                 style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.7 }}
               />
-              <label className="block text-[11px] font-medium mt-4 mb-1.5" style={{ color: "var(--ink-3)" }}>補充要求</label>
+              <label className="block text-xs font-medium mt-4 mb-1.5" style={{ color: "var(--ink-3)" }}>補充要求</label>
               <textarea
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
                 rows={3}
                 placeholder="例如：寫給一般讀者、不要太樂觀、從個人經驗開場⋯"
-                className="field w-full rounded-xl px-3 py-2.5 resize-y text-[12px]"
+                className="field w-full rounded-xl px-3 py-2.5 resize-y text-sm"
                 style={{ background: "var(--canvas)", color: "var(--ink)", border: "1px solid var(--line)", lineHeight: 1.65 }}
               />
 
               {selectedAngle.gaps.length > 0 && (
                 <div className="mt-4 rounded-xl p-3" style={{ background: "var(--canvas-dim)" }}>
-                  <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] mb-1.5" style={{ color: "var(--ink-4)" }}>材料缺口</div>
+                  <div className="font-mono text-xs uppercase tracking-[0.14em] mb-1.5" style={{ color: "var(--ink-4)" }}>材料缺口</div>
                   {selectedAngle.gaps.map((gap) => (
-                    <div key={gap} className="text-[11px] flex gap-1.5 mt-1" style={{ color: "var(--ink-3)" }}><span>—</span><span>{gap}</span></div>
+                    <div key={gap} className="text-xs flex gap-1.5 mt-1" style={{ color: "var(--ink-3)" }}><span>—</span><span>{gap}</span></div>
                   ))}
                 </div>
               )}
 
               {(genError || generateMutation.error) && (
-                <p className="mt-3 text-[11.5px]" style={{ color: "var(--danger-ink)" }}>
+                <p className="mt-3 text-xs" style={{ color: "var(--danger-ink)" }}>
                   {genError || (generateMutation.error as Error).message}
                 </p>
               )}
@@ -401,7 +401,7 @@ export default function TopicWritingPage() {
                 <Icon name={isGenerating ? "progress_activity" : "edit_note"} className={` ${isGenerating ? "animate-spin" : ""}`} style={{ fontSize: 16 }} />
                 {isGenerating ? "正在寫成文章⋯" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
               </button>
-              <p className="mt-2.5 text-[11px]" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>
+              <p className="mt-2.5 text-xs" style={{ color: "var(--ink-4)", lineHeight: 1.6 }}>
                 成品約 {wordMin.toLocaleString()}–{wordMax.toLocaleString()} 字，通常需要 {estMinLow}–{estMinHigh} 分鐘。
                 {isGenerating && "寫完會自動帶你到文章；先去做別的事也行，完成時會跳通知。"}
               </p>
@@ -409,8 +409,8 @@ export default function TopicWritingPage() {
 
             <div>
               <div className="mb-3">
-                <h3 className="font-serif text-[20px]" style={{ color: "var(--ink)" }}>這篇文章的素材</h3>
-                <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-4)" }}>
+                <h3 className="font-serif text-xl" style={{ color: "var(--ink)" }}>這篇文章的素材</h3>
+                <p className="text-xs mt-1" style={{ color: "var(--ink-4)" }}>
                   這個角度的推薦筆記已先勾好、排在最前面；其餘是同題目搜到的候選，點卡片可加入或排除。
                   已選 {selectedNotes.length} / {MAX_ARTICLE_NOTES} 則。
                   {selectedNotes.length >= MAX_ARTICLE_NOTES && "（已達上限，先移除再加入其他筆記）"}

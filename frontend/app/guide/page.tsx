@@ -6,7 +6,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section className="mb-10">
-      <div className="font-mono text-[10px] uppercase tracking-[0.2em] mb-4" style={{ color: "var(--ink-3)" }}>
+      <div className="font-mono text-xs uppercase tracking-[0.2em] mb-4" style={{ color: "var(--ink-3)" }}>
         {label}
       </div>
       {children}
@@ -24,8 +24,8 @@ function FeatureRow({ icon, name, desc }: { icon: IconName; name: string; desc: 
         <Icon name={icon} filled style={{ fontSize: 20, color: "var(--accent)" }} />
       </div>
       <div className="flex-1">
-        <div className="text-[14px] font-medium mb-0.5" style={{ color: "var(--ink)" }}>{name}</div>
-        <div className="text-[13px] leading-relaxed" style={{ color: "var(--ink-2)" }}>{desc}</div>
+        <div className="text-base font-medium mb-0.5" style={{ color: "var(--ink)" }}>{name}</div>
+        <div className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>{desc}</div>
       </div>
     </div>
   );
@@ -35,14 +35,14 @@ function Step({ n, title, desc }: { n: number; title: string; desc: string }) {
   return (
     <div className="flex items-start gap-4">
       <div
-        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-mono text-[13px] font-medium"
+        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-mono text-sm font-medium"
         style={{ background: "var(--ink)", color: "var(--paper)" }}
       >
         {n}
       </div>
       <div className="flex-1 pt-0.5">
-        <div className="text-[14px] font-medium mb-0.5" style={{ color: "var(--ink)" }}>{title}</div>
-        <div className="text-[13px] leading-relaxed" style={{ color: "var(--ink-2)" }}>{desc}</div>
+        <div className="text-base font-medium mb-0.5" style={{ color: "var(--ink)" }}>{title}</div>
+        <div className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>{desc}</div>
       </div>
     </div>
   );
@@ -51,8 +51,8 @@ function Step({ n, title, desc }: { n: number; title: string; desc: string }) {
 function QA({ q, a }: { q: string; a: string }) {
   return (
     <div className="paper rounded-2xl px-5 py-4">
-      <div className="text-[13.5px] font-medium mb-1" style={{ color: "var(--ink)" }}>{q}</div>
-      <div className="text-[13px] leading-relaxed" style={{ color: "var(--ink-2)" }}>{a}</div>
+      <div className="text-sm font-medium mb-1" style={{ color: "var(--ink)" }}>{q}</div>
+      <div className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>{a}</div>
     </div>
   );
 }
@@ -64,7 +64,7 @@ export default function GuidePage() {
     <div className="px-10 py-8 max-w-2xl">
       {/* Header */}
       <div className="mb-8">
-        <div className="font-mono text-[11px] uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ink-3)" }}>
+        <div className="font-mono text-xs uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ink-3)" }}>
           上手指南
         </div>
         <h1 className="page-title">新手教學</h1>
@@ -73,7 +73,7 @@ export default function GuidePage() {
       {/* 它在幹嘛 */}
       <Section label="這個工具在幹嘛">
         <div className="paper rounded-2xl px-5 py-4">
-          <p className="text-[13.5px] leading-relaxed" style={{ color: "var(--ink-2)" }}>
+          <p className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
             筍記幫你把散在各處的筆記變成能用的東西。你把資料丟進來，它自己讀懂內容、自動歸類、把講同一件事的筆記接起來；等某個主題累積得夠多，它會直接幫你生一篇文章。你要做的只有兩件事：把東西丟進來，然後偶爾回來看它整理成什麼。
           </p>
         </div>
@@ -85,7 +85,7 @@ export default function GuidePage() {
           <Step n={1} title="分析" desc="AI 讀懂這則筆記在講什麼，抽出裡面的概念。太短的筆記會走簡單規則、不花 AI 費用。" />
           <Step n={2} title="歸類" desc="把講同一件事的筆記自動歸成一叢，再把相關的叢集連成領域。" />
           <Step n={3} title="生文章" desc="某一堆筆記夠多、夠成熟了，系統自動寫成一篇文章，放進文章頁等你來改。" />
-          <div className="text-[12.5px] pt-1" style={{ color: "var(--ink-3)" }}>
+          <div className="text-sm pt-1" style={{ color: "var(--ink-3)" }}>
             這整條你都不用手動操作。丟進來就會自己跑，跑完才會出現在筆記裡。
           </div>
         </div>

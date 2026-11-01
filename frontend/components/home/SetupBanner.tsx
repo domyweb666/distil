@@ -60,10 +60,10 @@ export function SetupBanner() {
     >
       <Icon name="key" className="shrink-0" style={{ fontSize: 26, color: "var(--caution-ink)" }} />
       <div className="flex-1">
-        <p className="text-[14px] font-medium mb-0.5" style={{ color: "var(--caution-ink)" }}>
+        <p className="text-base font-medium mb-0.5" style={{ color: "var(--caution-ink)" }}>
           {copy.title}
         </p>
-        <p className="text-[12.5px]" style={{ color: "var(--caution-ink)" }}>
+        <p className="text-sm" style={{ color: "var(--caution-ink)" }}>
           {copy.body}
         </p>
       </div>

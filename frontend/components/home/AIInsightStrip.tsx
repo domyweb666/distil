@@ -26,12 +26,12 @@ export function AIInsightStrip() {
     <section className="mb-20">
       <div className="rule-h mb-8">
         <span
-          className="font-mono text-[11px] uppercase tracking-[0.2em]"
+          className="font-mono text-xs uppercase tracking-[0.2em]"
           style={{ color: "var(--ink-3)" }}
         >
           02
         </span>
-        <h2 className="font-serif font-medium" style={{ fontSize: 22 }}>
+        <h2 className="font-serif font-medium" style={{ fontSize: "var(--fs-xl)" }}>
           AI 為你找到的
         </h2>
         <div className="line" />
@@ -51,17 +51,17 @@ export function AIInsightStrip() {
                 缺漏
               </span>
             </div>
-            <h3 className="font-serif" style={{ fontSize: 18, fontWeight: 500 }}>
+            <h3 className="font-serif" style={{ fontSize: "var(--fs-lg)", fontWeight: 500 }}>
               {gap.title ?? "知識缺漏已發現"}
             </h3>
             <p
-              className="text-[13.5px] mt-2 leading-relaxed"
+              className="text-sm mt-2 leading-relaxed"
               style={{ color: "var(--ink-2)" }}
             >
               AI 在你的筆記中偵測到待補充的知識領域。
             </p>
             <span
-              className="mt-4 inline-block text-[12px] font-mono underline underline-offset-2"
+              className="mt-4 inline-block text-sm font-mono underline underline-offset-2"
               style={{ color: "var(--ink)" }}
             >
               展開建議 →
@@ -76,7 +76,7 @@ export function AIInsightStrip() {
               <Icon name="target" style={{ fontSize: 13 }} />
               缺漏
             </span>
-            <p className="text-[13px]" style={{ color: "var(--ink-3)" }}>
+            <p className="text-sm" style={{ color: "var(--ink-3)" }}>
               尚無知識缺漏分析，繼續新增筆記吧。
             </p>
           </div>
@@ -95,17 +95,17 @@ export function AIInsightStrip() {
                 矛盾
               </span>
             </div>
-            <h3 className="font-serif" style={{ fontSize: 18, fontWeight: 500 }}>
+            <h3 className="font-serif" style={{ fontSize: "var(--fs-lg)", fontWeight: 500 }}>
               {contra.title ?? "筆記矛盾已偵測"}
             </h3>
             <p
-              className="text-[13.5px] mt-2 leading-relaxed"
+              className="text-sm mt-2 leading-relaxed"
               style={{ color: "var(--ink-2)" }}
             >
               AI 偵測到兩篇筆記對同一主題有相反的觀點。
             </p>
             <span
-              className="mt-4 inline-block text-[12px] font-mono underline underline-offset-2"
+              className="mt-4 inline-block text-sm font-mono underline underline-offset-2"
               style={{ color: "var(--ink)" }}
             >
               比較差異 →
@@ -120,7 +120,7 @@ export function AIInsightStrip() {
               <Icon name="compare_arrows" style={{ fontSize: 13 }} />
               矛盾
             </span>
-            <p className="text-[13px]" style={{ color: "var(--ink-3)" }}>
+            <p className="text-sm" style={{ color: "var(--ink-3)" }}>
               尚無矛盾偵測結果，繼續累積筆記吧。
             </p>
           </div>

@@ -33,14 +33,14 @@ function StyleListItem({
       }}
     >
       <div className="flex items-center gap-1.5 mb-1">
-        <span className="font-medium" style={{ fontSize: 13.5, color: "var(--ink)" }}>
+        <span className="font-medium" style={{ fontSize: "var(--fs-sm)", color: "var(--ink)" }}>
           {s.name || "(未命名風格)"}
         </span>
-        <span className="font-mono text-[10px] ml-auto font-semibold" style={{ color: readinessColor(pct) }}>
+        <span className="font-mono text-xs ml-auto font-semibold" style={{ color: readinessColor(pct) }}>
           {pct}%
         </span>
       </div>
-      <div className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>
+      <div className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
         {s.sample_char_count} 字樣本
         {s.style_profile ? " · 已訓練" : " · 未訓練"}
         {" · "}{formatAgo(s.updated_at)}
@@ -209,7 +209,7 @@ export default function WritingStylesPage() {
       {/* Header */}
       <div className="px-10 pt-8 pb-5 flex items-end gap-4">
         <div>
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] mb-1.5" style={{ color: "var(--ink-3)" }}>
+          <div className="font-mono text-xs uppercase tracking-[0.18em] mb-1.5" style={{ color: "var(--ink-3)" }}>
             訓練你的聲音 · {list.length} 個風格
           </div>
           <h1 className="page-title">寫作風格</h1>
@@ -225,7 +225,7 @@ export default function WritingStylesPage() {
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>
           <Icon name="brush" className="mb-4 block" style={{ fontSize: 40, color: "var(--accent)" }} />
           <div className="section-title">還沒有風格</div>
-          <div className="text-[13px] mt-2 leading-relaxed">
+          <div className="text-sm mt-2 leading-relaxed">
             貼幾篇你自己寫的文章，AI 會學你的用詞、句式和語氣，<br />
             之後在文章頁一鍵改寫成你的風格。
           </div>
@@ -248,14 +248,14 @@ export default function WritingStylesPage() {
           {/* Right detail */}
           <div className="flex-1 px-6 pb-16" style={{ maxWidth: 760 }}>
             {!selected ? (
-              <div className="paper p-10 rounded-2xl text-center text-[13px]" style={{ color: "var(--ink-3)" }}>
+              <div className="paper p-10 rounded-2xl text-center text-sm" style={{ color: "var(--ink-3)" }}>
                 選一個風格，或新增一個。
               </div>
             ) : (
               <div className="space-y-5">
                 {/* 名稱 */}
                 <div className="paper rounded-2xl px-6 py-5">
-                  <label className="font-mono text-[10.5px] uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ink-3)" }}>
+                  <label className="font-mono text-xs uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ink-3)" }}>
                     風格名稱
                   </label>
                   <input
@@ -264,16 +264,16 @@ export default function WritingStylesPage() {
                     onBlur={() => { if (selected && nameInput.trim() !== (selected.name ?? "")) saveName(nameInput.trim()); }}
                     placeholder="例如：我的部落格聲音、Threads 短文口吻"
                     className="w-full bg-transparent font-serif"
-                    style={{ fontSize: 20, color: "var(--ink)", borderBottom: "1px solid var(--line-2)", paddingBottom: 6 }}
+                    style={{ fontSize: "var(--fs-xl)", color: "var(--ink)", borderBottom: "1px solid var(--line-2)", paddingBottom: 6 }}
                   />
-                  <div className="text-[11px] mt-2" style={{ color: "var(--ink-4)" }}>
+                  <div className="text-xs mt-2" style={{ color: "var(--ink-4)" }}>
                     命名後這個風格才會出現在文章頁「改寫成我的風格」旁的選單。
                   </div>
                 </div>
 
                 {/* 使用者明訂的規則不交給 AI 猜，改寫時優先套用 */}
                 <div className="paper rounded-2xl px-6 py-5">
-                  <label className="font-mono text-[10.5px] uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ink-3)" }}>
+                  <label className="font-mono text-xs uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ink-3)" }}>
                     固定規則
                   </label>
                   <textarea
@@ -285,9 +285,9 @@ export default function WritingStylesPage() {
                     }}
                     placeholder={"每行一條，例如：\n不用破折號\n不要用「值得注意的是」\n結尾不要硬下金句"}
                     className="w-full bg-transparent resize-y leading-relaxed"
-                    style={{ minHeight: 88, fontSize: 13, color: "var(--ink-2)" }}
+                    style={{ minHeight: 88, fontSize: "var(--fs-sm)", color: "var(--ink-2)" }}
                   />
-                  <div className="text-[11px] mt-1" style={{ color: "var(--ink-4)" }}>
+                  <div className="text-xs mt-1" style={{ color: "var(--ink-4)" }}>
                     這些規則由你決定，重新訓練風格也會保留。
                   </div>
                 </div>
@@ -295,10 +295,10 @@ export default function WritingStylesPage() {
                 {/* 進度 */}
                 <div className="paper rounded-2xl px-6 py-5">
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="font-mono text-[10.5px] uppercase tracking-[0.14em]" style={{ color: "var(--ink-3)" }}>
+                    <span className="font-mono text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ink-3)" }}>
                       抓到幾成
                     </span>
-                    <span className="font-mono text-[13px] font-semibold ml-auto" style={{ color: readinessColor(readinessPct) }}>
+                    <span className="font-mono text-sm font-semibold ml-auto" style={{ color: readinessColor(readinessPct) }}>
                       {readinessPct}%
                     </span>
                   </div>
@@ -306,7 +306,7 @@ export default function WritingStylesPage() {
                     <div className="h-full rounded-full transition-all"
                       style={{ width: `${readinessPct}%`, background: readinessColor(readinessPct) }} />
                   </div>
-                  <div className="text-[12px] mt-2.5 leading-relaxed" style={{ color: "var(--ink-3)" }}>
+                  <div className="text-sm mt-2.5 leading-relaxed" style={{ color: "var(--ink-3)" }}>
                     {selected.style_profile
                       ? (selected.readiness_note || "樣本已足夠。")
                       : "尚未訓練。貼上樣本後按下方「儲存並訓練」。"}
@@ -316,10 +316,10 @@ export default function WritingStylesPage() {
                 {/* 樣本 */}
                 <div className="paper rounded-2xl px-6 py-5">
                   <div className="flex items-center gap-2 mb-2">
-                    <label className="font-mono text-[10.5px] uppercase tracking-[0.14em]" style={{ color: "var(--ink-3)" }}>
+                    <label className="font-mono text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ink-3)" }}>
                       你的文稿樣本
                     </label>
-                    <span className="font-mono text-[10px] ml-auto" style={{ color: "var(--ink-4)" }}>
+                    <span className="font-mono text-xs ml-auto" style={{ color: "var(--ink-4)" }}>
                       {sampleInput.length} 字{dirtySample ? " · 未儲存" : ""}
                     </span>
                   </div>
@@ -328,7 +328,7 @@ export default function WritingStylesPage() {
                     onChange={(e) => setSampleInput(e.target.value)}
                     placeholder="貼上幾篇你自己寫的文章、貼文或段落。體裁越多樣、量越足，抓到的風格越準（建議 3000 字以上）。"
                     className="w-full bg-transparent resize-y leading-relaxed"
-                    style={{ minHeight: 260, fontSize: 13.5, color: "var(--ink-2)" }}
+                    style={{ minHeight: 260, fontSize: "var(--fs-sm)", color: "var(--ink-2)" }}
                   />
                   <div className="flex items-center gap-2 mt-3">
                     <input ref={fileRef} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={onPickFile} />
@@ -351,10 +351,10 @@ export default function WritingStylesPage() {
                 {/* 風格畫像 */}
                 {profile && (
                   <div className="paper rounded-2xl px-6 py-5">
-                    <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] mb-3" style={{ color: "var(--ink-3)" }}>
+                    <div className="font-mono text-xs uppercase tracking-[0.14em] mb-3" style={{ color: "var(--ink-3)" }}>
                       AI 抓到的風格畫像
                     </div>
-                    <div className="space-y-2.5 text-[13px]" style={{ color: "var(--ink-2)" }}>
+                    <div className="space-y-2.5 text-sm" style={{ color: "var(--ink-2)" }}>
                       {profile.tone && <ProfileRow label="語氣" value={profile.tone} />}
                       {profile.sentence_style && <ProfileRow label="句式" value={profile.sentence_style} />}
                       {profile.reasoning_cadence && <ProfileRow label="推演節奏" value={profile.reasoning_cadence} />}
@@ -364,17 +364,17 @@ export default function WritingStylesPage() {
                       {profile.person_and_stance && <ProfileRow label="人稱立場" value={profile.person_and_stance} />}
                       {profile.vocabulary && profile.vocabulary.length > 0 && (
                         <div className="flex gap-2">
-                          <div className="shrink-0 w-16 font-mono text-[11px] pt-0.5" style={{ color: "var(--ink-4)" }}>招牌用詞</div>
+                          <div className="shrink-0 w-16 font-mono text-xs pt-0.5" style={{ color: "var(--ink-4)" }}>招牌用詞</div>
                           <div className="flex flex-wrap gap-1.5">
                             {profile.vocabulary.map((v, i) => (
-                              <span key={i} className="chip" style={{ fontSize: 11 }}>{v}</span>
+                              <span key={i} className="chip" style={{ fontSize: "var(--fs-xs)" }}>{v}</span>
                             ))}
                           </div>
                         </div>
                       )}
                       {profile.signature_moves && profile.signature_moves.length > 0 && (
                         <div className="flex gap-2">
-                          <div className="shrink-0 w-16 font-mono text-[11px] pt-0.5" style={{ color: "var(--ink-4)" }}>招牌手法</div>
+                          <div className="shrink-0 w-16 font-mono text-xs pt-0.5" style={{ color: "var(--ink-4)" }}>招牌手法</div>
                           <div className="flex-1 leading-relaxed">{profile.signature_moves.join("、")}</div>
                         </div>
                       )}
@@ -408,7 +408,7 @@ export default function WritingStylesPage() {
 function ProfileRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex gap-2">
-      <div className="shrink-0 w-16 font-mono text-[11px] pt-0.5" style={{ color: "var(--ink-4)" }}>{label}</div>
+      <div className="shrink-0 w-16 font-mono text-xs pt-0.5" style={{ color: "var(--ink-4)" }}>{label}</div>
       <div className="flex-1 leading-relaxed">{value}</div>
     </div>
   );

@@ -37,7 +37,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
 
   return (
     <div
-      className="rounded-xl px-4 py-3 text-[13px]"
+      className="rounded-xl px-4 py-3 text-sm"
       style={{
         background: result.ok ? "var(--accent-soft)" : "var(--danger-soft)",
         color: result.ok ? "var(--accent)" : "var(--danger-ink)",
@@ -50,7 +50,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
         {hasDetail && (
           <button
             onClick={() => setOpen((v) => !v)}
-            className="btn-link shrink-0 font-mono text-[11px]" >
+            className="btn-link shrink-0 font-mono text-xs" >
             {open ? "收合" : "看明細"}
           </button>
         )}
@@ -63,7 +63,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
             {reasons.map(([reason, count]) => (
               <span
                 key={reason}
-                className="chip text-[10px] px-2 py-0.5 rounded-full"
+                className="chip text-xs px-2 py-0.5 rounded-full"
                 style={{ background: "rgba(0,0,0,.04)", color: "var(--ink-2)" }}
               >
                 {(labelMap[reason] ?? reason)} · {count}
@@ -72,7 +72,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
           </div>
           {/* 逐項明細（前 30 筆） */}
           {detail!.details.length > 0 && (
-            <ul className="space-y-0.5 font-mono text-[11px]" style={{ color: "var(--ink-3)" }}>
+            <ul className="space-y-0.5 font-mono text-xs" style={{ color: "var(--ink-3)" }}>
               {detail!.details.slice(0, 30).map((d, i) => (
                 <li key={i} className="truncate">
                   · {d.name} — {d.label}{d.detail ? `（${d.detail}）` : ""}
@@ -85,7 +85,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
           )}
           {/* 已匯入但有示警（編碼可疑、大幅清洗、附件失敗） */}
           {(detail!.warnings?.length ?? 0) > 0 && (
-            <div className="text-[11px]" style={{ color: "var(--danger-ink)" }}>
+            <div className="text-xs" style={{ color: "var(--danger-ink)" }}>
               ⚠ {detail!.warnings.length} 筆已匯入但有示警（{detail!.warnings.slice(0, 3).map((w) => w.label).join("、")}）
             </div>
           )}
@@ -130,26 +130,26 @@ function ImportPreviewCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             {isJunk && (
-              <span className="chip text-[10px]" style={{ color: "var(--ink-4)" }}>已廢棄</span>
+              <span className="chip text-xs" style={{ color: "var(--ink-4)" }}>已廢棄</span>
             )}
             {isError && (
-              <span className="chip text-[10px]" style={{ color: "var(--danger)" }}>分析失敗</span>
+              <span className="chip text-xs" style={{ color: "var(--danger)" }}>分析失敗</span>
             )}
             {!isJunk && !isError && (
-              <span className="chip chip-accent text-[10px]">已分析</span>
+              <span className="chip chip-accent text-xs">已分析</span>
             )}
-            <span className="chip text-[10px]">{note.source_type}</span>
+            <span className="chip text-xs">{note.source_type}</span>
           </div>
-          <p className="font-serif text-[13px] font-medium leading-snug">
+          <p className="font-serif text-sm font-medium leading-snug">
             {note.title ?? "(未命名)"}
           </p>
           {note.summary && !isJunk && (
-            <p className="font-mono text-[11px] mt-1 line-clamp-2" style={{ color: "var(--ink-3)" }}>
+            <p className="font-mono text-xs mt-1 line-clamp-2" style={{ color: "var(--ink-3)" }}>
               {note.summary}
             </p>
           )}
           {isError && note.error_message && (
-            <p className="font-mono text-[11px] mt-1 line-clamp-1" style={{ color: "var(--danger)" }}>
+            <p className="font-mono text-xs mt-1 line-clamp-1" style={{ color: "var(--danger)" }}>
               {note.error_message}
             </p>
           )}
@@ -426,10 +426,10 @@ export default function ImportPanel() {
         >
           <Icon name={uploading ? "hourglass_top" : "upload_file"} className="mb-3"
             style={{ fontSize: 40, color: dragging ? "var(--accent)" : "var(--ink-4)" }} />
-          <p className="font-serif" style={{ fontSize: 16, color: "var(--ink-2)" }}>
+          <p className="font-serif" style={{ fontSize: "var(--fs-lg)", color: "var(--ink-2)" }}>
             {uploading ? "處理中⋯" : "拖曳或點擊選取檔案"}
           </p>
-          <p className="text-[12px] mt-1" style={{ color: "var(--ink-4)" }}>
+          <p className="text-sm mt-1" style={{ color: "var(--ink-4)" }}>
             ZIP · ENEX · JSON · MD · TXT · HTML · CSV · PDF · DOCX · RTF
           </p>
         </div>
@@ -453,7 +453,7 @@ export default function ImportPanel() {
           選取整個資料夾（Obsidian · Logseq vault）
         </button>
         <label
-          className="flex items-center gap-2 mt-2 px-1 text-[12px] cursor-pointer select-none"
+          className="flex items-center gap-2 mt-2 px-1 text-sm cursor-pointer select-none"
           style={{ color: "var(--ink-3)" }}
         >
           <input
@@ -477,7 +477,7 @@ export default function ImportPanel() {
 
       {/* Source format hint */}
       <div
-        className="rounded-xl px-4 py-3 text-[12px] leading-relaxed"
+        className="rounded-xl px-4 py-3 text-sm leading-relaxed"
         style={{ background: "var(--accent-soft)", color: "var(--ink-3)" }}
       >
         <span style={{ color: "var(--ink-2)", fontWeight: 500 }}>支援格式：</span>
@@ -490,7 +490,7 @@ export default function ImportPanel() {
       {results.length > 0 && (
         <div className="space-y-2">
           <div
-            className="font-mono text-[10px] uppercase tracking-[0.18em] mb-2"
+            className="font-mono text-xs uppercase tracking-[0.18em] mb-2"
             style={{ color: "var(--ink-3)" }}
           >
             匯入紀錄
@@ -506,14 +506,14 @@ export default function ImportPanel() {
         <div className="pt-4">
           <div className="flex items-center justify-between mb-3">
             <div
-              className="font-mono text-[10px] uppercase tracking-[0.18em]"
+              className="font-mono text-xs uppercase tracking-[0.18em]"
               style={{ color: "var(--ink-3)" }}
             >
               匯入預覽
             </div>
             <div className="flex items-center gap-2">
               {analyzingCount > 0 && (
-                <span className="flex items-center gap-1 font-mono text-[11px]" style={{ color: "var(--ink-4)" }}>
+                <span className="flex items-center gap-1 font-mono text-xs" style={{ color: "var(--ink-4)" }}>
                   <span className="live-dot inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--accent)" }} />
                   {analyzingCount} 則分析中
                 </span>
@@ -554,7 +554,7 @@ export default function ImportPanel() {
             ))}
             {analyzingCount > 0 && doneNotes.length === 0 && (
               <div
-                className="paper rounded-xl px-4 py-4 text-center font-mono text-[12px]"
+                className="paper rounded-xl px-4 py-4 text-center font-mono text-sm"
                 style={{ color: "var(--ink-4)" }}
               >
                 AI 分析中，完成後顯示預覽⋯

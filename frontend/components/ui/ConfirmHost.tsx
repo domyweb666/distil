@@ -20,9 +20,9 @@ export function ConfirmHost() {
       className="paper rounded-2xl w-full max-w-sm px-5 py-4"
       style={{ boxShadow: "0 24px 64px -16px rgba(0,0,0,.3)" }}
     >
-      <div className="text-[15px] font-semibold" style={{ color: "var(--ink)" }}>{pending.title}</div>
+      <div className="text-base font-semibold" style={{ color: "var(--ink)" }}>{pending.title}</div>
       {pending.body && (
-        <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line" style={{ color: "var(--ink-2)" }}>
+        <p className="mt-2 text-sm leading-relaxed whitespace-pre-line" style={{ color: "var(--ink-2)" }}>
           {pending.body}
         </p>
       )}

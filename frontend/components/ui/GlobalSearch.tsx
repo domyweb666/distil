@@ -36,7 +36,7 @@ const QUICK_ACTIONS: { label: string; icon: IconName; href: string; accent?: boo
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <span
-      className="font-mono text-[10px] px-1.5 py-0.5 rounded"
+      className="font-mono text-xs px-1.5 py-0.5 rounded"
       style={{ background: "var(--canvas-dim)", color: "var(--ink-3)" }}
     >
       {children}
@@ -177,7 +177,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             aria-activedescendant={total > 0 ? `gs-opt-${active}` : undefined}
             aria-label="搜尋筆記或文章"
             placeholder="輸入名稱，快速開啟筆記或文章⋯"
-            className="flex-1 bg-transparent text-[15px]"
+            className="flex-1 bg-transparent text-base"
           />
           <Kbd>ESC</Kbd>
         </div>
@@ -189,7 +189,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               {recent.length > 0 && (
                 <>
                   <div
-                    className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3"
+                    className="font-mono text-xs uppercase tracking-[0.18em] mb-3"
                     style={{ color: "var(--ink-3)" }}
                   >
                     最近搜尋
@@ -202,14 +202,14 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                         className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5"
                       >
                         <Icon name="history" style={{ fontSize: 15, color: "var(--ink-4)" }} />
-                        <span className="text-[13.5px]">{s}</span>
+                        <span className="text-sm">{s}</span>
                       </button>
                     ))}
                   </div>
                 </>
               )}
               <div
-                className={"font-mono text-[10px] uppercase tracking-[0.18em] mb-3" + (recent.length > 0 ? " mt-5" : "")}
+                className={"font-mono text-xs uppercase tracking-[0.18em] mb-3" + (recent.length > 0 ? " mt-5" : "")}
                 style={{ color: "var(--ink-3)" }}
               >
                 快速動作
@@ -219,7 +219,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   <button
                     key={href}
                     onClick={() => go(href)}
-                    className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5 text-[13.5px]"
+                    className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5 text-sm"
                   >
                     <Icon name={icon} className={"" + (accent ? "" : "")} filled
                       style={{ fontSize: 15, color: accent ? "var(--accent)" : "var(--ink-3)" }} />
@@ -233,7 +233,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {/* No results */}
           {query && total === 0 && (
             <div className="p-10 text-center">
-              <div className="text-[13px] mb-2" style={{ color: "var(--ink-3)" }}>
+              <div className="text-sm mb-2" style={{ color: "var(--ink-3)" }}>
                 沒有找到「{q}」的結果
               </div>
               <button onClick={() => go("/chat")} className="btn btn-ink mt-2 mx-auto">
@@ -247,7 +247,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {notes.length > 0 && (
             <div className="p-3">
               <div
-                className="font-mono text-[10px] uppercase tracking-[0.18em] px-2 mb-1.5"
+                className="font-mono text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
                 style={{ color: "var(--ink-3)" }}
               >
                 筆記 · {notes.length}
@@ -265,9 +265,9 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   style={{ background: i === active ? "var(--hover)" : undefined }}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-serif font-medium text-[14px] truncate">{n.title ?? "(無標題)"}</span>
+                    <span className="font-serif font-medium text-base truncate">{n.title ?? "(無標題)"}</span>
                   </div>
-                  <div className="text-[12px] truncate" style={{ color: "var(--ink-3)" }}>{n.summary ?? ""}</div>
+                  <div className="text-sm truncate" style={{ color: "var(--ink-3)" }}>{n.summary ?? ""}</div>
                 </button>
               ))}
             </div>
@@ -277,7 +277,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {drafts.length > 0 && (
             <div className="p-3 hairline-t">
               <div
-                className="font-mono text-[10px] uppercase tracking-[0.18em] px-2 mb-1.5"
+                className="font-mono text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
                 style={{ color: "var(--ink-3)" }}
               >
                 文章 · {drafts.length}
@@ -298,7 +298,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 >
                   <div className="flex items-center gap-2 mb-0.5">
                     <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ink-4)" }} />
-                    <span className="font-serif font-medium text-[14px] truncate">{d.title ?? "(無標題)"}</span>
+                    <span className="font-serif font-medium text-base truncate">{d.title ?? "(無標題)"}</span>
                     <span className="chip ml-auto shrink-0">{d.status}</span>
                   </div>
                 </button>
@@ -310,7 +310,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
 
         {/* Footer hints */}
         <div
-          className="px-4 py-2.5 hairline-t flex items-center gap-3 font-mono text-[10px]"
+          className="px-4 py-2.5 hairline-t flex items-center gap-3 font-mono text-xs"
           style={{ color: "var(--ink-4)" }}
         >
           <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 選擇</span>

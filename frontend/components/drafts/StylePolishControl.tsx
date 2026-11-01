@@ -106,7 +106,7 @@ export function StylePolishControl({
           onClick={() => setMenuOpen((v) => !v)}
           disabled={applying}
           className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors ui-hover"
-          style={{ fontSize: 12, color: "var(--ink-3)", maxWidth: 150 }}
+          style={{ fontSize: "var(--fs-sm)", color: "var(--ink-3)", maxWidth: 150 }}
           title="切換要用的寫作風格"
         >
           <Icon name="brush" filled style={{ fontSize: 14, color: "var(--accent)" }} />
@@ -122,7 +122,7 @@ export function StylePolishControl({
           disabled={!canRun}
           className="px-2.5 py-1.5 font-medium transition-colors ui-hover whitespace-nowrap"
           title={current ? `用「${current.name}」大幅改寫＋聲音校對，原稿與成品都會存進版本歷史` : "先選一個風格"}
-          style={{ fontSize: 12, color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
+          style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
         >
           {applying ? `改寫中⋯約 ${remainSec}s` : "改寫成我的風格"}
         </button>
@@ -148,7 +148,7 @@ export function StylePolishControl({
           style={{ zIndex: "var(--z-dropdown)", width: 240, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
         >
           {usable.length === 0 ? (
-            <div className="px-3 py-3 text-[12px] leading-relaxed" style={{ color: "var(--ink-3)" }}>
+            <div className="px-3 py-3 text-sm leading-relaxed" style={{ color: "var(--ink-3)" }}>
               還沒有可用的風格。先到{" "}
               <Link href="/writing-styles" className="underline" style={{ color: "var(--accent)" }}>
                 寫作風格
@@ -157,7 +157,7 @@ export function StylePolishControl({
             </div>
           ) : (
             <>
-              <div className="px-3 py-1.5 text-[10.5px]" style={{ color: "var(--ink-4)" }}>
+              <div className="px-3 py-1.5 text-xs" style={{ color: "var(--ink-4)" }}>
                 用哪個風格改寫
               </div>
               {usable.map((s) => {
@@ -170,10 +170,10 @@ export function StylePolishControl({
                   >
                     <Icon name="check"
                       style={{ fontSize: 16, color: on ? "var(--accent)" : "transparent" }} />
-                    <span className="flex-1 truncate" style={{ fontSize: 12.5, color: "var(--ink)" }}>
+                    <span className="flex-1 truncate" style={{ fontSize: "var(--fs-sm)", color: "var(--ink)" }}>
                       {s.name}
                     </span>
-                    <span className="font-mono text-[10px]" style={{ color: "var(--ink-4)" }}>
+                    <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
                       {Math.round(s.readiness)}%
                     </span>
                   </button>
@@ -182,7 +182,7 @@ export function StylePolishControl({
               <div className="hairline-t mt-1 pt-1">
                 <Link
                   href="/writing-styles"
-                  className="block px-3 py-2 text-[12px] ui-hover"
+                  className="block px-3 py-2 text-sm ui-hover"
                   style={{ color: "var(--ink-3)" }}
                 >
                   管理風格⋯
