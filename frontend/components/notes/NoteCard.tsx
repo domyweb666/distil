@@ -157,7 +157,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       {isPending && note.error_message && (
         <div
           className="mt-2 text-[11px] leading-snug px-2.5 py-1.5 rounded"
-          style={{ background: "oklch(0.97 0.03 80)", color: "oklch(0.50 0.12 65)", border: "1px solid oklch(0.85 0.09 80)" }}
+          style={{ background: "var(--caution-soft)", color: "var(--caution-ink)", border: "1px solid var(--caution-line)" }}
         >
           {(() => { const m = friendlyErrorMessage(note.error_message); return m.length > 140 ? m.slice(0, 140) + "⋯" : m; })()}
         </div>
@@ -167,7 +167,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       {isFailed && (
         <div
           className="mt-2 text-[11px] leading-snug px-2.5 py-1.5 rounded flex items-center gap-1.5"
-          style={{ background: "rgba(181,68,58,0.07)", color: "#96362e", border: "1px solid rgba(181,68,58,0.18)" }}
+          style={{ background: "var(--danger-soft)", color: "var(--danger-ink)", border: "1px solid var(--danger-line)" }}
         >
           <Icon name="error" className="shrink-0" style={{ fontSize: 12 }} />
           <span>分析失敗 · 點擊重試</span>

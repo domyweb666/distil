@@ -32,6 +32,18 @@
   --focus: #1d1d1b;
   --focus-halo: #ffffff;
   --sidebar: rgba(240, 235, 220, 0.72);
+  /* 角色色（一致性審查 C5）：以前 76 處寫死的紅黃綠，夜筍下不會變。
+     -soft／-line 用 color-mix 從主色推，兩個色調自動跟著走。 */
+  --danger: #b5443a;          /* 錯誤：圖示、實心底 */
+  --danger-ink: #96362e;      /* 錯誤：文字 */
+  --caution: #c58a2e;         /* 處理中、提醒 */
+  --caution-ink: #7a5419;
+  --ok: #4a9d6b;              /* 成功、正常 */
+  --ok-ink: #2f6b45;
+  --orange: #b8622c;          /* 分類色：矛盾的觀點 A、分數高 */
+  --violet: #6a5aa8;          /* 分類色：矛盾的觀點 B */
+  --accent-contrast: #ffffff; /* 強調色、錯誤色實心底上的字 */
+  --danger-on-ink: #f0a59c;   /* ink 底（toast、選取列）上的錯誤字 */
   /* 滑過／按下：疊在任何底色上的一層 ink（審查 #42、#43；參數表附錄 B） */
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --pressed: color-mix(in srgb, var(--ink) 10%, transparent);
@@ -44,6 +56,18 @@
   /* 對話框遮罩（審查 C6）：以前 .32 跟 .35 兩種 */
   --scrim: rgba(0, 0, 0, 0.32);
   /* 捲軸跟著 ink 走，夜筍下才看得見（審查 #61） */
+  --danger-soft: color-mix(in srgb, var(--danger) 8%, transparent);
+  --danger-line: color-mix(in srgb, var(--danger) 25%, transparent);
+  --caution-soft: color-mix(in srgb, var(--caution) 10%, transparent);
+  --caution-line: color-mix(in srgb, var(--caution) 35%, transparent);
+  --ok-soft: color-mix(in srgb, var(--ok) 10%, transparent);
+  --ok-line: color-mix(in srgb, var(--ok) 30%, transparent);
+  --orange-soft: color-mix(in srgb, var(--orange) 7%, transparent);
+  --orange-line: color-mix(in srgb, var(--orange) 25%, transparent);
+  --violet-soft: color-mix(in srgb, var(--violet) 7%, transparent);
+  --violet-line: color-mix(in srgb, var(--violet) 25%, transparent);
+  --on-ink-muted: color-mix(in srgb, var(--paper) 35%, transparent);
+  --on-ink-hover: color-mix(in srgb, var(--paper) 12%, transparent);
   --scrollbar: color-mix(in srgb, var(--ink) 15%, transparent);
   --scrollbar-hover: color-mix(in srgb, var(--ink) 30%, transparent);
   color-scheme: light;
@@ -83,6 +107,16 @@
   --focus: #ece8dc;
   --focus-halo: #16170f;
   --sidebar: rgba(31, 33, 23, 0.72);
+  --danger: #e8857b;
+  --danger-ink: #f0a59c;
+  --caution: #d9a861;
+  --caution-ink: #e6c48f;
+  --ok: #6cc08c;
+  --ok-ink: #9fd6b0;
+  --orange: #e39a66;
+  --violet: #a99ae0;
+  --accent-contrast: #16170f;
+  --danger-on-ink: #96362e;
 }
 
 [data-palette="nocturne"] .grain::before {

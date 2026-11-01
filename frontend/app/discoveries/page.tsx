@@ -67,8 +67,8 @@ const TABS: {
 ];
 
 function confidenceColor(score: number) {
-  if (score >= 0.75) return "oklch(0.56 0.16 38)";
-  if (score >= 0.5) return "oklch(0.55 0.14 155)";
+  if (score >= 0.75) return "var(--orange)";
+  if (score >= 0.5) return "var(--ok)";
   return "var(--ink-3)";
 }
 
@@ -371,11 +371,11 @@ function DiscoveriesInner() {
                   <div className="grid grid-cols-2 gap-4 mb-5">
                     <div
                       className="rounded-xl px-4 py-3"
-                      style={{ background: "oklch(0.97 0.015 38)", border: "1px solid oklch(0.88 0.04 38)" }}
+                      style={{ background: "var(--orange-soft)", border: "1px solid var(--orange-line)" }}
                     >
                       <div
                         className="font-mono text-[9.5px] uppercase tracking-widest mb-2"
-                        style={{ color: "oklch(0.56 0.12 38)" }}
+                        style={{ color: "var(--orange)" }}
                       >
                         觀點 A
                       </div>
@@ -387,11 +387,11 @@ function DiscoveriesInner() {
                     </div>
                     <div
                       className="rounded-xl px-4 py-3"
-                      style={{ background: "oklch(0.97 0.015 270)", border: "1px solid oklch(0.88 0.04 270)" }}
+                      style={{ background: "var(--violet-soft)", border: "1px solid var(--violet-line)" }}
                     >
                       <div
                         className="font-mono text-[9.5px] uppercase tracking-widest mb-2"
-                        style={{ color: "oklch(0.5 0.12 270)" }}
+                        style={{ color: "var(--violet)" }}
                       >
                         觀點 B
                       </div>
@@ -413,21 +413,21 @@ function DiscoveriesInner() {
                 {tabKey === "contradiction" && insightHtml && (
                   <div
                     className="rounded-xl px-5 py-4 mb-5"
-                    style={{ background: "oklch(0.96 0.03 155)", border: "1px solid oklch(0.86 0.06 155)" }}
+                    style={{ background: "var(--ok-soft)", border: "1px solid var(--ok-line)" }}
                   >
                     <div className="flex items-center gap-1.5 mb-2">
                       <Icon name="auto_awesome" filled
-                        style={{ fontSize: 14, color: "oklch(0.45 0.14 155)" }} />
+                        style={{ fontSize: 14, color: "var(--ok-ink)" }} />
                       <span
                         className="font-mono text-[10px] uppercase tracking-widest font-semibold"
-                        style={{ color: "oklch(0.45 0.14 155)" }}
+                        style={{ color: "var(--ok-ink)" }}
                       >
                         AI 推薦的直覺
                       </span>
                     </div>
                     <article
                       className="font-serif text-[13.5px] leading-relaxed"
-                      style={{ color: "oklch(0.35 0.08 155)" }}
+                      style={{ color: "var(--ok-ink)" }}
                       dangerouslySetInnerHTML={{ __html: insightHtml }}
                     />
                   </div>
@@ -533,16 +533,16 @@ function DiscoveriesInner() {
                   {showDeleteConfirm ? (
                     <div
                       className="rounded-xl px-4 py-3 flex items-center gap-3"
-                      style={{ background: "oklch(0.97 0.02 25)" }}
+                      style={{ background: "var(--danger-soft)" }}
                     >
-                      <span className="text-[12.5px] flex-1" style={{ color: "oklch(0.45 0.18 25)" }}>
+                      <span className="text-[12.5px] flex-1" style={{ color: "var(--danger-ink)" }}>
                         確定刪除？
                       </span>
                       <button
                         onClick={() => deleteDraft(active.id)}
                         disabled={isDeleting}
                         className="btn"
-                        style={{ background: "oklch(0.55 0.18 25)", color: "#fff", fontSize: 12 }}
+                        style={{ background: "var(--danger)", color: "var(--accent-contrast)", fontSize: 12 }}
                       >
                         {isDeleting ? "刪除中⋯" : "確定刪除"}
                       </button>

@@ -4,10 +4,10 @@ type StatusCfg = { label: string; color: string };
 
 const STATUS_MAP: Record<string, StatusCfg> = {
   ready:           { label: "已完成",   color: "var(--accent)"  },
-  processing:      { label: "處理中",   color: "#c58a2e"        },
-  linking_pending: { label: "連結中",   color: "#c58a2e"        },
+  processing:      { label: "處理中",   color: "var(--caution)"        },
+  linking_pending: { label: "連結中",   color: "var(--caution)"        },
   pending:         { label: "未處理",   color: "var(--ink-4)"   },
-  error:           { label: "分析失敗", color: "#b5443a"        },
+  error:           { label: "分析失敗", color: "var(--danger)"        },
   junk:            { label: "已廢棄",   color: "var(--ink-4)"   },
 };
 

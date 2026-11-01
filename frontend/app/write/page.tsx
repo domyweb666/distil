@@ -288,7 +288,7 @@ export default function TopicWritingPage() {
             )}
 
             {exploreMutation.error && (
-              <p className="mt-3 text-[12px]" style={{ color: "oklch(0.52 0.18 25)" }}>
+              <p className="mt-3 text-[12px]" style={{ color: "var(--danger-ink)" }}>
                 {(exploreMutation.error as Error).message}
               </p>
             )}
@@ -394,7 +394,7 @@ export default function TopicWritingPage() {
               )}
 
               {(genError || generateMutation.error) && (
-                <p className="mt-3 text-[11.5px]" style={{ color: "oklch(0.52 0.18 25)" }}>
+                <p className="mt-3 text-[11.5px]" style={{ color: "var(--danger-ink)" }}>
                   {genError || (generateMutation.error as Error).message}
                 </p>
               )}

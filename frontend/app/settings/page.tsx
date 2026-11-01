@@ -301,7 +301,7 @@ function BackupCard() {
         </label>
       </div>
       {msg && <p className="text-[12.5px] mt-3" style={{ color: "var(--ink-2)" }}>{msg}</p>}
-      {err && <p className="text-[12.5px] mt-3" style={{ color: "oklch(0.50 0.18 25)" }}>{err}</p>}
+      {err && <p className="text-[12.5px] mt-3" style={{ color: "var(--danger-ink)" }}>{err}</p>}
       <p className="text-[11.5px] mt-3" style={{ color: "var(--ink-3)" }}>
         資料庫幾百 MB 的話，打包和匯入各要幾十秒，別關視窗。備份檔含你的全部筆記內容，放雲端請放在自己帳號的私人資料夾。
       </p>
@@ -711,7 +711,7 @@ export default function SettingsPage() {
             </button>
           ))}
         </div>
-        {themeError && <p className="text-[12.5px] mt-3" style={{ color: "oklch(0.50 0.18 25)" }}>{themeError}</p>}
+        {themeError && <p className="text-[12.5px] mt-3" style={{ color: "var(--danger-ink)" }}>{themeError}</p>}
       </SettingSection>
 
       {/* ── API 設定 ── */}
@@ -880,8 +880,8 @@ export default function SettingsPage() {
                 className="mt-3 rounded-xl px-4 py-3 flex items-start gap-2 text-[13px]"
                 style={
                   testResult.ok
-                    ? { background: "oklch(0.96 0.03 145)", border: "1px solid oklch(0.82 0.08 145)", color: "oklch(0.40 0.13 145)" }
-                    : { background: "oklch(0.96 0.02 25)", border: "1px solid oklch(0.80 0.10 25)", color: "oklch(0.45 0.18 25)" }
+                    ? { background: "var(--ok-soft)", border: "1px solid var(--ok-line)", color: "var(--ok-ink)" }
+                    : { background: "var(--danger-soft)", border: "1px solid var(--danger-line)", color: "var(--danger-ink)" }
                 }
               >
                 <Icon name={testResult.ok ? "check_circle" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
@@ -898,7 +898,7 @@ export default function SettingsPage() {
                 style={
                   detectResult.ok
                     ? { background: "var(--paper-2)", border: "1px solid var(--line-2)", color: "var(--ink-2)" }
-                    : { background: "oklch(0.96 0.02 25)", border: "1px solid oklch(0.80 0.10 25)", color: "oklch(0.45 0.18 25)" }
+                    : { background: "var(--danger-soft)", border: "1px solid var(--danger-line)", color: "var(--danger-ink)" }
                 }
               >
                 <div className="flex items-start gap-2">
@@ -931,7 +931,7 @@ export default function SettingsPage() {
 
         {fetchError && (
           <div className="paper rounded-xl px-4 py-3 mb-5 flex items-start gap-2 text-[13px]"
-            style={{ border: "1px solid oklch(0.75 0.12 25)", background: "oklch(0.96 0.02 25)", color: "oklch(0.45 0.18 25)" }}>
+            style={{ border: "1px solid var(--danger-line)", background: "var(--danger-soft)", color: "var(--danger-ink)" }}>
             <Icon name="error" className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
             <span>{fetchError}</span>
           </div>
@@ -943,8 +943,8 @@ export default function SettingsPage() {
             className="paper rounded-xl px-4 py-3 mb-5 flex items-center gap-2 text-[13px]"
             style={
               isReady
-                ? { background: "oklch(0.96 0.03 145)", border: "1px solid oklch(0.82 0.08 145)", color: "oklch(0.40 0.13 145)" }
-                : { background: "oklch(0.97 0.03 80)", border: "1px solid oklch(0.85 0.09 80)", color: "oklch(0.50 0.12 65)" }
+                ? { background: "var(--ok-soft)", border: "1px solid var(--ok-line)", color: "var(--ok-ink)" }
+                : { background: "var(--caution-soft)", border: "1px solid var(--caution-line)", color: "var(--caution-ink)" }
             }
           >
             <Icon name={isReady ? "check_circle" : "warning"} filled style={{ fontSize: 16 }} />
@@ -961,7 +961,7 @@ export default function SettingsPage() {
         {/* Deprecated model warning */}
         {hasDeprecated && (
           <div className="paper rounded-xl px-4 py-3 mb-5 text-[13px]"
-            style={{ background: "oklch(0.96 0.02 25)", border: "1px solid oklch(0.80 0.10 25)", color: "oklch(0.45 0.18 25)" }}>
+            style={{ background: "var(--danger-soft)", border: "1px solid var(--danger-line)", color: "var(--danger-ink)" }}>
             <p className="font-semibold mb-1">偵測到可能已下架的模型 ID</p>
             <p>
               若筆記大量顯示「分析失敗」且錯誤為 404，請編輯設定檔{" "}
@@ -1125,7 +1125,7 @@ export default function SettingsPage() {
             Note → Cluster → Draft 資料流都不會動，不能再標成「選填」 */}
         <div
           className="paper rounded-2xl px-5 py-4"
-          style={openaiMissing ? { borderColor: "oklch(0.80 0.12 65)", background: "oklch(0.985 0.012 80)" } : undefined}
+          style={openaiMissing ? { borderColor: "var(--caution-line)", background: "var(--caution-soft)" } : undefined}
         >
           <div className="flex items-center justify-between mb-1">
             <label className="text-[13px] font-medium" style={{ color: "var(--ink)" }}>
@@ -1146,7 +1146,7 @@ export default function SettingsPage() {
           {openaiMissing && (
             <p
               className="text-[12px] mb-2 flex items-start gap-1.5"
-              style={{ color: "oklch(0.45 0.13 55)" }}
+              style={{ color: "var(--caution-ink)" }}
             >
               <Icon name="warning" className="shrink-0" filled style={{ fontSize: 14, marginTop: 1 }} />
               <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或文章。</span>

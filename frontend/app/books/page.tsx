@@ -27,8 +27,8 @@ const STATUS_LABEL: Record<string, string> = {
 const CH_STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: "未生成", color: "var(--ink-4)" },
   generating: { label: "生成中⋯", color: "var(--accent)" },
-  ready: { label: "已完成", color: "var(--ok, #3a7d44)" },
-  error: { label: "失敗", color: "var(--warn, #b4552d)" },
+  ready: { label: "已完成", color: "var(--ok)" },
+  error: { label: "失敗", color: "var(--warn)" },
 };
 
 export default function BooksPage() {
@@ -366,7 +366,7 @@ function BookDetail({
   if (book.status === "error") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <Icon name="error" style={{ fontSize: 28, color: "var(--warn, #b4552d)" }} />
+        <Icon name="error" style={{ fontSize: 28, color: "var(--warn)" }} />
         <div className="text-[13.5px] leading-relaxed max-w-md" style={{ color: "var(--ink-2)" }}>
           {book.last_error || "目錄生成失敗"}
         </div>
@@ -496,7 +496,7 @@ function BookDetail({
                   ))
                 )}
                 {ch.gap && !isSynthesis && (
-                  <span className="chip" style={{ fontSize: 10.5, background: "var(--paper)", color: "var(--warn, #b4552d)" }} title={ch.gap}>
+                  <span className="chip" style={{ fontSize: 10.5, background: "var(--paper)", color: "var(--warn)" }} title={ch.gap}>
                     ⚠ 素材缺口
                   </span>
                 )}
@@ -537,7 +537,7 @@ function BookDetail({
               </div>
 
               {ch.status === "error" && ch.last_error && (
-                <div className="px-3.5 pb-2.5 text-[11.5px]" style={{ color: "var(--warn, #b4552d)" }}>
+                <div className="px-3.5 pb-2.5 text-[11.5px]" style={{ color: "var(--warn)" }}>
                   {ch.last_error}
                 </div>
               )}

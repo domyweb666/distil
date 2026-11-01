@@ -484,7 +484,7 @@ function NotesPageContent() {
                 ? { background: "var(--paper)", color: "var(--ink)", fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" }
                 : { color: "var(--ink-2)" }}
             >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#c58a2e" }} />
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--caution)" }} />
               分析中 {busy.toLocaleString()}
             </button>
           )}
@@ -498,7 +498,7 @@ function NotesPageContent() {
                 ? { background: "var(--paper)", color: "var(--ink)", fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" }
                 : { color: "var(--ink-2)" }}
             >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#b5443a" }} />
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--danger)" }} />
               失敗 {failed.toLocaleString()}
             </button>
           )}
@@ -597,14 +597,14 @@ function NotesPageContent() {
           <button disabled={selected.size === 0}
             onClick={() => reanalyzeBulk(Array.from(selected))}
             className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-[12px]"
-            style={{ color: selected.size > 0 ? "var(--paper)" : "rgba(255,255,255,.35)" }}>
+            style={{ color: selected.size > 0 ? "var(--paper)" : "var(--on-ink-muted)" }}>
             <Icon name="auto_awesome" size={15} />重新分析
           </button>
           <span aria-hidden="true" className="w-3" />
           <button disabled={selected.size === 0}
             onClick={() => deleteNotes(Array.from(selected))}
             className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-[12px]"
-            style={{ color: selected.size > 0 ? "#f0a59c" : "rgba(255,255,255,.35)" }}>
+            style={{ color: selected.size > 0 ? "var(--danger-on-ink)" : "var(--on-ink-muted)" }}>
             <Icon name="delete" size={15} />刪除
           </button>
         </div>
@@ -653,7 +653,7 @@ function NotesPageContent() {
                       {selectMode && (
                         <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0"
                           style={{ background: isSel ? "var(--accent)" : "var(--paper)", border: "1.5px solid " + (isSel ? "var(--accent)" : "var(--line)") }}>
-                          {isSel && <Icon name="check" size={13} style={{ color: "#fff" }} />}
+                          {isSel && <Icon name="check" size={13} style={{ color: "var(--accent-contrast)" }} />}
                         </span>
                       )}
                       <div className="flex-1 min-w-0 flex flex-col gap-0.5">

@@ -12,7 +12,7 @@ const TONE_ICON: Record<ToastItem["tone"], IconName> = {
 const TONE_COLOR: Record<ToastItem["tone"], string> = {
   ok: "var(--accent-mid)",
   info: "var(--paper)",
-  error: "#f0a59c",
+  error: "var(--danger-on-ink)",
 };
 
 type Timer = { handle: number; deadline: number; remaining: number };
@@ -93,7 +93,7 @@ export function Toaster() {
               type="button"
               onClick={() => { t.action!.run(); dismissToast(t.id); }}
               className="text-[13px] font-bold px-3 h-8 rounded-lg shrink-0 ui-hover"
-              style={{ backgroundColor: "rgba(255,255,255,.12)", color: "var(--paper)" }}
+              style={{ backgroundColor: "var(--on-ink-hover)", color: "var(--paper)" }}
             >
               {t.action.label}
             </button>

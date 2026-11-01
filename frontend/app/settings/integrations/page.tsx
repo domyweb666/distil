@@ -139,7 +139,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
           )}
 
           {integration.error_message && (
-            <p className="font-mono text-[11px] mt-1" style={{ color: "#b5443a" }}>
+            <p className="font-mono text-[11px] mt-1" style={{ color: "var(--danger)" }}>
               錯誤：{integration.error_message}
             </p>
           )}
@@ -148,8 +148,8 @@ function ServiceCard({ integration }: { integration: Integration }) {
             <div
               className="mt-2 text-[12px] rounded-lg px-3 py-2"
               style={{
-                background: syncResult.ok ? "var(--accent-soft)" : "rgba(181,68,58,0.07)",
-                color: syncResult.ok ? "var(--accent)" : "#96362e",
+                background: syncResult.ok ? "var(--accent-soft)" : "var(--danger-soft)",
+                color: syncResult.ok ? "var(--accent)" : "var(--danger-ink)",
               }}
             >
               {syncResult.ok
@@ -187,7 +187,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
           )}
 
           {connect.isError && (
-            <p className="text-[12px] mt-1" style={{ color: "#b5443a" }}>{(connect.error as Error).message}</p>
+            <p className="text-[12px] mt-1" style={{ color: "var(--danger)" }}>{(connect.error as Error).message}</p>
           )}
         </div>
 
@@ -208,7 +208,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 onClick={() => disconnect.mutate()}
                 disabled={disconnect.isPending}
                 className="btn btn-ghost text-[12px] px-3 py-1.5 rounded-xl"
-                style={{ color: "#b5443a", border: "1px solid rgba(181,68,58,.25)" }}
+                style={{ color: "var(--danger)", border: "1px solid var(--danger-line)" }}
               >
                 中斷連接
               </button>
@@ -258,7 +258,7 @@ export default function IntegrationsPage() {
       )}
 
       {error && (
-        <div className="text-[12px]" style={{ color: "#b5443a" }}>無法連接後端：{(error as Error).message}</div>
+        <div className="text-[12px]" style={{ color: "var(--danger)" }}>無法連接後端：{(error as Error).message}</div>
       )}
 
       {integrations && (

@@ -39,9 +39,9 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
     <div
       className="rounded-xl px-4 py-3 text-[13px]"
       style={{
-        background: result.ok ? "var(--accent-soft)" : "rgba(181,68,58,0.07)",
-        color: result.ok ? "var(--accent)" : "#96362e",
-        border: `1px solid ${result.ok ? "var(--accent)" : "rgba(181,68,58,.25)"}`,
+        background: result.ok ? "var(--accent-soft)" : "var(--danger-soft)",
+        color: result.ok ? "var(--accent)" : "var(--danger-ink)",
+        border: `1px solid ${result.ok ? "var(--accent)" : "var(--danger-line)"}`,
       }}
     >
       <div className="flex items-start gap-2.5">
@@ -87,7 +87,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
           )}
           {/* 已匯入但有示警（編碼可疑、大幅清洗、附件失敗） */}
           {(detail!.warnings?.length ?? 0) > 0 && (
-            <div className="text-[11px]" style={{ color: "#96362e" }}>
+            <div className="text-[11px]" style={{ color: "var(--danger-ink)" }}>
               ⚠ {detail!.warnings.length} 筆已匯入但有示警（{detail!.warnings.slice(0, 3).map((w) => w.label).join("、")}）
             </div>
           )}
@@ -125,7 +125,7 @@ function ImportPreviewCard({
     <div
       className="paper rounded-xl px-4 py-3"
       style={{
-        borderLeft: `3px solid ${isJunk ? "var(--ink-4)" : isError ? "#b5443a" : "var(--accent)"}`,
+        borderLeft: `3px solid ${isJunk ? "var(--ink-4)" : isError ? "var(--danger)" : "var(--accent)"}`,
       }}
     >
       <div className="flex items-start gap-3">
@@ -135,7 +135,7 @@ function ImportPreviewCard({
               <span className="chip text-[10px]" style={{ color: "var(--ink-4)" }}>已廢棄</span>
             )}
             {isError && (
-              <span className="chip text-[10px]" style={{ color: "#b5443a" }}>分析失敗</span>
+              <span className="chip text-[10px]" style={{ color: "var(--danger)" }}>分析失敗</span>
             )}
             {!isJunk && !isError && (
               <span className="chip chip-accent text-[10px]">已分析</span>
@@ -151,7 +151,7 @@ function ImportPreviewCard({
             </p>
           )}
           {isError && note.error_message && (
-            <p className="font-mono text-[11px] mt-1 line-clamp-1" style={{ color: "#b5443a" }}>
+            <p className="font-mono text-[11px] mt-1 line-clamp-1" style={{ color: "var(--danger)" }}>
               {note.error_message}
             </p>
           )}
@@ -163,7 +163,7 @@ function ImportPreviewCard({
               onClick={() => del()}
               disabled={isPending}
               className="btn text-[11px] px-2 py-1 rounded-lg"
-              style={{ background: "#b5443a", color: "#fff" }}
+              style={{ background: "var(--danger)", color: "var(--accent-contrast)" }}
             >
               {isPending ? "刪除中⋯" : "確認刪除"}
             </button>
@@ -535,7 +535,7 @@ export default function ImportPanel() {
                     });
                   }}
                   className="btn btn-ghost text-[11px] px-2.5 py-1 rounded-lg"
-                  style={{ color: "#b5443a" }}
+                  style={{ color: "var(--danger)" }}
                 >
                   刪除 {junkCount} 則廢棄
                 </button>

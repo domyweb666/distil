@@ -9,8 +9,8 @@ import { formatAgo } from "@/lib/time";
 import { Icon } from "@/components/ui/Icon";
 
 function readinessColor(pct: number): string {
-  if (pct >= 80) return "oklch(0.56 0.16 38)";
-  if (pct >= 50) return "oklch(0.55 0.14 155)";
+  if (pct >= 80) return "var(--orange)";
+  if (pct >= 50) return "var(--ok)";
   return "var(--ink-3)";
 }
 
@@ -396,7 +396,7 @@ export default function WritingStylesPage() {
                   <button
                     onClick={() => requestDeleteStyle(selected)}
                     className="btn shrink-0"
-                    style={{ fontSize: 12, background: "transparent", color: "oklch(0.5 0.18 25)", border: "1px solid var(--line-2)" }}
+                    style={{ fontSize: 12, background: "transparent", color: "var(--danger-ink)", border: "1px solid var(--line-2)" }}
                   >
                     <Icon name="delete" style={{ fontSize: 15 }} />刪除此風格
                   </button>

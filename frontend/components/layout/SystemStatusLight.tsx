@@ -18,9 +18,9 @@ type LightLevel = "ok" | "warn" | "down" | "loading";
 const POLL_MS = 15_000;
 
 const DOT_COLOR: Record<LightLevel, string> = {
-  ok: "#4a9d6b",
-  warn: "#d99a2b",
-  down: "#c0504a",
+  ok: "var(--ok)",
+  warn: "var(--caution)",
+  down: "var(--danger)",
   loading: "var(--ink-3)",
 };
 

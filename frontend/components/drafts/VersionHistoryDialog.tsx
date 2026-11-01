@@ -100,7 +100,7 @@ export function VersionHistoryDialog({
         </div>
 
         {error && (
-          <div className="mx-5 mt-3 rounded-lg px-3 py-2 text-[11.5px]" style={{ background: "var(--warn-soft, #fdecec)", color: "oklch(0.5 0.18 25)" }}>
+          <div className="mx-5 mt-3 rounded-lg px-3 py-2 text-[11.5px]" style={{ background: "var(--danger-soft)", color: "var(--danger-ink)" }}>
             {error}
           </div>
         )}

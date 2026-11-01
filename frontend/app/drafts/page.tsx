@@ -1417,7 +1417,7 @@ export default function DraftsPage() {
           <div className="my-1 mx-3" style={{ height: 1, background: "var(--line-2)" }} />
           <button
             className="w-full text-left px-4 py-2 text-[12.5px] ui-hover flex items-center gap-2"
-            style={{ color: "oklch(0.5 0.18 25)" }}
+            style={{ color: "var(--danger-ink)" }}
             onClick={() => { requestDelete(ctxMenu.draft); setCtxMenu(null); }}
           >
             <Icon name="delete" style={{ fontSize: 14 }} />刪除文章
@@ -1683,7 +1683,7 @@ export default function DraftsPage() {
                       <button
                         onClick={() => { setMoreOpen(false); requestDelete(activeDraft); }}
                         className="flex items-center gap-2 px-3 py-2 text-[12.5px] ui-hover rounded-lg mx-1 w-[calc(100%-8px)] text-left"
-                        style={{ color: "oklch(0.5 0.18 25)" }}
+                        style={{ color: "var(--danger-ink)" }}
                       >
                         <Icon name="delete" style={{ fontSize: 14 }} />
                         刪除這篇
@@ -1750,7 +1750,7 @@ export default function DraftsPage() {
                         onClick={() => handleQuickAction(k)}
                         disabled={quickActionRunning !== null}
                         className="h-8 px-3 rounded-lg text-[12.5px] whitespace-nowrap"
-                        style={{ color: "var(--paper)", background: running ? "rgba(255,255,255,.12)" : "transparent", opacity: quickActionRunning && !running ? 0.5 : 1 }}
+                        style={{ color: "var(--paper)", background: running ? "var(--on-ink-hover)" : "transparent", opacity: quickActionRunning && !running ? 0.5 : 1 }}
                       >
                         {running ? "改寫中⋯" : l}
                       </button>
@@ -1934,7 +1934,7 @@ export default function DraftsPage() {
                   aria-label="送出"
                   disabled={!askDraftText.trim()}
                   className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
-                  style={{ background: askDraftText.trim() ? "var(--accent)" : "transparent", color: askDraftText.trim() ? "#fff" : "var(--ink-4)" }}
+                  style={{ background: askDraftText.trim() ? "var(--accent)" : "transparent", color: askDraftText.trim() ? "var(--accent-contrast)" : "var(--ink-4)" }}
                 >
                   <Icon name="arrow_upward" size={16} />
                 </button>

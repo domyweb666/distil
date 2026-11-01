@@ -541,7 +541,7 @@ function ChatPageInner() {
                         // AI 回答走 markdown 渲染（表格/標題/粗體）；使用者訊息與錯誤訊息維持純文字
                         whiteSpace: msg.role === "assistant" && !msg.error ? "normal" : "pre-wrap",
                         borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "4px 16px 16px 16px",
-                        border: msg.error ? "1px solid oklch(0.55 0.18 25)" : "none",
+                        border: msg.error ? "1px solid var(--danger)" : "none",
                       }}
                     >
                       {msg.role === "assistant" && !msg.error ? (

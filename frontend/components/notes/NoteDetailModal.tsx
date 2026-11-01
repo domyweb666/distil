@@ -224,7 +224,7 @@ function NoteDetailView({
       {note.status === "pending" && note.error_message && (
         <div
           className="mb-4 rounded-lg px-3 py-2.5 text-[12px] leading-relaxed"
-          style={{ background: "oklch(0.97 0.03 80)", color: "oklch(0.42 0.10 65)", border: "1px solid oklch(0.85 0.09 80)" }}
+          style={{ background: "var(--caution-soft)", color: "var(--caution-ink)", border: "1px solid var(--caution-line)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
             <Icon name="info" style={{ fontSize: 13 }} />
@@ -239,7 +239,7 @@ function NoteDetailView({
       {note.status === "error" && note.error_message && (
         <div
           className="mb-4 rounded-lg px-3 py-2.5 text-[12px] leading-relaxed"
-          style={{ background: "rgba(181,68,58,0.07)", color: "#96362e", border: "1px solid rgba(181,68,58,0.18)" }}
+          style={{ background: "var(--danger-soft)", color: "var(--danger-ink)", border: "1px solid var(--danger-line)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
             <Icon name="error" style={{ fontSize: 13 }} />
@@ -365,7 +365,7 @@ function NoteDetailView({
           <button
             onClick={() => onSetShowDeleteConfirm(true)}
             className="btn btn-ghost"
-            style={{ color: "oklch(0.55 0.18 25)" }}
+            style={{ color: "var(--danger)" }}
           >
             <Icon name="delete" filled style={{ fontSize: 15 }} />
             刪除
@@ -377,9 +377,9 @@ function NoteDetailView({
       {showDeleteConfirm && (
         <div
           className="mt-8 px-4 py-3 rounded-lg flex flex-wrap items-center gap-2"
-          style={{ background: "rgba(181,68,58,0.06)", border: "1px solid rgba(181,68,58,0.22)" }}
+          style={{ background: "var(--danger-soft)", border: "1px solid var(--danger-line)" }}
         >
-          <span className="text-[13px] font-semibold" style={{ color: "#96362e" }}>
+          <span className="text-[13px] font-semibold" style={{ color: "var(--danger-ink)" }}>
             確定刪除此筆記？此動作無法復原。
           </span>
           <div className="flex items-center gap-2 ml-auto">
@@ -388,7 +388,7 @@ function NoteDetailView({
               onClick={onDelete}
               disabled={deleting}
               className="btn"
-              style={{ background: "#96362e", color: "white" }}
+              style={{ background: "var(--danger)", color: "var(--accent-contrast)" }}
             >
               <Icon name={deleting ? "autorenew" : "delete"} filled style={{ fontSize: 15 }} />
               {deleting ? "刪除中⋯" : "確認刪除"}
