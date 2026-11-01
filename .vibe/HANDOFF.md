@@ -1,8 +1,8 @@
-# Handoff：手感與一致性審查全部收完、改寫改名、舊叢集退役、新圖示、長文排版照 domyweb 規格，v1.1.8 本機已出包
+# Handoff：手感與一致性審查全部收完、改寫改名、舊叢集退役、新圖示、整個 app 照 domyweb 字體規格，v1.1.8 本機已出包
 
-> 產出時間：2026-11-02 00:36
+> 產出時間：2026-11-02 00:36（同日稍晚補：整個 app 換字體規格，見下）
 > 接續上一份（2026-11-01 06:03）：.vibe/handoff/archive/2026-11-01-0603.md
-> 分支 master，最後 commit 3fceab6 之後還有這份 handoff 的 docs commit。遠端停在 bbdc1c5，本機多 5 個 commit 沒推（版號 1.1.8、新圖示、#57/#22、長文排版、這份 handoff）。
+> 分支 master，最後 commit 2dc1b18（之後還有這份 handoff 的更新）。遠端停在 bbdc1c5，本機有 7 個 commit 沒推（版號 1.1.8、新圖示、#57/#22、長文排版、handoff、全站字體、這次更新）。
 
 ## ✅ 這次完成了什麼
 
@@ -15,13 +15,16 @@
 - 收尾三條 5295467：#57 串流節流＋markdown 快取、#22 報讀標記（問問歷史拆巢狀按鈕、長出頁比例條 aria）、#21 對比主題（在 3fceab6）。
 - 長文排版照多米給的 `E:\domyweb-main\docs\文章頁字體規格.md` 3fceab6：閱讀 tokens（全 clamp）、`.read-body` 掛到文章編輯器／問問 AI 回答／筆記內文與筆記編輯器／發現頁內文；文章標題 44 px Noto Serif TC 700；行高 1.9（#53 結案）。
 - 新圖示（柔霧立體竹筍，紫底圓角）c633cd7：Tauri 全尺寸、ico/icns、Store 方塊、側欄 logo、favicon。
-- 本機出包：`desktop/src-tauri/target/release/bundle/nsis/筍記_1.1.8_x64-setup.exe`。中文 productName 過 NSIS 沒問題。多米已裝上 1.1.8 並說「感覺很 ok」（那時還沒有新圖示與長文排版）。handoff 寫的同時背景在重打一次包含全部改動的安裝檔。
+- 整個 app 照 domyweb 字體規格 2dc1b18（多米選「整個 app 都換」）：介面七級字級直接接到規格 token（12.5／14.5／18／19／25／44／30），body 改系統字（微軟正黑），h1–h4、.font-serif、三種標題 class 改 Noto Serif TC 700。1024 與 1280 逐頁量過沒有按鈕被擠斷、沒有字溢出；文章頁頂部工具列在 1280 也會折成兩排（本來就是 flex-wrap，1024 原本就兩排）。
+- 本機出包：`desktop/src-tauri/target/release/bundle/nsis/筍記_1.1.8_x64-setup.exe`。中文 productName 過 NSIS 沒問題。多米已裝上 1.1.8 並說「感覺很 ok」（那時還沒有新圖示與長文排版）。最新一次重打在全站字體之後，包含以上全部。
 
 ## 🚧 還沒做完 / 待決定
 
-- **5 個 commit 沒推**。多米沒說推之前別推。
+- **7 個 commit 沒推**。多米沒說推之前別推。
 - **v1.1.8 沒正式出版**：沒打 tag、沒 GitHub Release、沒 Mac 版。出版照 `docs/RELEASE.md` 四步；CI 從沒跑過中文 productName。
-- **長文排版的範圍是我判斷的**：多米說「字體全局規格請參考」，我解讀成「長文閱讀區」照規格、介面（按鈕、側欄、清單）維持 7 級 UI 字級。多米還沒確認這個解讀；如果他要整個 app 都換成 18 px 內文，要另開一批。
+- **全站字體換完後多米還沒實際用過**：字變大約 10–20%，側欄、清單、按鈕都跟著變。等他回饋哪裡太擠或太大。
+- 規格裡的 Special Elite（眉標、麵包屑用的英文打字機字）沒有導入，app 的小標籤還是 JetBrains Mono。要不要換等多米說。
+- 文章頁頂部工具列在 1280 寬會折兩排；要一排的話得把「引用 N 則／字數」或改寫按鈕的字收進選單。
 - **問問 AI 回答的新排版沒實看**：資料庫裡沒有存著的對話，送一題才看得到（會燒額度）。
 - **夜筍下的新角色色、對比主題、Narrator** 都沒實機看過。
 - **待多米實機驗**：刪除後按「復原」、拖 .md 進格子、系統文字 125%、深淺色即時切、啟動白幀、按下手感、問問跟捲。
@@ -32,7 +35,7 @@
 
 - 詞彙：「改寫」取代「潤飾／重寫」；「文章」取代「草稿」；書章的再生成叫「重新生成」。程式內部識別字（draft、style_polish）不動。
 - /clusters 刪除、舊叢集前端退役；舊叢集後端仍會分配新筆記（純計算），命名跟著 `auto_cluster_maintenance` 關。
-- UI 字級只用 Tailwind `text-xs/sm/base/lg/xl/2xl/display`（指到 --fs-*，11/13/15/17/22/32/28）；禁止 `text-[Npx]`。長文用 `.read-body`／`.draft-prose` 與 --fs-body/--fs-h*（domyweb 規格）。兩套不混。
+- 全站字級只用 Tailwind `text-xs/sm/base/lg/xl/2xl/display`（指到 --fs-*，現在＝規格的 12.5／14.5／18／19／25／44／30）；禁止 `text-[Npx]`。長文本體另掛 `.read-body`／`.draft-prose`（行高 1.9、段距、標題、引言）。字體：內文 --font-read，標題 --font-heading。
 - 顏色用 --danger/--caution/--ok（含 -ink/-soft/-line）、--orange/--violet、--accent-contrast；按鈕只挑 globals.css「按鈕的其餘幾種」那段的 class。
 - 新對話框用 `<Dialog>`、確認用 `await ask()`、刪除用 `deferDelete()`、改名用 `<InlineEdit>`；不要再寫 `fixed inset-0` 或 window.confirm。
 - `--font-read`／`--font-heading` 必須定義在 `body`（next/font 變數掛在 body，放 :root 整個值會作廢）。
@@ -50,9 +53,9 @@
 
 ## ⏭️ 下一步從哪繼續
 
-1. `git status`、`git log --oneline -6`，確認工作區乾淨、5 個 commit 還在本機。
+1. `git status`、`git log --oneline -8`，確認工作區乾淨、7 個 commit 還在本機。
 2. 看背景重打的安裝檔有沒有成功：`ls -la desktop/src-tauri/target/release/bundle/nsis/`，`筍記_1.1.8_x64-setup.exe` 時間應該是 2026-11-02 凌晨。沒有的話照 RELEASE.md「本機驗證流程」三步重打（frontend export → pyinstaller → tauri build --bundles nsis；先確認沒有 dev 後端或桌面版在跑）。
-3. 問多米兩件事再動：(a) 長文排版只套閱讀區這個解讀對不對；(b) 要不要推那 5 個 commit、要不要正式出 v1.1.8（打 tag 讓 CI 出 Windows＋Mac）。
+3. 問多米：(a) 新字體用起來哪裡太擠、太大；(b) 要不要推那 7 個 commit、要不要正式出 v1.1.8（打 tag 讓 CI 出 Windows＋Mac）。
 4. 多米要出版：先推 master，再 `git tag v1.1.8 && git push origin v1.1.8`，盯 Actions 的 Windows job NSIS 階段與 Release 資產檔名（中文）。
 5. 之後的工作在閘門 2、3（找真人、找最差機器），不是程式。
 
