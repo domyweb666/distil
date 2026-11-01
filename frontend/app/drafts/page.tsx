@@ -1625,7 +1625,7 @@ export default function DraftsPage() {
               {/* 版本歷史 */}
               <button
                 onClick={() => setVersionsOpen(true)}
-                className="btn btn-soft shrink-0" title="版本歷史：還原到改寫前或先前的版本"
+                className="btn btn-soft btn-sm shrink-0" title="版本歷史：還原到改寫前或先前的版本"
               >
                 <Icon name="history" style={{ fontSize: 14 }} />
                 版本
@@ -1634,12 +1634,12 @@ export default function DraftsPage() {
               {/* 改寫選取：看得見的入口；Ctrl+. 是同一件事的快路 */}
               <button
                 onClick={() => toggleSelToolbar()}
-                className="btn btn-soft shrink-0" title="改寫選取的文字　Ctrl+."
+                className="btn btn-soft btn-sm shrink-0" title="改寫選取的文字　Ctrl+."
+                aria-keyshortcuts="Control+Period"
                 aria-pressed={selToolbarOpen}
               >
                 <Icon name="auto_awesome" style={{ fontSize: 14 }} />
                 改寫選取
-                <span className="hidden nav:inline text-xs" style={{ color: "var(--ink-4)" }}>Ctrl .</span>
               </button>
 
               {/* 更多：匯出、刪除（刪除不跟常用鈕相鄰，W2-3） */}
