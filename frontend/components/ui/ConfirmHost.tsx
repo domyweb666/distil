@@ -33,8 +33,7 @@ export function ConfirmHost() {
         <button
           ref={okRef}
           onClick={() => settleAsk(true)}
-          className="btn btn-ink"
-          style={{ ...(pending.danger ? { background: "var(--warn)", borderColor: "var(--warn)" } : {}) }}
+          className={pending.danger ? "btn btn-danger" : "btn btn-ink"}
         >
           {pending.confirmLabel ?? "確定"}
         </button>
