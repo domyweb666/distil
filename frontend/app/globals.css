@@ -104,8 +104,14 @@
   --lh-read: var(--lh-body);
 }
 
-/* 兩個字體 token 要放 body：next/font 的 --font-noto-* 掛在 <body> 的 class 上，
-   放 :root 會參照到還不存在的變數，整個值作廢、退回繼承字體 */
+/* 字型家族名（fontsource 可變字體，layout.tsx 匯入）。變數名沿用 next/font 時代的，tailwind.config 也在用 */
+:root {
+  --font-inter: "Inter Variable";
+  --font-noto-sans-tc: "Noto Sans TC Variable";
+  --font-noto-serif-tc: "Noto Serif TC Variable";
+  --font-jetbrains-mono: "JetBrains Mono Variable";
+}
+
 body {
   --font-read: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", var(--font-noto-sans-tc), "Noto Sans TC", sans-serif;
   --font-heading: var(--font-noto-serif-tc), "Noto Serif TC", "PMingLiU", serif;

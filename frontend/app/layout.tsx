@@ -1,38 +1,15 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Noto_Sans_TC, Noto_Serif_TC } from "next/font/google";
+// 字型走 npm 的 fontsource 可變字體，打包時從 node_modules 帶進來，不連 Google。
+// 原本 next/font/google 在 GitHub 的 mac runner 上抓 Noto TC 會拿到沒副檔名的網址、建置直接掛（v1.1.8）
+import "@fontsource-variable/inter";
+import "@fontsource-variable/noto-sans-tc";
+import "@fontsource-variable/noto-serif-tc";
+import "@fontsource-variable/jetbrains-mono";
 
 import "./globals.css";
 import { Providers } from "./providers";
 import { AppShell } from "@/components/layout/AppShell";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const notoSansTC = Noto_Sans_TC({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  variable: "--font-noto-sans-tc",
-  display: "swap",
-});
-
-const notoSerifTC = Noto_Serif_TC({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "900"],
-  variable: "--font-noto-serif-tc",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "筍記",
@@ -51,11 +28,11 @@ export default function RootLayout({
     // 由 script 在 client 加上，server 端的 HTML 沒有它。
     <html lang="zh-Hant" suppressHydrationWarning>
       <head>
-        {/* 字型由 next/font 打包自帶（--font-* 變數），離線桌面版不連 googleapis */}
+        {/* 字型由 fontsource 打包自帶（--font-* 變數在 globals.css），離線桌面版不連 googleapis */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body
-        className={`${inter.variable} ${notoSansTC.variable} ${notoSerifTC.variable} ${jetbrainsMono.variable} grain`}
+        className="grain"
       >
         <Providers>
           <div id="root" className="relative z-10 flex min-h-screen">
