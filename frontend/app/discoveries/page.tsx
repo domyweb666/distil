@@ -398,8 +398,7 @@ function DiscoveriesInner() {
                   </div>
                 ) : (
                   <article
-                    className="font-serif mb-5"
-                    style={{ fontSize: "var(--fs-base)", lineHeight: 1.85, color: "var(--ink-2)" }}
+                    className="read-body draft-prose mb-5"
                     dangerouslySetInnerHTML={{ __html: bodyHtml }}
                   />
                 )}

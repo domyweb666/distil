@@ -22,7 +22,7 @@ const notoSansTC = Noto_Sans_TC({
 
 const notoSerifTC = Noto_Serif_TC({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "900"],
   variable: "--font-noto-serif-tc",
   display: "swap",
 });

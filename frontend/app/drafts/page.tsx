@@ -26,6 +26,7 @@ import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ContextMenu } from "@/components/ui/ContextMenu";
+import { throttleLatest } from "@/lib/throttleLatest";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -278,6 +279,15 @@ function WritingPartner({
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // 串流中最多每 33 ms 畫一次（審查 #57）
+    let aiText = "";
+    const paint = throttleLatest(() => {
+      setChatHistory((h) => {
+        const next = [...h];
+        next[next.length - 1] = { role: "ai", text: aiText };
+        return next;
+      });
+    }, 33);
 
     try {
       const res = await fetch(`${API_PUBLIC_BASE}/api/v1/chat/ask`, {
@@ -289,7 +299,6 @@ function WritingPartner({
       if (!res.body) throw new Error("no body");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let aiText = "";
       // 跨 chunk 行緩衝：避免 data: 行被切在兩個 chunk 間造成該段回應靜默缺字（2026-07-11）
       let buffer = "";
 
@@ -305,16 +314,20 @@ function WritingPartner({
             const evt = JSON.parse(line.slice(6));
             if (evt.type === "delta") {
               aiText += evt.content ?? "";
-              setChatHistory((h) => {
-                const next = [...h];
-                next[next.length - 1] = { role: "ai", text: aiText };
-                return next;
-              });
+              paint.schedule();
             }
           } catch { /* noop */ }
         }
       }
+      // 串流結束：把最後一段補畫上去（排隊中的那次可能還沒跑）
+      paint.cancel();
+      setChatHistory((h) => {
+        const next = [...h];
+        next[next.length - 1] = { role: "ai", text: aiText };
+        return next;
+      });
     } catch (e) {
+      paint.cancel();
       if ((e as Error).name !== "AbortError") {
         setChatHistory((h) => {
           const next = [...h];
@@ -1237,12 +1250,12 @@ export default function DraftsPage() {
     } catch { /* 撈不到版本就退化成純提示，仍可從「版本」還原 */ }
     if (undoId) {
       showToast(
-        riskNote ? `已用風格重寫整篇。${riskNote}不放心就還原` : "已用風格重寫整篇",
+        riskNote ? `已用風格改寫整篇。${riskNote}不放心就還原` : "已用風格改寫整篇",
         { label: "↩ 還原原文", run: () => undoToVersion(updated.id, undoId!) },
         riskNote ? 30000 : 12000
       );
     } else {
-      showToast(`已用風格重寫，原文已存進版本歷史，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
+      showToast(`已用風格改寫，原文已存進版本歷史，可從「版本」還原。${riskNote}`, undefined, riskNote ? 20000 : undefined);
     }
   }, [applyUpdatedDraft, qc, showToast, undoToVersion]);
 
@@ -1749,14 +1762,7 @@ export default function DraftsPage() {
                     ref={titleRef}
                     contentEditable
                     suppressContentEditableWarning
-                    className="font-bold mb-2"
-                    style={{
-                      fontFamily: 'var(--font-noto-sans-tc), "Noto Sans TC", ui-sans-serif, system-ui, sans-serif',
-                      fontSize: "var(--fs-display)",
-                      lineHeight: 1.25,
-                      letterSpacing: "-0.015em",
-                      color: "var(--ink)",
-                    }}
+                    className="article-title"
                     onInput={() => setDirty(true)}
                     // 標題是一行：Enter 確定（失焦就存）、Escape 還原、貼上時把換行壓成空白（審查 #29）
                     onKeyDown={(e) => {
@@ -1792,7 +1798,7 @@ export default function DraftsPage() {
                   {/* TipTap content editor */}
                   <EditorContent
                     editor={editor}
-                    className="draft-prose tiptap-editor"
+                    className="draft-prose read-body tiptap-editor"
                   />
 
                   {/* + 請 AI 繼續寫 */}

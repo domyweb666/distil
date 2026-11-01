@@ -264,8 +264,7 @@ function NoteDetailView({
 
       {/* Content body */}
       <article
-        className="font-serif whitespace-pre-wrap"
-        style={{ fontSize: "var(--fs-base)", lineHeight: 1.75, color: "var(--ink-2)" }}
+        className="read-body whitespace-pre-wrap"
       >
         {body}
       </article>

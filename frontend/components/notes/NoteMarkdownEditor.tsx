@@ -21,11 +21,12 @@ marked.setOptions({ async: false, gfm: true, breaks: true });
 type Mode = "edit" | "preview";
 
 const cmTheme = EditorView.theme({
-  "&": { backgroundColor: "transparent", color: "var(--ink-2)", fontSize: "15px" },
+  // 字體、字級、行高跟文章同一套（文章頁字體規格）
+  "&": { backgroundColor: "transparent", color: "var(--ink-2)", fontSize: "var(--fs-body)" },
   ".cm-content": {
-    fontFamily: "ui-serif, Georgia, 'Noto Serif TC', serif",
+    fontFamily: "var(--font-read)",
     padding: "14px 16px",
-    lineHeight: "1.75",
+    lineHeight: "var(--lh-body)",
   },
   "&.cm-focused": { outline: "none" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
@@ -157,8 +158,8 @@ export function NoteMarkdownEditor({
         />
       ) : (
         <div
-          className="prose-note px-4 py-3.5"
-          style={{ minHeight, fontSize: "var(--fs-base)", lineHeight: 1.75, color: "var(--ink-2)" }}
+          className="prose-note read-body px-4 py-3.5"
+          style={{ minHeight }}
           dangerouslySetInnerHTML={{ __html: marked.parse(value || "") as string }}
         />
       )}
