@@ -192,23 +192,8 @@ async def list_notes(
     q = q.order_by(order_clause).offset(offset).limit(size)
     notes = (await db.execute(q)).scalars().all()
 
-    # 批量查詢每個筆記的連結數（source / target 各一次 GROUP BY，避免逐筆 N+1）
-    from app.models.connection import Connection
     note_ids = [n.id for n in notes]
-    conn_counts: dict[str, int] = {}
-    if note_ids:
-        src_rows = await db.execute(
-            select(Connection.source_note_id, func.count())
-            .where(Connection.source_note_id.in_(note_ids))
-            .group_by(Connection.source_note_id)
-        )
-        tgt_rows = await db.execute(
-            select(Connection.target_note_id, func.count())
-            .where(Connection.target_note_id.in_(note_ids))
-            .group_by(Connection.target_note_id)
-        )
-        for nid, cnt in list(src_rows.all()) + list(tgt_rows.all()):
-            conn_counts[nid] = conn_counts.get(nid, 0) + cnt
+    conn_counts = await _connection_counts(db, note_ids)
 
     tag_map: dict[str, list[str]] = {}
     if include_tags and note_ids:
@@ -396,7 +381,9 @@ async def get_note(note_id: str, db: AsyncSession = Depends(get_db)):
     note = result.scalar_one_or_none()
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
-    return _to_note_out(note)
+    # 詳情頁頂端顯示「連結 N 則」：要跟清單同一套算法，不能吃預設 0
+    conn_counts = await _connection_counts(db, [note.id])
+    return _to_note_out(note, conn_counts.get(note.id, 0))
 
 
 @router.patch("/{note_id}", response_model=NoteOut)
@@ -428,7 +415,9 @@ async def update_note(note_id: str, payload: NoteUpdate, db: AsyncSession = Depe
 
     await db.commit()
     result2 = await db.execute(select(Note).where(Note.id == note.id))
-    return _to_note_out(result2.scalar_one())
+    note = result2.scalar_one()
+    conn_counts = await _connection_counts(db, [note.id])
+    return _to_note_out(note, conn_counts.get(note.id, 0))
 
 
 @router.post("/{note_id}/normalize-text", response_model=NoteOut)
@@ -448,7 +437,8 @@ async def normalize_note_text(note_id: str, db: AsyncSession = Depends(get_db)):
     note.text_cleaned = True
     await db.commit()
     result2 = await db.execute(select(Note).where(Note.id == note_id))
-    return _to_note_out(result2.scalar_one())
+    conn_counts = await _connection_counts(db, [note_id])
+    return _to_note_out(result2.scalar_one(), conn_counts.get(note_id, 0))
 
 
 @router.post("/{note_id}/reanalyze", response_model=ReanalyzeNoteResponse)
@@ -477,7 +467,8 @@ async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
         from app.workers.queue_manager import enqueue
         await enqueue(str(note.id))
     result2 = await db.execute(select(Note).where(Note.id == note.id))
-    base = _to_note_out(result2.scalar_one())
+    conn_counts = await _connection_counts(db, [note.id])
+    base = _to_note_out(result2.scalar_one(), conn_counts.get(note.id, 0))
     return ReanalyzeNoteResponse(**base.model_dump(), analysis_queued=analysis_queued)
 
 
@@ -586,6 +577,27 @@ async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_
 # 清單卡片只顯示前若干字，全文在點開 modal 時另走 GET /notes/{id}。
 # 清單直接回全文會讓含 YouTube 轉錄等長筆記的一頁 payload 到 MB 級、且每次輪詢重傳（2026-07-11）。
 _LIST_PREVIEW_CHARS = 300
+
+
+async def _connection_counts(db: AsyncSession, note_ids: list[str]) -> dict[str, int]:
+    """每則筆記的連結數（自己當 source 或 target 都算）。source / target 各一次 GROUP BY，避免逐筆 N+1。"""
+    from app.models.connection import Connection
+    counts: dict[str, int] = {}
+    if not note_ids:
+        return counts
+    src_rows = await db.execute(
+        select(Connection.source_note_id, func.count())
+        .where(Connection.source_note_id.in_(note_ids))
+        .group_by(Connection.source_note_id)
+    )
+    tgt_rows = await db.execute(
+        select(Connection.target_note_id, func.count())
+        .where(Connection.target_note_id.in_(note_ids))
+        .group_by(Connection.target_note_id)
+    )
+    for nid, cnt in list(src_rows.all()) + list(tgt_rows.all()):
+        counts[nid] = counts.get(nid, 0) + cnt
+    return counts
 
 
 def _to_note_out(
