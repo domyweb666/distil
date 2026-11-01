@@ -135,6 +135,8 @@ xattr -cr /Applications/筍記.app
 
 ---
 
+**字型不要用 next/font/google（v1.1.8 修）。** 它在建置時才去 Google 抓字，GitHub 的 mac runner 抓 Noto TC 會拿到沒副檔名的網址，loader 噴 `Cannot read properties of null (reading '1')`，重跑也一樣；Windows runner 和本機都正常，所以本機驗不出來。已改用 npm 的 `@fontsource-variable/*`（layout.tsx 匯入，家族名在 globals.css 的 :root），建置不連網。要加新字型也走 fontsource，挑 variable 版，固定字重版會讓字型檔大好幾倍。
+
 ## 改名 Distil → 筍記（v1.1.8 起）：動了什麼、要盯什麼
 
 `tauri.conf.json` 的 `productName` 改成「筍記」，另設 `mainBinaryName: "Distil"` 讓程式檔維持 `Distil.exe`（Mac 是 `筍記.app/Contents/MacOS/Distil`）。`identifier`（org.domyweb.distil）與 MSIX 的 `identity.json` 沒動：前者是單一實例鎖與視窗狀態的 key，後者是 Store 保留名，要改名得先在 Partner Center 另外保留「筍記」。
