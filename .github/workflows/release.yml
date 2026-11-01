@@ -179,8 +179,21 @@ jobs:
           path: ${{ matrix.artifact_glob }}
           if-no-files-found: error
 
+      # GitHub Release 的附件檔名不收中文（v1.1.8 的「筍記_」被吃成「_1.1.8_x64-setup.exe」），
+      # 掛上去之前複製一份英文檔名：筍記_x → Sunji_x
+      - name: Copy installer to ASCII filename
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          for f in ${{ matrix.artifact_glob }}; do
+            base=$(basename "$f")
+            cp "$f" "release-assets/Sunji_${base#*_}"
+          done
+          ls -la release-assets
+
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.artifact_glob }}
+          files: release-assets/*

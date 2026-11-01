@@ -17,8 +17,8 @@ git push origin v1.0.1
 ```
 
 4. 等 20–40 分鐘，到 GitHub Releases 頁收兩個檔案：
-   - `筍記_x.x.x_x64-setup.exe`（Windows）
-   - `筍記_x.x.x_aarch64.dmg`（Mac，Apple Silicon）
+   - `Sunji_x.x.x_x64-setup.exe`（Windows）
+   - `Sunji_x.x.x_aarch64.dmg`（Mac，Apple Silicon）
 
 CI 掛了的話到 Actions 頁看哪個 job 紅燈，修完重打同號 tag：`git tag -f v1.0.1 && git push -f origin v1.0.1`。
 
@@ -143,7 +143,7 @@ xattr -cr /Applications/筍記.app
 
 **第一次出 CJK 檔名的版本要盯三件事**：
 1. CI 的 Windows job 有沒有在 NSIS 階段紅燈（productName 含中文沒在 CI 跑過）。
-2. Release 頁的資產名是不是 `筍記_x.x.x_x64-setup.exe`，下載連結點得開（GitHub 會把中文 percent-encode）。
+2. Release 頁的資產名。v1.1.8 實測：GitHub 會把附件檔名裡的中文直接刪掉（變成 `_1.1.8_x64-setup.exe`），不是 percent-encode。release.yml 已加「Copy installer to ASCII filename」步驟，掛上去的是 `Sunji_x.x.x_…`；安裝後的 app 名稱仍是筍記。
 3. 裝在一台已有 Distil 1.x 的機器上：裝完開始功能表與桌面只剩「筍記」一顆捷徑，`%LOCALAPPDATA%\Distil` 不在了，筆記還在。
 
 ## 相關檔案
