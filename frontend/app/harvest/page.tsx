@@ -202,7 +202,7 @@ export default function HarvestPage() {
                   </div>
                 </div>
                 <div
-                  className="w-[88px] mid:w-[160px] h-1.5 rounded-full overflow-hidden shrink-0"
+                  className="w-[88px] mid:w-[160px] h-1.5 rounded-full overflow-hidden shrink-0 meter"
                   style={{ background: "var(--canvas-dim)" }}
                   role="progressbar"
                   aria-valuemin={0}
@@ -211,7 +211,7 @@ export default function HarvestPage() {
                   aria-label={`離夠寫一篇 ${Math.round(Math.min(1, c.uncovered / minNotes) * 100)}%`}
                 >
                   <div
-                    className="h-full rounded-full"
+                    className="h-full rounded-full meter-fill"
                     style={{
                       width: `${Math.round(Math.min(1, c.uncovered / minNotes) * 100)}%`,
                       background: c.uncovered >= minNotes ? "var(--accent)" : "var(--accent-mid)",

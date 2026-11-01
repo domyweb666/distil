@@ -523,10 +523,10 @@ function BookDetail({
                       ? (canGen ? "用其他章的骨架寫全書統整" : "要等至少 2 章寫好，統整章才有東西可串")
                       : ch.article_ids.length === 0
                         ? "這章還沒配文章（素材缺口），先在目錄補素材"
-                        : ch.content ? "用配的文章重寫這一章" : "把配的文章寫成這一章"
+                        : ch.content ? "用配的文章重新生成這一章（原本的內容會被換掉）" : "把配的文章寫成這一章"
                   }
                 >
-                  {ch.status === "generating" ? "生成中⋯" : ch.content ? "重寫" : "生成"}
+                  {ch.status === "generating" ? "生成中⋯" : ch.content ? "重新生成" : "生成"}
                 </button>
               </div>
 

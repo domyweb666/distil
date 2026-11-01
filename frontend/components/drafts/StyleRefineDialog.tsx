@@ -66,7 +66,7 @@ export function StyleRefineDialog({
           <Icon name="brush" style={{ fontSize: 20, color: "var(--accent)" }} />
           <div className="font-medium" style={{ fontSize: "var(--fs-base)", color: "var(--ink)" }}>風格改寫</div>
           <div className="text-xs ml-auto" style={{ color: "var(--ink-4)" }}>
-            用你的風格把整篇重寫一遍
+            用你的風格把整篇改寫一遍
           </div>
         </div>
 
@@ -124,7 +124,7 @@ export function StyleRefineDialog({
         {applying && (
           <div className="px-5 pt-3">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs" style={{ color: "var(--ink-3)" }}>AI 正在用你的風格重寫整篇⋯</span>
+              <span className="text-xs" style={{ color: "var(--ink-3)" }}>AI 正在用你的風格改寫整篇⋯</span>
               <span className="font-mono text-xs" style={{ color: "var(--accent)" }}>{Math.round(progress)}%</span>
             </div>
             <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--canvas-dim)" }}>

@@ -30,9 +30,11 @@ function SubRow({ sub, domainMax, minNotes }: { sub: MergedSub; domainMax: numbe
         {sub.covered}
         <span style={{ color: "var(--ink-4)" }}>/{sub.total}</span>
       </span>
-      <span className="block h-2 rounded-full overflow-hidden justify-self-start"
+      <span className="block h-2 rounded-full overflow-hidden justify-self-start meter"
+        role="progressbar" aria-valuemin={0} aria-valuemax={sub.total} aria-valuenow={sub.covered}
+        aria-label={`${sub.name}：${sub.total} 則裡 ${sub.covered} 則已寫進文章`}
         style={{ width: `${width}%`, minWidth: 3, background: "var(--canvas-dim)" }}>
-        <span className="block h-full rounded-full"
+        <span className="block h-full rounded-full meter-fill"
           style={{ width: `${fillPct}%`, background: "var(--accent)" }} />
       </span>
     </div>

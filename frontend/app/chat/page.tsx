@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note, type ChatConversationRecord } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { chatMarkdownToHtml } from "@/lib/chatMarkdown";
+import { throttleLatest } from "@/lib/throttleLatest";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 import { Icon } from "@/components/ui/Icon";
 
@@ -245,6 +246,18 @@ function ChatPageInner() {
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // 串流中最多每 33 ms 畫一次（審查 #57）；寫最終結果、錯誤、停止之前都先 cancel
+    let aiText = "";
+    const paint = throttleLatest(() => {
+      setConvs((prev) =>
+        prev.map((c) => {
+          if (c.id !== activeId) return c;
+          const msgs = [...c.messages];
+          msgs[msgs.length - 1] = { role: "assistant", content: aiText, streaming: true };
+          return { ...c, messages: msgs };
+        })
+      );
+    }, 33);
 
     try {
       const res = await fetch(`${API_PUBLIC_BASE}/api/v1/chat/ask`, {
@@ -257,7 +270,6 @@ function ChatPageInner() {
       if (!res.body) throw new Error("No stream body");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let aiText = "";
       let refNotes: { id: string; title: string | null }[] = [];
       // 跨 chunk 行緩衝：data: 行可能被網路切在兩個 chunk 之間，直接 split 會讓
       // 前半 JSON.parse 失敗被吞、後半不以 data: 開頭被跳過 → 該段回應靜默缺字（2026-07-11）。
@@ -277,14 +289,7 @@ function ChatPageInner() {
             const evt = JSON.parse(payload);
             if (evt.type === "delta") {
               aiText += evt.content ?? "";
-              setConvs((prev) =>
-                prev.map((c) => {
-                  if (c.id !== activeId) return c;
-                  const msgs = [...c.messages];
-                  msgs[msgs.length - 1] = { role: "assistant", content: aiText, streaming: true };
-                  return { ...c, messages: msgs };
-                })
-              );
+              paint.schedule();
             } else if (evt.type === "done") {
               refNotes = (evt.referenced_notes ?? []).map(
                 (n: { note_id?: string; id?: string; title?: string | null }) => ({
@@ -293,6 +298,7 @@ function ChatPageInner() {
                 })
               );
             } else if (evt.type === "error") {
+              paint.cancel();
               aiText = evt.content ?? "發生錯誤";
               setConvs((prev) =>
                 prev.map((c) => {
@@ -309,6 +315,7 @@ function ChatPageInner() {
         }
       }
 
+      paint.cancel();
       setConvs((prev) =>
         prev.map((c) => {
           if (c.id !== activeId) return c;
@@ -322,6 +329,7 @@ function ChatPageInner() {
         })
       );
     } catch (e) {
+      paint.cancel();
       const errText = (e as Error).name === "AbortError" ? "（已停止）" : `連線失敗：${(e as Error).message}`;
       setConvs((prev) =>
         prev.map((c) => {
@@ -373,27 +381,40 @@ function ChatPageInner() {
         </div>
 
         {/* Conversation list：空殼對話只顯示目前這個，其餘不列 */}
-        <div className="flex-1 overflow-y-auto px-2 pb-4">
+        <div className="flex-1 overflow-y-auto px-2 pb-4" role="list" aria-label="對話紀錄">
           {convs.filter((c) => c.messages.length > 0 || c.id === activeId).map((c) => {
             const isActive = c.id === activeId;
             return (
-              <button
+              // 一列＝一個 listitem：選對話的按鈕與刪除鈕並排，不再按鈕包按鈕（審查 #22）
+              <div
                 key={c.id}
-                onClick={() => setActiveId(c.id)}
-                className="row w-full text-left px-3 py-2.5 rounded-xl mb-0.5 group"
+                role="listitem"
+                className="row relative rounded-xl mb-0.5"
                 style={{
                   backgroundColor: isActive ? "var(--canvas-dim)" : "transparent",
                   outline: isActive ? "1.5px solid var(--line)" : "none",
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
+                <button
+                  onClick={() => setActiveId(c.id)}
+                  aria-current={isActive ? "true" : undefined}
+                  className="w-full text-left px-3 py-2.5 pr-10"
+                >
                   <span
-                    className="text-sm font-medium truncate flex-1"
+                    className="block text-sm font-medium truncate"
                     style={{ color: isActive ? "var(--ink)" : "var(--ink-2)" }}
                   >
                     {c.title}
                   </span>
-                  {isActive && c.messages.length > 0 && (
+                  <span className="font-mono text-xs mt-0.5 flex items-center gap-1.5" style={{ color: "var(--ink-4)" }}>
+                    <span>{formatAgo(c.updatedAt)}</span>
+                    {c.messages.length > 0 && (
+                      <><span>·</span><span>{Math.ceil(c.messages.length / 2)} 輪</span></>
+                    )}
+                  </span>
+                </button>
+                {isActive && c.messages.length > 0 && (
+                  <div className="absolute right-2 top-2.5">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -409,20 +430,14 @@ function ChatPageInner() {
                         savedRef.current.delete(c.id);
                         api.chat.deleteConversation(c.id).catch(() => { /* 後端沒醒：下次列表還會看到，再刪一次 */ });
                       }}
-                      aria-label="刪除這段對話" className="ui-hit ui-hover opacity-80 hover:opacity-100 focus-visible:opacity-100"
+                      aria-label={`刪除對話「${c.title}」`} className="ui-hit ui-hover opacity-80 hover:opacity-100 focus-visible:opacity-100"
                       style={{ color: "var(--ink-4)" }}
                     >
                       <Icon name="close" style={{ fontSize: 13 }} />
                     </button>
-                  )}
-                </div>
-                <div className="font-mono text-xs mt-0.5 flex items-center gap-1.5" style={{ color: "var(--ink-4)" }}>
-                  <span>{formatAgo(c.updatedAt)}</span>
-                  {c.messages.length > 0 && (
-                    <><span>·</span><span>{Math.ceil(c.messages.length / 2)} 輪</span></>
-                  )}
-                </div>
-              </button>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -540,8 +555,8 @@ function ChatPageInner() {
                     >
                       {msg.role === "assistant" && !msg.error ? (
                         <div
-                          className="chat-prose"
-                          dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(msg.content) }}
+                          className="chat-prose read-body"
+                          dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(msg.content, !msg.streaming) }}
                           onClick={(e) => {
                             const ref = (e.target as HTMLElement).closest(".chat-note-ref");
                             if (!ref) return;
