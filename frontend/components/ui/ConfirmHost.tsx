@@ -27,14 +27,14 @@ export function ConfirmHost() {
         </p>
       )}
       <div className="mt-5 flex justify-end gap-2">
-        <button ref={cancelRef} onClick={() => settleAsk(false)} className="btn btn-ghost" style={{ fontSize: 13 }}>
+        <button ref={cancelRef} onClick={() => settleAsk(false)} className="btn btn-ghost" >
           {pending.cancelLabel ?? "取消"}
         </button>
         <button
           ref={okRef}
           onClick={() => settleAsk(true)}
           className="btn btn-ink"
-          style={{ fontSize: 13, ...(pending.danger ? { background: "var(--warn)", borderColor: "var(--warn)" } : {}) }}
+          style={{ ...(pending.danger ? { background: "var(--warn)", borderColor: "var(--warn)" } : {}) }}
         >
           {pending.confirmLabel ?? "確定"}
         </button>

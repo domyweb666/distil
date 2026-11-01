@@ -280,9 +280,7 @@ function NoteDetailView({
             <button
               onClick={onRelink}
               disabled={triggeringRelink || isRelinking}
-              className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-md ui-hover disabled:opacity-50"
-              style={{ color: "var(--ink-3)" }}
-              title={note.has_embedding ? "重建語意連結" : "生成向量並建立連結"}
+              className="btn btn-ghost btn-sm" title={note.has_embedding ? "重建語意連結" : "生成向量並建立連結"}
             >
               <Icon name={isRelinking || triggeringRelink ? "autorenew" : "refresh"} style={{ fontSize: 13 }} />
               {note.has_embedding ? "重新連結" : "生成向量"}
@@ -387,9 +385,7 @@ function NoteDetailView({
             <button
               onClick={onDelete}
               disabled={deleting}
-              className="btn"
-              style={{ background: "var(--danger)", color: "var(--accent-contrast)" }}
-            >
+              className="btn btn-danger" >
               <Icon name={deleting ? "autorenew" : "delete"} filled style={{ fontSize: 15 }} />
               {deleting ? "刪除中⋯" : "確認刪除"}
             </button>
@@ -764,7 +760,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
           <div className="flex items-center gap-1">
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="w-8 h-8 rounded-lg ui-hover flex items-center justify-center"
+              className="btn-icon"
               aria-label={expanded ? "縮小" : "展開"}
               title={expanded ? "縮小" : "展開（更大的書寫空間）"}
             >
@@ -772,7 +768,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             </button>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-lg ui-hover flex items-center justify-center"
+              className="btn-icon"
               aria-label="關閉"
             >
               <Icon name="close" style={{ fontSize: 19 }} />

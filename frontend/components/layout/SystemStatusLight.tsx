@@ -146,9 +146,7 @@ export function SystemStatusLight() {
                 <button
                   onClick={resume}
                   disabled={resuming}
-                  className="w-full rounded-xl py-2 text-[13px] font-medium transition-opacity disabled:opacity-50"
-                  style={{ background: "var(--ink)", color: "var(--paper)" }}
-                >
+                  className="btn btn-ink w-full justify-center" >
                   {resuming ? "恢復中⋯" : "恢復處理"}
                 </button>
               )}

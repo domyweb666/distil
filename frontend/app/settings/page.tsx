@@ -195,9 +195,7 @@ function ClipperCard() {
             </code>
             <button
               onClick={copyDir}
-              className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-lg text-[12px] hover-lift"
-              style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
-            >
+              className="btn btn-soft btn-sm shrink-0" >
               <Icon name={copied ? "check" : "content_copy"} filled style={{ fontSize: 15 }} />
               {copied ? "已複製" : "複製資料夾名稱"}
             </button>
@@ -794,9 +792,7 @@ export default function SettingsPage() {
                           window.setTimeout(() => setNpmCopied(false), 1500);
                         } catch { /* 剪貼簿被擋就算了，指令本身看得到 */ }
                       }}
-                      className="shrink-0 flex items-center gap-1 px-2.5 py-2 rounded-lg text-[12px] hover-lift"
-                      style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
-                    >
+                      className="btn btn-soft btn-sm shrink-0" >
                       <Icon name={npmCopied ? "check" : "content_copy"} filled style={{ fontSize: 15 }} />
                       {npmCopied ? "已複製" : "複製"}
                     </button>
@@ -1112,7 +1108,7 @@ export default function SettingsPage() {
                 value={anthropicKey}
                 onChange={setAnthropicKey}
                 suffix={
-                  <button onClick={() => setShowAnthropic(v => !v)} style={{ color: "var(--ink-4)" }}>
+                  <button onClick={() => setShowAnthropic(v => !v)} className="btn-icon btn-icon-sm" aria-label={showAnthropic ? "隱藏金鑰" : "顯示金鑰"}>
                     <Icon name={showAnthropic ? "visibility_off" : "visibility"} style={{ fontSize: 16 }} />
                   </button>
                 }
@@ -1158,7 +1154,7 @@ export default function SettingsPage() {
             value={openaiKey}
             onChange={setOpenaiKey}
             suffix={
-              <button onClick={() => setShowOpenai(v => !v)} style={{ color: "var(--ink-4)" }}>
+              <button onClick={() => setShowOpenai(v => !v)} className="btn-icon btn-icon-sm" aria-label={showOpenai ? "隱藏金鑰" : "顯示金鑰"}>
                 <Icon name={showOpenai ? "visibility_off" : "visibility"} style={{ fontSize: 16 }} />
               </button>
             }

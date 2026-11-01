@@ -359,13 +359,7 @@ function ChatPageInner() {
         <div className="px-3 pt-4 pb-3 shrink-0">
           <button
             onClick={createNew}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl font-medium text-[13px] transition-colors ui-hover"
-            style={{
-              backgroundColor: "var(--paper)",
-              border: "1px solid var(--line)",
-              color: "var(--ink-2)",
-            }}
-          >
+            className="btn btn-soft w-full" >
             <Icon name="add" style={{ fontSize: 16, color: "var(--accent)" }} />
             新對話
           </button>
@@ -654,22 +648,14 @@ function ChatPageInner() {
               {streaming ? (
                 <button
                   onClick={() => abortRef.current?.abort()}
-                  className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
-                  style={{ background: "var(--ink)", color: "var(--paper)" }}
-                >
+                  className="btn-send" >
                   <Icon name="stop" filled style={{ fontSize: 15 }} />
                 </button>
               ) : (
                 <button
                   disabled={!input.trim()}
                   onClick={() => { send(input); textareaRef.current?.focus(); }}
-                  className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
-                  style={{
-                    background: input.trim() ? "var(--ink)" : "var(--canvas)",
-                    color: input.trim() ? "var(--paper)" : "var(--ink-4)",
-                    border: input.trim() ? "none" : "1px solid var(--line)",
-                  }}
-                >
+                  className="btn-send" >
                   <Icon name="arrow_upward" style={{ fontSize: 16 }} />
                 </button>
               )}

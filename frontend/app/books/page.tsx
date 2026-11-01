@@ -150,9 +150,7 @@ export default function BooksPage() {
           <h1 className="panel-title">書</h1>
           <button
             onClick={() => setPickerOpen(true)}
-            className="btn btn-ink flex items-center gap-1"
-            style={{ fontSize: 12 }}
-          >
+            className="btn btn-ink flex items-center gap-1" >
             <Icon name="add" style={{ fontSize: 14 }} />
             新書
           </button>
@@ -370,7 +368,7 @@ function BookDetail({
         <div className="text-[13.5px] leading-relaxed max-w-md" style={{ color: "var(--ink-2)" }}>
           {book.last_error || "目錄生成失敗"}
         </div>
-        <button onClick={onDelete} className="btn" style={{ fontSize: 12.5 }}>刪除這本書重來</button>
+        <button onClick={onDelete} className="btn btn-soft" >刪除這本書重來</button>
       </div>
     );
   }
@@ -394,7 +392,7 @@ function BookDetail({
           onClick={onWriteAll}
           disabled={busy || book.chapters.every((c) => !!c.content)}
           className="btn btn-ink shrink-0 flex items-center gap-1"
-          style={{ fontSize: 12, opacity: busy || book.chapters.every((c) => !!c.content) ? 0.5 : 1 }}
+          style={{ opacity: busy || book.chapters.every((c) => !!c.content) ? 0.5 : 1 }}
           title="還沒生成的章一次全部依序生成（已生成的跳過、統整章壓最後）"
         >
           <Icon name="auto_mode" style={{ fontSize: 14 }} />
@@ -403,8 +401,8 @@ function BookDetail({
         <button
           onClick={onRegenerate}
           disabled={busy}
-          className="btn shrink-0 flex items-center gap-1"
-          style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)", opacity: busy ? 0.5 : 1 }}
+          className="btn btn-soft shrink-0"
+          style={{ opacity: busy ? 0.5 : 1 }}
           title="重跑架構師、換一份章節編排（已生成的章內容會被清掉）"
         >
           <Icon name="casino" style={{ fontSize: 14 }} />
@@ -421,9 +419,7 @@ function BookDetail({
         </a>
         <button
           onClick={onDelete}
-          className="btn shrink-0 flex items-center gap-1"
-          style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-        >
+          className="btn btn-soft is-danger shrink-0" >
           <Icon name="delete" style={{ fontSize: 14 }} />
           刪除
         </button>
@@ -501,21 +497,19 @@ function BookDetail({
                   </span>
                 )}
                 <div className="flex-1" />
-                <button onClick={() => move(ch, -1)} disabled={busy} className="w-6 h-6 rounded ui-hover" title="上移" style={{ color: "var(--ink-4)" }}>
+                <button onClick={() => move(ch, -1)} disabled={busy} className="btn-icon btn-icon-sm" title="上移" >
                   <Icon name="arrow_upward" style={{ fontSize: 15 }} />
                 </button>
-                <button onClick={() => move(ch, 1)} disabled={busy} className="w-6 h-6 rounded ui-hover" title="下移" style={{ color: "var(--ink-4)" }}>
+                <button onClick={() => move(ch, 1)} disabled={busy} className="btn-icon btn-icon-sm" title="下移" >
                   <Icon name="arrow_downward" style={{ fontSize: 15 }} />
                 </button>
-                <button onClick={() => removeChapter(ch)} disabled={busy} className="w-6 h-6 rounded ui-hover" title="刪除這章" style={{ color: "var(--ink-4)" }}>
+                <button onClick={() => removeChapter(ch)} disabled={busy} className="btn-icon btn-icon-sm" title="刪除這章" >
                   <Icon name="delete" style={{ fontSize: 15 }} />
                 </button>
                 {ch.content && (
                   <button
                     onClick={() => setOpenChapter(opened ? null : ch.id)}
-                    className="btn"
-                    style={{ fontSize: 11.5, background: "var(--paper)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-                  >
+                    className="btn btn-soft btn-sm" >
                     {opened ? "收起" : "閱讀"}
                   </button>
                 )}
@@ -523,7 +517,7 @@ function BookDetail({
                   onClick={() => onGenerate(ch.id)}
                   disabled={busy || ch.status === "generating" || !canGen}
                   className="btn btn-ink"
-                  style={{ fontSize: 11.5, opacity: busy || !canGen ? 0.5 : 1 }}
+                  style={{ opacity: busy || !canGen ? 0.5 : 1 }}
                   title={
                     isSynthesis
                       ? (canGen ? "用其他章的骨架寫全書統整" : "要等至少 2 章寫好，統整章才有東西可串")
@@ -567,9 +561,7 @@ function BookDetail({
               showToast(e instanceof Error ? e.message : "加統整章失敗");
             }
           }}
-          className="mt-3 w-full rounded-xl px-3 py-2.5 text-[12.5px] ui-hover"
-          style={{ border: "1px dashed var(--line-2)", color: "var(--ink-3)" }}
-          title="在書尾加一章全書統整（吃其他章的骨架，把整本書串成主題地圖）"
+          className="btn btn-dashed w-full mt-3 justify-center" title="在書尾加一章全書統整（吃其他章的骨架，把整本書串成主題地圖）"
         >
           ＋ 加一章「全書統整」
         </button>

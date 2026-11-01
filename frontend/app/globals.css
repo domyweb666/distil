@@ -331,8 +331,12 @@ main[data-layout="with-pill"] {
   padding: 8px 14px;
   border-radius: 10px;
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--fs-sm);
   transition: all .15s ease-out;
+}
+.btn:disabled {
+  opacity: .5;
+  cursor: default;
 }
 /* 按下：0 ms 切入、放開 100 ms 回（審查 #42；參數表附錄 B、C）。scale 只套按鈕，清單列只換底色 */
 .btn:active:not(:disabled) {
@@ -369,6 +373,171 @@ main[data-layout="with-pill"] {
 }
 .btn-ghost:active:not(:disabled) {
   background: var(--pressed);
+}
+
+/* ── 按鈕的其餘幾種（一致性審查 C4）。一顆按鈕只挑一種，不要再用 inline style 自己配色：
+      .btn-ink     主要動作，一個畫面最多一兩顆
+      .btn-soft    次要動作：工具列、取消、上傳、複製；加 .is-danger 是刪除；aria-pressed 時是開著的
+      .btn-ghost   最輕，沒框沒底
+      .btn-accent  強調色實心（連接）
+      .btn-danger  錯誤色實心（確定刪除）
+      .btn-dashed  虛線框的「新增／繼續」
+      .btn-sm      任何一種的小號
+      .btn-icon    只有圖示：32（-sm 24、-lg 40）；aria-pressed／aria-expanded 時反白；.is-outlined 加框
+      .btn-send    輸入框旁的送出／停止，沒字時 disabled 自己變淡
+      .btn-link    長得像文字連結的按鈕
+      .seg + .seg-item  分頁與篩選切換，選中的用 aria-pressed
+      .chip-toggle 一排可切換的小膠囊（文章頁的類型篩選） ── */
+.btn-soft {
+  background: var(--canvas-dim);
+  color: var(--ink-2);
+  border: 1px solid var(--line-2);
+}
+.btn-soft:hover {
+  color: var(--ink);
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.btn-soft:active:not(:disabled) {
+  background-image: linear-gradient(var(--pressed), var(--pressed));
+}
+.btn-soft[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.btn-soft.is-danger {
+  color: var(--danger-ink);
+}
+.btn-accent {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.btn-danger {
+  background: var(--danger);
+  color: var(--accent-contrast);
+}
+.btn-accent:hover,
+.btn-danger:hover {
+  filter: brightness(1.08);
+}
+.btn-dashed {
+  color: var(--ink-3);
+  border: 1.5px dashed var(--line);
+}
+.btn-dashed:hover {
+  color: var(--ink);
+  border-color: var(--ink-4);
+}
+.btn-sm {
+  padding: 5px 10px;
+  border-radius: 8px;
+  gap: 4px;
+}
+
+.btn-icon,
+.btn-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  transition: background-color .15s ease-out, background-image .15s ease-out, color .15s ease-out;
+}
+.btn-icon {
+  border-radius: 8px;
+  color: var(--ink-3);
+}
+.btn-icon:hover {
+  color: var(--ink);
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.btn-icon:active:not(:disabled) {
+  background-image: linear-gradient(var(--pressed), var(--pressed));
+  transition: none;
+}
+.btn-icon[aria-pressed="true"],
+.btn-icon[aria-expanded="true"] {
+  background-color: var(--canvas-dim);
+  color: var(--ink);
+}
+.btn-icon.is-outlined {
+  border: 1px solid var(--line-2);
+}
+.btn-icon-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.btn-icon-lg {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.btn-send {
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn-send:disabled {
+  background: transparent;
+  color: var(--ink-4);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.btn-link {
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.btn-link:hover {
+  color: var(--ink);
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--canvas-dim);
+}
+.seg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  transition: background-color .15s ease-out, color .15s ease-out;
+}
+.seg-item:hover {
+  color: var(--ink);
+}
+.seg-item[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+}
+
+.chip-toggle {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  border: 1px solid var(--line-2);
+  transition: background-color .15s ease-out, color .15s ease-out;
+}
+.chip-toggle:hover {
+  color: var(--ink);
+}
+.chip-toggle[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
 }
 
 /* ── 清單列與可點的面：滑過、按下用一層 background-image 疊上去，

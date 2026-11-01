@@ -91,9 +91,7 @@ export function VersionHistoryDialog({
           <div className="text-[11px] ml-auto" style={{ color: "var(--ink-4)" }}>還原前會自動備份，可放心試</div>
           <button
             onClick={onClose}
-            className="ml-1 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
-            style={{ color: "var(--ink-3)" }}
-            title="關閉"
+            className="btn-icon ml-1" title="關閉"
           >
             <Icon name="close" style={{ fontSize: 18 }} />
           </button>
@@ -148,16 +146,14 @@ export function VersionHistoryDialog({
                     <div className="flex items-center gap-2 px-3 pb-2.5">
                       <button
                         onClick={() => setPreviewId(opened ? null : v.id)}
-                        className="text-[11.5px] px-2 py-1 rounded-md ui-hover"
-                        style={{ color: "var(--ink-3)" }}
-                      >
+                        className="btn btn-ghost btn-sm" >
                         {opened ? "收起預覽" : "預覽"}
                       </button>
                       <div className="flex-1" />
                       <button
                         onClick={() => handleRestore(v)}
                         disabled={!!restoringId}
-                        className="btn btn-ink text-[11.5px] px-2.5 py-1"
+                        className="btn btn-ink px-2.5 py-1"
                         style={{ opacity: restoringId ? 0.6 : 1 }}
                       >
                         {restoringId === v.id ? "還原中⋯" : "還原此版"}

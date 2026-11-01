@@ -215,7 +215,7 @@ export default function WritingStylesPage() {
           <h1 className="page-title">寫作風格</h1>
         </div>
         <div className="flex-1" />
-        <button onClick={() => createStyle()} className="btn btn-ink shrink-0" style={{ fontSize: 12.5 }}>
+        <button onClick={() => createStyle()} className="btn btn-ink shrink-0" >
           <Icon name="add" filled style={{ fontSize: 15 }} />
           新增風格
         </button>
@@ -229,7 +229,7 @@ export default function WritingStylesPage() {
             貼幾篇你自己寫的文章，AI 會學你的用詞、句式和語氣，<br />
             之後在文章頁一鍵改寫成你的風格。
           </div>
-          <button onClick={() => createStyle()} className="btn btn-ink mt-5" style={{ fontSize: 12.5 }}>
+          <button onClick={() => createStyle()} className="btn btn-ink mt-5" >
             <Icon name="add" filled style={{ fontSize: 15 }} />建立第一個風格
           </button>
         </div>
@@ -332,8 +332,7 @@ export default function WritingStylesPage() {
                   />
                   <div className="flex items-center gap-2 mt-3">
                     <input ref={fileRef} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={onPickFile} />
-                    <button onClick={() => fileRef.current?.click()} className="btn shrink-0"
-                      style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}>
+                    <button onClick={() => fileRef.current?.click()} className="btn btn-soft shrink-0" >
                       <Icon name="upload_file" style={{ fontSize: 15 }} />
                       上傳 .md / .txt
                     </button>
@@ -341,9 +340,7 @@ export default function WritingStylesPage() {
                     <button
                       onClick={() => saveAndTrain()}
                       disabled={training || sampleInput.trim().length < 50}
-                      className="btn btn-ink shrink-0"
-                      style={{ fontSize: 12.5 }}
-                      title={sampleInput.trim().length < 50 ? "樣本至少 50 字" : undefined}
+                      className="btn btn-ink shrink-0" title={sampleInput.trim().length < 50 ? "樣本至少 50 字" : undefined}
                     >
                       <Icon name={training ? "hourglass_top" : "neurology"} filled style={{ fontSize: 15 }} />
                       {training ? "訓練中⋯約 2–3 分鐘，可先離開此頁" : selected.style_profile ? "重新訓練" : "儲存並訓練"}
@@ -395,9 +392,7 @@ export default function WritingStylesPage() {
                 <div className="flex">
                   <button
                     onClick={() => requestDeleteStyle(selected)}
-                    className="btn shrink-0"
-                    style={{ fontSize: 12, background: "transparent", color: "var(--danger-ink)", border: "1px solid var(--line-2)" }}
-                  >
+                    className="btn btn-soft is-danger shrink-0" >
                     <Icon name="delete" style={{ fontSize: 15 }} />刪除此風格
                   </button>
                 </div>

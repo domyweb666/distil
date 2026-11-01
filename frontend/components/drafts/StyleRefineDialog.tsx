@@ -148,16 +148,14 @@ export function StyleRefineDialog({
           <button
             onClick={onClose}
             disabled={applying}
-            className="btn shrink-0"
-            style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-          >
+            className="btn btn-soft shrink-0" >
             取消
           </button>
           <button
             onClick={() => selected && onApply(selected)}
             disabled={!selected || applying}
             className="btn btn-ink shrink-0"
-            style={{ fontSize: 12, opacity: !selected || applying ? 0.5 : 1 }}
+            style={{ opacity: !selected || applying ? 0.5 : 1 }}
           >
             {applying ? "改寫中⋯約 30–60 秒" : "用這個風格改寫"}
           </button>

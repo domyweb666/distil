@@ -236,9 +236,7 @@ export default function TopicWritingPage() {
           {result && (
             <button
               onClick={reset}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px]"
-              style={{ color: "var(--ink-3)", border: "1px solid var(--line)", background: "var(--paper)" }}
-            >
+              className="btn btn-soft btn-sm" >
               <Icon name="restart_alt" style={{ fontSize: 15 }} />
               換一個題目
             </button>
@@ -296,9 +294,7 @@ export default function TopicWritingPage() {
               <button
                 disabled={!topic.trim() || exploreMutation.isPending}
                 onClick={() => exploreMutation.mutate()}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-medium disabled:opacity-40"
-                style={{ background: "var(--ink)", color: "var(--paper)" }}
-              >
+                className="btn btn-ink" >
                 <Icon name={exploreMutation.isPending ? "progress_activity" : "travel_explore"} className={` ${exploreMutation.isPending ? "animate-spin" : ""}`} style={{ fontSize: 17 }} />
                 {exploreMutation.isPending ? "正在翻找筆記⋯" : "找出寫作角度"}
               </button>
@@ -401,9 +397,7 @@ export default function TopicWritingPage() {
               <button
                 disabled={!thesis.trim() || selectedNoteIds.size === 0 || isGenerating}
                 onClick={() => generateMutation.mutate()}
-                className="w-full mt-5 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-medium disabled:opacity-40"
-                style={{ background: "var(--ink)", color: "var(--paper)" }}
-              >
+                className="btn btn-ink w-full mt-5 justify-center" >
                 <Icon name={isGenerating ? "progress_activity" : "edit_note"} className={` ${isGenerating ? "animate-spin" : ""}`} style={{ fontSize: 16 }} />
                 {isGenerating ? "正在寫成文章⋯" : `用 ${selectedNoteIds.size} 則筆記寫成文章`}
               </button>

@@ -173,13 +173,13 @@ function ServiceCard({ integration }: { integration: Integration }) {
               <button
                 onClick={() => connect.mutate()}
                 disabled={!tokenInput || connect.isPending}
-                className="btn btn-accent rounded-xl px-4 py-2 text-[13px]"
+                className="btn btn-accent"
               >
                 {connect.isPending ? "驗證中⋯" : "連接"}
               </button>
               <button
                 onClick={() => { setShowInput(false); setTokenInput(""); }}
-                className="btn btn-ghost rounded-xl px-3 py-2 text-[13px]"
+                className="btn btn-ghost rounded-xl px-3 py-2"
               >
                 取消
               </button>
@@ -198,7 +198,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
               <button
                 onClick={() => { setSyncResult(null); sync.mutate(); }}
                 disabled={sync.isPending}
-                className="btn btn-ghost text-[12px] px-3 py-1.5 rounded-xl flex items-center gap-1"
+                className="btn btn-ghost px-3 py-1.5 rounded-xl flex items-center gap-1"
                 style={{ border: "1px solid var(--line)" }}
               >
                 <Icon name={sync.isPending ? "hourglass_top" : "sync"} style={{ fontSize: 14 }} />
@@ -207,7 +207,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
               <button
                 onClick={() => disconnect.mutate()}
                 disabled={disconnect.isPending}
-                className="btn btn-ghost text-[12px] px-3 py-1.5 rounded-xl"
+                className="btn btn-ghost px-3 py-1.5 rounded-xl"
                 style={{ color: "var(--danger)", border: "1px solid var(--danger-line)" }}
               >
                 中斷連接
@@ -216,7 +216,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
           ) : (
             <button
               onClick={() => setShowInput(true)}
-              className="btn btn-accent text-[12px] px-3 py-1.5 rounded-xl"
+              className="btn btn-accent btn-sm"
             >
               連接
             </button>

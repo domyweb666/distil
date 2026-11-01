@@ -424,8 +424,8 @@ function WritingPartner({
                     key={k}
                     onClick={() => onQuickAction(k)}
                     disabled={busy}
-                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors hover-lift"
-                    style={{ background: "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)", opacity: busy && !running ? 0.5 : 1 }}
+                    className="btn btn-soft btn-sm"
+                    style={{ opacity: busy && !running ? 0.5 : 1 }}
                   >
                     <Icon name={running ? "hourglass_top" : icon} style={{ fontSize: 14, color: "var(--ink-3)" }} />
                     {running ? "改寫中⋯" : l}
@@ -481,17 +481,12 @@ function WritingPartner({
           />
           {streaming ? (
             <button onClick={() => abortRef.current?.abort()}
-              className="shrink-0 w-6 h-6 rounded flex items-center justify-center"
-              style={{ background: "var(--ink)", color: "var(--paper)" }}>
+              className="btn-send" >
               <Icon name="stop" filled style={{ fontSize: 13 }} />
             </button>
           ) : (
             <button disabled={!chatInput.trim()} onClick={() => send(chatInput)}
-              className="shrink-0 w-6 h-6 rounded flex items-center justify-center transition-colors"
-              style={{
-                background: chatInput.trim() ? "var(--ink)" : "transparent",
-                color: chatInput.trim() ? "var(--paper)" : "var(--ink-4)",
-              }}>
+              className="btn-send" >
               <Icon name="arrow_upward" style={{ fontSize: 13 }} />
             </button>
           )}
@@ -517,16 +512,11 @@ function ToolbarBtn({
   children: React.ReactNode;
 }) {
   return (
-    <button
+    <button aria-pressed={!!active}
       type="button"
       title={title}
       onMouseDown={(e) => { e.preventDefault(); onClick(); }}
-      className="w-8 h-8 flex items-center justify-center rounded-md transition-colors"
-      style={{
-        background: active ? "var(--ink)" : "transparent",
-        color: active ? "var(--paper)" : "var(--ink-3)",
-      }}
-    >
+      className="btn-icon" >
       {children}
     </button>
   );
@@ -1471,13 +1461,8 @@ export default function DraftsPage() {
               : k === "contradiction" ? contrasF.length
               : insightsF.length;
             return (
-              <button key={k} onClick={() => setFilter(k)}
-                className="text-[11px] px-2.5 h-6 rounded-full transition-colors"
-                style={{
-                  background: filter === k ? "var(--ink)" : "transparent",
-                  color: filter === k ? "var(--paper)" : "var(--ink-3)",
-                  border: `1px solid ${filter === k ? "var(--ink)" : "var(--line-2)"}`,
-                }}>
+              <button aria-pressed={filter === k} key={k} onClick={() => setFilter(k)}
+                className="chip-toggle" >
                 {l}{count > 0 ? ` · ${count}` : ""}
               </button>
             );
@@ -1514,9 +1499,7 @@ export default function DraftsPage() {
                 <div ref={listEndRef} className="px-4 py-3 text-center">
                   <button
                     onClick={() => setListLimit((l) => l + LIST_BATCH)}
-                    className="text-[11.5px] underline underline-offset-2"
-                    style={{ color: "var(--ink-3)" }}
-                  >
+                    className="btn-link text-[11.5px]" >
                     顯示更多（還有 {visibleDrafts.length - listLimit} 篇）
                   </button>
                 </div>
@@ -1528,8 +1511,7 @@ export default function DraftsPage() {
         {/* Generate button */}
         <div className="shrink-0 p-3 hairline-t">
           <button onClick={() => generateDraft()} disabled={generating || genActive}
-            className="w-full btn btn-ink flex items-center justify-center gap-1.5"
-            style={{ fontSize: 12 }}>
+            className="w-full btn btn-ink flex items-center justify-center gap-1.5" >
             <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} filled
               style={{ fontSize: 14, animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
             {genActive
@@ -1537,9 +1519,7 @@ export default function DraftsPage() {
               : generating ? "啟動生成⋯" : "生成新文章"}
           </button>
           <button onClick={() => generateCompilation()} disabled={compiling || genActive}
-            className="w-full btn mt-2 flex items-center justify-center gap-1.5"
-            style={{ fontSize: 12 }}
-            title="把同一領域的多篇子題文章往上合成一篇領域級長文">
+            className="btn btn-soft w-full mt-2 justify-center" title="把同一領域的多篇子題文章往上合成一篇領域級長文">
             <Icon name={compiling ? "progress_activity" : "library_books"} filled style={{ fontSize: 14 }} />
             {compiling ? "啟動合成⋯" : "生成領域綜述"}
           </button>
@@ -1565,19 +1545,15 @@ export default function DraftsPage() {
               <button
                 onClick={() => setShowLeft((v) => !v)}
                 title={showLeft ? "收起文章清單" : "展開文章清單"}
-                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
-                style={{ color: "var(--ink-3)" }}
-              >
+                className="btn-icon" >
                 <Icon name={showLeft ? "left_panel_close" : "left_panel_open"} style={{ fontSize: 16 }} />
               </button>
 
               {/* Focus mode toggle */}
-              <button
+              <button aria-pressed={focusMode}
                 onClick={() => (focusMode ? exitFocus() : enterFocus())}
                 title={focusMode ? "退出專注模式 (Esc)" : "專注模式：收起兩側欄"}
-                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
-                style={{ color: focusMode ? "var(--accent)" : "var(--ink-3)" }}
-              >
+                className="btn-icon" >
                 <Icon name={focusMode ? "fullscreen_exit" : "fullscreen"} style={{ fontSize: 16 }} />
               </button>
 
@@ -1636,9 +1612,7 @@ export default function DraftsPage() {
               {/* 版本歷史 */}
               <button
                 onClick={() => setVersionsOpen(true)}
-                className="btn shrink-0 flex items-center gap-1"
-                style={{ fontSize: 12, background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-                title="版本歷史：還原到改寫前或先前的版本"
+                className="btn btn-soft shrink-0" title="版本歷史：還原到改寫前或先前的版本"
               >
                 <Icon name="history" style={{ fontSize: 14 }} />
                 版本
@@ -1647,9 +1621,7 @@ export default function DraftsPage() {
               {/* 改寫選取：看得見的入口；Ctrl+. 是同一件事的快路 */}
               <button
                 onClick={() => toggleSelToolbar()}
-                className="btn shrink-0 flex items-center gap-1"
-                style={{ fontSize: 12, background: selToolbarOpen ? "var(--accent-soft)" : "var(--canvas-dim)", color: selToolbarOpen ? "var(--accent-ink)" : "var(--ink-3)", border: "1px solid var(--line-2)" }}
-                title="改寫選取的文字　Ctrl+."
+                className="btn btn-soft shrink-0" title="改寫選取的文字　Ctrl+."
                 aria-pressed={selToolbarOpen}
               >
                 <Icon name="auto_awesome" style={{ fontSize: 14 }} />
@@ -1663,9 +1635,7 @@ export default function DraftsPage() {
                   onClick={() => setMoreOpen((v) => !v)}
                   aria-label="更多動作"
                   aria-expanded={moreOpen}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center"
-                  style={{ background: moreOpen ? "var(--canvas-dim)" : "transparent", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
-                  title="更多：匯出、刪除"
+                  className="btn-icon is-outlined" title="更多：匯出、刪除"
                 >
                   <Icon name="more_horiz" style={{ fontSize: 16 }} />
                 </button>
@@ -1697,12 +1667,10 @@ export default function DraftsPage() {
               <div className="shrink-0 w-px h-4" style={{ background: "var(--line-2)" }} />
 
               {/* Right panel toggle */}
-              <button
+              <button aria-pressed={showAI}
                 onClick={() => setShowAI((v) => !v)}
                 title={showAI ? "收起 AI 助手" : "展開 AI 助手"}
-                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-md ui-hover"
-                style={{ color: showAI ? "var(--accent)" : "var(--ink-3)" }}
-              >
+                className="btn-icon" >
                 <Icon name={showAI ? "right_panel_close" : "right_panel_open"} style={{ fontSize: 16 }} />
               </button>
             </div>
@@ -1831,13 +1799,7 @@ export default function DraftsPage() {
                   <div className="mt-8 flex justify-center">
                     <button
                       onClick={() => { setShowAI(true); setContinueNonce((n) => n + 1); }}
-                      className="flex items-center gap-2 px-5 py-2 rounded-xl text-[12.5px] transition-all hover-lift"
-                      style={{
-                        background: "transparent",
-                        color: "var(--ink-4)",
-                        border: "1.5px dashed var(--line)",
-                      }}
-                    >
+                      className="btn btn-dashed" >
                       <Icon name="add" filled style={{ fontSize: 14, color: "var(--accent)" }} />
                       請 AI 繼續寫
                     </button>
@@ -1933,9 +1895,7 @@ export default function DraftsPage() {
                   type="submit"
                   aria-label="送出"
                   disabled={!askDraftText.trim()}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
-                  style={{ background: askDraftText.trim() ? "var(--accent)" : "transparent", color: askDraftText.trim() ? "var(--accent-contrast)" : "var(--ink-4)" }}
-                >
+                  className="btn-send" >
                   <Icon name="arrow_upward" size={16} />
                 </button>
               </form>

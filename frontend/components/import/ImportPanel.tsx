@@ -50,9 +50,7 @@ function UploadResult({ result }: { result: { ok: boolean; message: string; resu
         {hasDetail && (
           <button
             onClick={() => setOpen((v) => !v)}
-            className="shrink-0 font-mono text-[11px] underline underline-offset-2"
-            style={{ color: "var(--ink-3)" }}
-          >
+            className="btn-link shrink-0 font-mono text-[11px]" >
             {open ? "收合" : "看明細"}
           </button>
         )}
@@ -162,14 +160,12 @@ function ImportPreviewCard({
             <button
               onClick={() => del()}
               disabled={isPending}
-              className="btn text-[11px] px-2 py-1 rounded-lg"
-              style={{ background: "var(--danger)", color: "var(--accent-contrast)" }}
-            >
+              className="btn btn-danger btn-sm" >
               {isPending ? "刪除中⋯" : "確認刪除"}
             </button>
             <button
               onClick={() => setConfirming(false)}
-              className="btn btn-ghost text-[11px] px-2 py-1"
+              className="btn btn-ghost px-2 py-1"
             >
               取消
             </button>
@@ -177,10 +173,8 @@ function ImportPreviewCard({
         ) : (
           <button
             onClick={() => setConfirming(true)}
-            className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center ui-hover transition-colors"
-            title="刪除此筆記"
-            style={{ color: "var(--ink-4)" }}
-          >
+            className="btn-icon btn-icon-sm"
+            title="刪除此筆記" >
             <Icon name="delete_outline" style={{ fontSize: 16 }} />
           </button>
         )}
@@ -452,7 +446,7 @@ export default function ImportPanel() {
         <button
           onClick={() => dirInputRef.current?.click()}
           disabled={uploading}
-          className="btn btn-ghost mt-3 w-full rounded-xl text-[13px] py-2.5 flex items-center justify-center gap-2"
+          className="btn btn-ghost mt-3 w-full rounded-xl py-2.5 flex items-center justify-center gap-2"
           style={{ border: "1px solid var(--line)", color: "var(--ink-3)" }}
         >
           <Icon name="folder_open" style={{ fontSize: 18 }} />
@@ -534,7 +528,7 @@ export default function ImportPanel() {
                       qc.invalidateQueries({ queryKey: ["notes-stats"] });
                     });
                   }}
-                  className="btn btn-ghost text-[11px] px-2.5 py-1 rounded-lg"
+                  className="btn btn-ghost px-2.5 py-1 rounded-lg"
                   style={{ color: "var(--danger)" }}
                 >
                   刪除 {junkCount} 則廢棄
@@ -542,7 +536,7 @@ export default function ImportPanel() {
               )}
               <button
                 onClick={() => setImportedIds([])}
-                className="btn btn-ghost text-[11px] px-2.5 py-1 rounded-lg"
+                className="btn btn-ghost px-2.5 py-1 rounded-lg"
                 style={{ color: "var(--ink-4)" }}
               >
                 清除列表

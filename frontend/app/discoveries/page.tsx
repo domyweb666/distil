@@ -256,18 +256,12 @@ function DiscoveriesInner() {
             AI 發現
           </h1>
           {/* Tabs */}
-          <div className="flex gap-1 rounded-xl p-1" style={{ background: "var(--canvas-dim)" }}>
+          <div className="seg">
             {TABS.map((t) => (
-              <button
+              <button aria-pressed={t.key === tabKey}
                 key={t.key}
                 onClick={() => switchTab(t.key)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] transition-colors"
-                style={{
-                  background: t.key === tabKey ? "var(--paper)" : "transparent",
-                  color: t.key === tabKey ? "var(--ink)" : "var(--ink-3)",
-                  fontWeight: t.key === tabKey ? 500 : 400,
-                }}
-              >
+                className="seg-item" >
                 <Icon name={t.icon} style={{ fontSize: 15 }} />
                 {t.label}
               </button>
@@ -541,16 +535,12 @@ function DiscoveriesInner() {
                       <button
                         onClick={() => deleteDraft(active.id)}
                         disabled={isDeleting}
-                        className="btn"
-                        style={{ background: "var(--danger)", color: "var(--accent-contrast)", fontSize: 12 }}
-                      >
+                        className="btn btn-danger btn-sm" >
                         {isDeleting ? "刪除中⋯" : "確定刪除"}
                       </button>
                       <button
                         onClick={() => setShowDeleteConfirm(false)}
-                        className="btn btn-ghost"
-                        style={{ fontSize: 12 }}
-                      >
+                        className="btn btn-ghost" >
                         取消
                       </button>
                     </div>

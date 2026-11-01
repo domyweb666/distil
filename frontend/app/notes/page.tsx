@@ -47,15 +47,9 @@ function dateGroup(iso: string): string {
 
 function SegBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
+    <button aria-pressed={active}
       onClick={onClick}
-      className="text-[12px] px-3 py-1.5 rounded-md transition-colors"
-      style={{
-        background: active ? "var(--paper)" : "transparent",
-        color:      active ? "var(--ink)"   : "var(--ink-3)",
-        boxShadow:  active ? "0 1px 2px rgba(0,0,0,.06)" : "none",
-      }}
-    >
+      className="seg-item" >
       {children}
     </button>
   );
@@ -397,9 +391,7 @@ function NotesPageContent() {
               onClick={() => setViewMenuOpen((v) => !v)}
               aria-label="檢視方式"
               aria-expanded={viewMenuOpen}
-              className="w-10 h-10 rounded-xl flex items-center justify-center"
-              style={{ background: viewMenuOpen ? "var(--canvas-dim)" : "var(--paper)", color: "var(--ink-2)", border: "1px solid var(--line-2)" }}
-            >
+              className="btn-icon btn-icon-lg is-outlined" >
               <Icon name="tune" size={16} />
             </button>
             {viewMenuOpen && (
@@ -408,13 +400,13 @@ function NotesPageContent() {
                 style={{ border: "1px solid var(--line-2)", background: "var(--paper)", boxShadow: "0 8px 24px rgba(0,0,0,0.10)" }}
               >
                 <div className="text-[11px] font-medium mb-2" style={{ color: "var(--ink-4)" }}>排序</div>
-                <div className="flex rounded-lg p-0.5 mb-3" style={{ background: "var(--canvas-dim)" }}>
+                <div className="seg flex mb-3">
                   {([ ["recent","最近"], ["links","連結數"], ["words","字數"] ] as const).map(([k,l]) => (
                     <SegBtn key={k} active={sort === k} onClick={() => setSort(k)}>{l}</SegBtn>
                   ))}
                 </div>
                 <div className="text-[11px] font-medium mb-2" style={{ color: "var(--ink-4)" }}>版面</div>
-                <div className="flex rounded-lg p-0.5 mb-3" style={{ background: "var(--canvas-dim)" }}>
+                <div className="seg flex mb-3">
                   <SegBtn active={view === "list"} onClick={() => setView("list")}><Icon name="view_list" size={15} /> 清單</SegBtn>
                   <SegBtn active={view === "grid"} onClick={() => setView("grid")}><Icon name="grid_view" size={15} /> 卡片</SegBtn>
                 </div>
@@ -442,7 +434,7 @@ function NotesPageContent() {
           className="flex-1 bg-transparent text-[15px]"
         />
         {q && (
-          <button onClick={() => setQ("")} aria-label="清除搜尋" className="w-8 h-8 flex items-center justify-center rounded-lg" style={{ color: "var(--ink-4)" }}>
+          <button onClick={() => setQ("")} aria-label="清除搜尋" className="btn-icon" >
             <Icon name="close" size={16} />
           </button>
         )}
@@ -450,16 +442,12 @@ function NotesPageContent() {
 
       {/* ── 篩選：平常只有兩格；處理中 / 失敗只在數字不是 0 時冒出來 ── */}
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="篩選" className="inline-flex rounded-xl p-[3px] gap-0.5" style={{ background: "var(--canvas-dim)" }}>
+        <div role="group" aria-label="篩選" className="seg">
           <button
             type="button"
             aria-pressed={conn === "all" && statusFilter === "all"}
             onClick={() => { setConn("all"); changeStatus("all"); }}
-            className="h-8 px-3.5 rounded-lg text-[13px] transition-colors"
-            style={conn === "all" && statusFilter === "all"
-              ? { background: "var(--paper)", color: "var(--ink)", fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" }
-              : { color: "var(--ink-2)" }}
-          >
+            className="seg-item" >
             最近
           </button>
           <button
@@ -467,11 +455,7 @@ function NotesPageContent() {
             aria-pressed={conn === "isolated"}
             onClick={() => { setConn("isolated"); changeStatus("all"); }}
             title="還沒跟任何筆記連起來的"
-            className="h-8 px-3.5 rounded-lg text-[13px] transition-colors"
-            style={conn === "isolated"
-              ? { background: "var(--paper)", color: "var(--ink)", fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" }
-              : { color: "var(--ink-2)" }}
-          >
+            className="seg-item" >
             還沒長成主題
           </button>
           {busy > 0 && (
@@ -479,11 +463,7 @@ function NotesPageContent() {
               type="button"
               aria-pressed={statusFilter === "processing" || statusFilter === "pending"}
               onClick={() => { setConn("all"); changeStatus(stats && stats.processing > 0 ? "processing" : "pending"); }}
-              className="h-8 px-3.5 rounded-lg text-[13px] transition-colors flex items-center gap-1.5"
-              style={statusFilter === "processing" || statusFilter === "pending"
-                ? { background: "var(--paper)", color: "var(--ink)", fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" }
-                : { color: "var(--ink-2)" }}
-            >
+              className="seg-item" >
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--caution)" }} />
               分析中 {busy.toLocaleString()}
             </button>
@@ -493,11 +473,7 @@ function NotesPageContent() {
               type="button"
               aria-pressed={statusFilter === "error"}
               onClick={() => { setConn("all"); changeStatus("error"); }}
-              className="h-8 px-3.5 rounded-lg text-[13px] transition-colors flex items-center gap-1.5"
-              style={statusFilter === "error"
-                ? { background: "var(--paper)", color: "var(--ink)", fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" }
-                : { color: "var(--ink-2)" }}
-            >
+              className="seg-item" >
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--danger)" }} />
               失敗 {failed.toLocaleString()}
             </button>
@@ -508,7 +484,7 @@ function NotesPageContent() {
           <button
             onClick={() => repairAll()}
             disabled={repairing}
-            className="btn text-[13px]"
+            className="btn"
             style={{ background: "var(--warn-soft)", color: "var(--warn)", opacity: repairing ? 0.6 : 1 }}
             title="把分析失敗的筆記重新排回佇列"
           >
@@ -558,8 +534,8 @@ function NotesPageContent() {
           <button
             onClick={() => checkNow()}
             disabled={checkingNow}
-            className="text-[12px] px-3 h-8 rounded-lg shrink-0 flex items-center gap-1"
-            style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: checkingNow ? 0.6 : 1 }}
+            className="btn btn-soft btn-sm shrink-0"
+            style={{ opacity: checkingNow ? 0.6 : 1 }}
             title="現在就掃一次成熟主題，不等排程"
           >
             <Icon name={checkingNow ? "hourglass_top" : "bolt"} size={14} />
