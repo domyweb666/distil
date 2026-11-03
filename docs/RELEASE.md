@@ -147,6 +147,7 @@ xattr -cr /Applications/筍記.app
 1. CI 的 Windows job 有沒有在 NSIS 階段紅燈（productName 含中文沒在 CI 跑過）。
 2. Release 頁的資產名。v1.1.8 實測：GitHub 會把附件檔名裡的中文直接刪掉（變成 `_1.1.8_x64-setup.exe`），不是 percent-encode。release.yml 已加「Copy installer to ASCII filename」步驟，掛上去的是 `Sunji_x.x.x_…`；安裝後的 app 名稱仍是筍記。
 3. 裝在一台已有 Distil 1.x 的機器上：裝完開始功能表與桌面只剩「筍記」一顆捷徑，`%LOCALAPPDATA%\Distil` 不在了，筆記還在。
+   - 2026-11-03 實測：Release 版 1.1.8 用 `/S` 靜默安裝，裝前 hook 有移掉 Distil 1.0.0（登錄鍵、資料夾都清掉，`~/.ainote` 沒動）。但同一台 11-03 早上用介面點兩下裝的那次，舊版留著沒移，原因沒查到；之後從 Distil 升級的回報要留意，舊版還在就請對方到「設定 → 應用程式」手動移除 Distil。
 
 ## 相關檔案
 
