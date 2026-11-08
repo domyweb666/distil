@@ -1,10 +1,10 @@
-# Handoff：連結層重做——第 3 步程式寫完在分支 `step3-leiden-warm-start`（worktree），重驗背景跑中，重建等它歸零
+# Handoff：連結層重做——第 3 步程式已合進 master，重驗背景跑中（13:19 重啟後接續），重建等它歸零
 
 > 產出時間：2026-11-08 10:40
 > 接續上一份（2026-11-08 10:14）：.vibe/handoff/archive/2026-11-08-1014.md
-> master 最後 commit c7d1612，工作區乾淨，沒有 push。
-> 第 3 步在 **worktree** `E:\AI NOTE\.claude\worktrees\step3-leiden`、分支 `step3-leiden-warm-start`，commit 1e54e56（程式）＋這份 handoff 的 commit。**還沒合回 master**。
-> 後端 dev server（run_dev.py, reload）仍由前一個會話的 preview 開著在跑重驗；它一關重驗就停，進度在 DB 不會丟。frontend dev server 也開著。
+> 沒有 push。
+> 第 3 步已快轉合回 master（13:19）：1e54e56 程式、d165ae9 文件；worktree 與分支已刪。master 最後 commit d165ae9。
+> 後端與前端 dev server 由這個會話的 preview 開著（13:19 重啟；前一個會話的 preview 關掉後重驗停了兩小時，564 則處接續）。會話一關它們就停，進度在 DB 不會丟。
 
 ## ✅ 這次完成了什麼
 
@@ -22,9 +22,9 @@
 
 ## 🚧 還沒做完 / 待決定
 
-- **分支還沒合回 master**。合併時機：重驗歸零後。合併會改 `backend/` 的檔 → dev server reload，所以合併前先把後端停掉（或接受它重啟一次，重驗是可續跑的）。
+- ~~分支還沒合回 master~~ 已合併（13:19，後端當時沒開、沒有 reload 風險）。
 - **重驗歸零後的執行順序**（都在 backend 目錄、用 `.venv/Scripts/python -X utf8`）：
-  1. `git merge step3-leiden-warm-start`（在 master），重啟後端。
+  1. ~~合併~~ 已做。後端若沒開先啟動。
   2. `scripts/leiden_resolution_scan.py`（唯讀）挑 `leiden_fine_resolution`，必要時 `--fine-list 2.5,3,3.5,4,5` 細掃；領域層 1.0 大概不用動。
   3. 寫進 `~/.ainote/config.json`：`leiden_fine_resolution`（與 `leiden_coarse_resolution`、`leiden_tag_weight` 若要改）。
   4. `scripts/leiden_rebuild_shadow.py` 先看一次報告（暖啟動 ARI、搬家、領域數），OK 再 `scripts/leiden_maintain.py` 真的重建＋命名新社群。
@@ -32,8 +32,9 @@
 - **卡 task_c1599e1a**（多米未決）：analyzer 與 Leiden 命名也關 extended thinking，先量再改。
 - 第 4 步（清理）未動：舊質心叢集 `threshold.py` 從 ingest 拿掉、`backfill_relink.py` 等一次性 script 刪掉、`QueueStrip.tsx` 死元件要不要刪。
 - 從上一份帶過來、仍未動：1.1.9 未出、`tauri.conf.json` 還是 1.1.8、閘門 2～5、Special Elite、工具列 1280 折兩排。dedup／relink／thinking／第 3 步都還沒進任何安裝檔。
-- worktree `E:\AI NOTE\.claude\worktrees\step3-leiden` 合併後可 `git worktree remove`；另一個舊的 `.claude/worktrees/intelligent-shannon-5f1963`（detached）是之前留的，可一起清。
-- 這份 HANDOFF 在分支上 commit；我另外把同一份內容直接覆蓋到 master 工作區的 `.vibe/HANDOFF.md`（**未 commit**），讓下個會話從 master 讀也看得到。合併前先 `git checkout -- .vibe/HANDOFF.md` 把它還原，不然 merge 會抱怨本地改動。
+- worktree step3-leiden 與分支已刪。舊的 `.claude/worktrees/intelligent-shannon-5f1963`（detached）是之前留的，可清。
+- 這份 HANDOFF 已隨分支合進 master；13:21 補記合併與重啟，另一個 commit。
+- 教訓：前一個會話的 preview 一關，後端跟著死、重驗停了兩小時沒人知道。要讓重驗整夜跑就別靠會話 preview，改用 `start-ai-note.bat` 或桌面 app 開後端。
 
 ## 📌 關鍵決策（這次定下來的，下次別再爭論）
 
