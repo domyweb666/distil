@@ -284,6 +284,42 @@ Stage 2 算完 embedding 後接 `resolve_near_duplicate`；`scripts/dedup_near_d
 沒有候選的筆記不呼叫 LLM、瞬間蓋戳。11,276 則約 20 小時後端開機時間，一路數；想快就把 `relink_concurrency`
 調 2～3。重驗跑完後的驗收照上面「做完怎麼驗」那節，然後才做第 3 步（暖啟動＋重掃 resolution）。
 
+### 第 3 步：暖啟動＋標籤權重＋resolution 進 config（2026-11-08 程式完成，重建等重驗跑完）
+
+程式（分支 `step3-leiden-warm-start`，在 worktree 寫、沒碰正在跑重驗的 dev server）：
+
+- `leiden_clusterer.cluster_two_level` 多 `initial_domain` / `initial_subtopic`；`initial_membership()` 把上一版歸屬重排成
+  leidenalg 吃的起點（值要落在 0～n-1），沒舊歸屬的節點各起一個社群。leidenalg 跑完會重新編號，所以 `_carry_over_names`
+  多數決繼承名字保留。亂給的起點（全塞一個社群）它仍拆得開，暖啟動不是硬鎖。
+- `leiden_rebuild`：重建前讀 `leiden_assignments` 暖啟動（fallback 歸戶的也拿來當起點）；邊權重 = strength +
+  `leiden_tag_weight` × 標籤 Jaccard（標籤用 `dedup_key` 正規化，簡繁與標點差異不算兩個）；resolution 與係數讀 config
+  （`leiden_coarse_resolution` 1.0、`leiden_fine_resolution` 2.0、`leiden_tag_weight` 1.0）；報告多印上一版筆記數、
+  領域 ARI、搬家比例。
+- 腳本都唯讀：`leiden_resolution_scan.py` 改用正式的邊載入、印 (領域, 子題) 配對分布與換種子 ARI；新的
+  `linking_metrics.py` 一次算下面「做完怎麼驗」六項並抽 30 條 0.60～0.70 帶新邊成表；`leiden_rebuild_shadow.py` /
+  `leiden_rebuild_apply.py` 預設讀 config、加 `--tag-weight` 與 `--cold`。純函式 ARI 在 `leiden_metrics.py`。
+- 測試 296 → 308。
+
+重驗跑到 2.3%（262 / 11,276 則）時在真實 DB 唯讀量的中途值，圖還在變、只看方向：
+
+| 量什麼 | 數字 |
+| --- | --- |
+| 換種子 ARI（領域層，res 1.0） | 冷啟動 0.728（基準 0.722）→ 暖啟動 0.930 |
+| 重切 vs 上一版地圖 | 冷啟動 ARI 0.52～0.55、搬家 20～23%；暖啟動 ARI 0.68～0.69、搬家 11～12%（兩次取樣） |
+| 標籤權重 1.0 vs 0 | 在這張半驗證的圖上差異落在取樣噪音內（搬家 9.5% vs 13.2%、另一次 11.8% vs 11.2%）；保留預設 1.0，重驗完再量 |
+| 住巨型配對 ≥72（目前地圖 / 現圖重切） | 79.8% / 74.4%（基準 83%）；成熟配對中位 38 / 36 則 |
+| 零驗證邊、度數 ≤2 | 31.1%、40.9%，跟基準持平——重驗才 2%，預期如此 |
+| 0.60～0.70 帶新驗證邊抽 30 條 | 人眼粗看沒有明顯誤連（表在 `linking_metrics.py` 輸出，人眼判定欄留白） |
+
+暖啟動把「圖一變切法就跳」砍掉一半左右，是這步的主效果。標籤權重先留著，真要判斷得等重驗跑完在穩定的圖上量。
+
+子題 resolution 掃描（fine 2～12，領域固定 1.0，中途值）：住巨型比例從 74.5% 一路掉到 43.9%，成熟配對中位數都落在
+24～38 則，但換種子 ARI 從 0.88 掉到 0.69，巢狀純度持平 0.90～0.92。選值要在穩定與細度之間取，等重驗完重掃再定；
+目前看 3.0～4.0 一帶（住巨型 67～70%、ARI 0.88～0.91）比較像甜蜜點，2.0 偏粗。
+
+還沒做：重驗歸零後重掃 → 寫 config → 合回 master 重啟後端 → `leiden_maintain.py` 重建 → `linking_metrics.py` 對基準線
+→ 多米填人眼判定。
+
 ## 附：實驗方法
 
 兩支腳本都只讀 DB、不呼叫 LLM，放在 session scratchpad（`knn_leiden_experiment.py`、`experiment2.py`）。做的事：

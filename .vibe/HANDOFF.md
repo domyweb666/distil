@@ -1,63 +1,70 @@
-# Handoff：連結層重做——第 1 步去重（2,113 則）、第 2 步連結器重寫＋relink worker 都已 commit，全庫重驗背景跑中
+# Handoff：連結層重做——第 3 步程式寫完在分支 `step3-leiden-warm-start`（worktree），重驗背景跑中，重建等它歸零
 
-> 產出時間：2026-11-08 10:14
-> 接續上一份（2026-11-02 02:21）：.vibe/handoff/archive/2026-11-02-0221.md
-> 分支 master。最後 commit d65bb27（第 2 步＋這份 handoff），其前 e6c6b73（第 1 步）、72ff6b4（動工前備份點）。工作區乾淨，沒有 push。
-> 後端 dev server（run_dev.py, reload）由這個會話的 preview 開著在跑重驗；frontend dev server 也開著。會話一關它們就停，重驗進度存在 DB 裡不會丟。
+> 產出時間：2026-11-08 10:40
+> 接續上一份（2026-11-08 10:14）：.vibe/handoff/archive/2026-11-08-1014.md
+> master 最後 commit c7d1612，工作區乾淨，沒有 push。
+> 第 3 步在 **worktree** `E:\AI NOTE\.claude\worktrees\step3-leiden`、分支 `step3-leiden-warm-start`，commit 1e54e56（程式）＋這份 handoff 的 commit。**還沒合回 master**。
+> 後端 dev server（run_dev.py, reload）仍由前一個會話的 preview 開著在跑重驗；它一關重驗就停，進度在 DB 不會丟。frontend dev server 也開著。
 
 ## ✅ 這次完成了什麼
 
-- 審查整條分類／連結管線，結論：架構（embedding → 驗證邊 → Leiden → 命名，GraphRAG 同族）不用換，問題在餵給 Leiden 的圖。全部數據與實驗表在 `docs/linking_audit_2026-11-07.md`（含「補記：長期版」與「執行紀錄」）。多米拍板走長期版方案一，三步：去重 → 連結器重寫＋全庫重驗 → 維護暖啟動＋重掃 resolution。
-- **第 1 步（commit e6c6b73）**：`dedup_key` v2（NFKC、轉繁體、去標點空白、小寫）當 content_hash 鍵，`PRAGMA user_version` 記演算法版本、init_db 落後自動重算；`services/dedup.py` 判定與合併；Stage 2 算完 embedding 接近重複檢查（≥0.95 且正規化後包含，短的標 `duplicate` 指向長的，新的較長就把舊的降級）；新 status `duplicate`＋欄位 `duplicate_of`；前端標「重複」、卡片淡化、詳情頁可跳留下那篇；刪留下那篇時被併入的自動還原。一次性腳本合併 2,113 則：ready 13,389→11,276、連結 36,968→28,276、標籤併入 8,089。DB 備份 `~/.ainote/data/ainote.bak-dedup-20261108-091805.db`。
-- **第 2 步（未 commit）**：`connector.detect_connections` 重寫成一段程式碼管三種情況（新筆記／全庫重驗／手動重新連結）：召回 0.60 取 10 候選、排掉已有驗證邊的鄰居、一篇一次 Haiku 批次驗證、reverify 先記後刪（LLM 回來才動 DB）、strict 失敗往上拋。`notes.linking_version` 版本戳（`LINKING_VERSION = 2`），Stage 2 成功才蓋。`queue_manager._relink_worker`（Stage 7）低優先逐篇補跑：驗證邊最少先、額度警戒讓路、`processing_paused`／`relink_enabled` 可停、全域錯誤走 `analysis_circuit` 熔斷、只有「回覆解析不了」才算該篇。`leiden_maintain` 拿掉純向量補邊，重驗沒完維護先等。`BATCH_VERIFY_PROMPT` 改單行精簡 JSON、只列有意義候選。`run_once` 加 `max_thinking_tokens`，連結驗證傳 0。`scripts/relink_kickoff.py` 清了 560 列反向重複邊。筆記頁篩選列旁加「連結重新驗證中 N 則」。`/notes/stats` 多 `relink_pending`。
-- 改了多米的 `~/.ainote/config.json`：`connection_similarity_threshold` 0.72→0.60、`max_connections_per_note` 6→10（備份 `config.json.bak-step2-20261108-094413`）。
-- 測試 270→296 綠（新增 dedup、connector_reverify、relink_worker、claude_client_options）；tsc 過。文件：design.md 狀態機與 worker 表、tuning.md 三節、lessons_learned 四條新教訓。
-- 重驗實測：LLM 呼叫間隔 5～10 秒，前 110 秒做完 18 則、新增 49 條驗證邊，零錯誤。11,276 則約 20 小時後端開機時間。
+- 確認重驗正常：10:21 蓋戳 133 則、10:40 284 則，約 6 秒一則，零錯誤、熔斷沒開。11,276 則要約 18 小時後端開機時間。沒去動 `relink_concurrency`。
+- **第 3 步程式（commit 1e54e56）**，全部在 worktree 寫，沒碰 `E:\AI NOTE\backend`（dev server reload 會把重驗踢掉）：
+  - 暖啟動：`leiden_clusterer.cluster_two_level(initial_domain=, initial_subtopic=)`，`initial_membership()` 把上一版 `leiden_assignments` 重排成 leidenalg 的起點（值要在 0～n-1，輸出會重新編號，所以 `_carry_over_names` 保留）。`leiden_rebuild._compute_assignments` 預設 `warm_start=True`。
+  - 邊權重 = strength + `leiden_tag_weight` × 標籤 Jaccard（`dedup_key` 正規化）。
+  - config 三個新旋鈕：`leiden_coarse_resolution` 1.0、`leiden_fine_resolution` 2.0、`leiden_tag_weight` 1.0。rebuild／shadow／apply 腳本預設讀 config，加 `--tag-weight`、`--cold`。
+  - `app/services/ai/leiden_metrics.py`：純函式 ARI、搬家比例、大小分布。
+  - `scripts/leiden_resolution_scan.py` 重寫：用正式邊載入，印領域層表＋(領域, 子題) 配對表（成熟中位、住巨型 ≥72、換種子 ARI）。3 秒跑完。
+  - `scripts/linking_metrics.py` 新：審查報告「做完怎麼驗」六項一次算完、旁邊放 2026-11-07 基準線、抽 30 條 0.60～0.70 帶新驗證邊成表（`--out` 寫 markdown）。2.5 秒跑完。
+  - 測試 296 → 308 綠。文件：tuning.md「Leiden 分群參數」節、design.md 6.1 維護流程、審查報告「第 3 步」執行紀錄。
+- 真實 DB 唯讀量到的中途值（重驗 2.3%）：換種子 ARI 冷啟動 0.728 → 暖啟動 0.930；重切 vs 上一版地圖，冷啟動搬家 20～23%、暖啟動 11～12%。暖啟動把漂移砍一半，是這步主效果。標籤權重在半驗證的圖上差異落在噪音內，先留 1.0。
+- 子題 resolution 中途掃描：fine 3.0～4.0 看起來像甜蜜點（住巨型 67～70%、ARI 0.88～0.91），2.0 偏粗；正式選值等重驗完重掃。
 
 ## 🚧 還沒做完 / 待決定
 
-- **全庫重驗跑中**：看進度用 `curl http://127.0.0.1:8000/api/v1/notes/stats` 的 `relink_pending`，或 SQL `select count(*) from notes where linking_version = 2`。後端沒開就不會動（dev server 或桌面 app 都行）。
-- **第 3 步還沒做**（等重驗跑完再做）：`leiden_rebuild.persist_rebuild` 改暖啟動（`leidenalg.find_partition(..., initial_membership=上一版 leiden_assignments)`）、用 `scripts/leiden_resolution_scan.py` 重掃 resolution（子題中位數目標 20～40 則）、邊權重加標籤 Jaccard。然後驗收照報告「做完怎麼驗」：零驗證邊筆記（原 4,128）、度數 ≤2 比例（原 38%）、fallback 歸戶（原 24%）、換種子 ARI（原 0.722）、住巨型子題比例（原 83%）、抽 30 條 0.60～0.70 帶新邊人眼看。
-- **卡 task_c1599e1a**（多米未決）：analyzer 與 Leiden 命名也關掉 extended thinking，先量再改。CLI 預設 thinking 讓一次小任務燒 8,654 token、70 秒；關掉 207 token、3.9 秒。
-- `QueueStrip.tsx` 其實是死元件（沒人 render），我還是改了它；要不要刪看第 4 步清理。
-- 第 4 步（清理）未動：舊質心叢集 `threshold.py` 從 ingest 拿掉、`backfill_relink.py` 等一次性 script 刪掉。
-- 從上一份帶過來、仍未動：1.1.9 未出（等全站新字體回饋）、`tauri.conf.json` version 還是 1.1.8、閘門 2～5、Special Elite、工具列 1280 折兩排。這次改動（dedup、relink、thinking）都還沒進任何安裝檔。
+- **分支還沒合回 master**。合併時機：重驗歸零後。合併會改 `backend/` 的檔 → dev server reload，所以合併前先把後端停掉（或接受它重啟一次，重驗是可續跑的）。
+- **重驗歸零後的執行順序**（都在 backend 目錄、用 `.venv/Scripts/python -X utf8`）：
+  1. `git merge step3-leiden-warm-start`（在 master），重啟後端。
+  2. `scripts/leiden_resolution_scan.py`（唯讀）挑 `leiden_fine_resolution`，必要時 `--fine-list 2.5,3,3.5,4,5` 細掃；領域層 1.0 大概不用動。
+  3. 寫進 `~/.ainote/config.json`：`leiden_fine_resolution`（與 `leiden_coarse_resolution`、`leiden_tag_weight` 若要改）。
+  4. `scripts/leiden_rebuild_shadow.py` 先看一次報告（暖啟動 ARI、搬家、領域數），OK 再 `scripts/leiden_maintain.py` 真的重建＋命名新社群。
+  5. `scripts/linking_metrics.py --out ../docs/linking_metrics_<日期>.md` 對基準線，30 條抽樣給多米填人眼判定。
+- **卡 task_c1599e1a**（多米未決）：analyzer 與 Leiden 命名也關 extended thinking，先量再改。
+- 第 4 步（清理）未動：舊質心叢集 `threshold.py` 從 ingest 拿掉、`backfill_relink.py` 等一次性 script 刪掉、`QueueStrip.tsx` 死元件要不要刪。
+- 從上一份帶過來、仍未動：1.1.9 未出、`tauri.conf.json` 還是 1.1.8、閘門 2～5、Special Elite、工具列 1280 折兩排。dedup／relink／thinking／第 3 步都還沒進任何安裝檔。
+- worktree `E:\AI NOTE\.claude\worktrees\step3-leiden` 合併後可 `git worktree remove`；另一個舊的 `.claude/worktrees/intelligent-shannon-5f1963`（detached）是之前留的，可一起清。
+- 這份 HANDOFF 在分支上 commit；我另外把同一份內容直接覆蓋到 master 工作區的 `.vibe/HANDOFF.md`（**未 commit**），讓下個會話從 master 讀也看得到。合併前先 `git checkout -- .vibe/HANDOFF.md` 把它還原，不然 merge 會抱怨本地改動。
 
 ## 📌 關鍵決策（這次定下來的，下次別再爭論）
 
-- 分類架構不換（Leiden 留著），要更好的分類就補驗證過的邊。實驗證明：只用 LLM 驗證邊的圖品質最好但只蓋 69%；單純加密 kNN 圖反而全併成巨型社群；標籤加權只小賺穩定度。概念層（GraphRAG 實體圖）先不做。
-- 門檻只管召回（0.60 取 10），誤連把關交給 Haiku 批次驗證。不要再用調高門檻擋誤連，那是在餓驗證器。
-- `skip_connector_llm_verification` 預設維持 True（其他安裝省額度）；多米的庫是 False，全走驗證。
-- 重複筆記：status `duplicate` 保留原文與 embedding，不砍 row，還原只改 status；相似度高但「內容不同」（同段兩種改寫，509 對）不算重複、不碰。合併不碰 `updated_at`。
-- 任何 worker 在 `await` 外部服務前，session 裡不能有未 commit 的寫入（抱寫鎖等 LLM 40 秒會讓全站 database is locked）。
-- 全域錯誤（401、CLI 掛掉、逾時）不算在單篇頭上、不蓋版本戳；走熔斷器。
-- `max_thinking_tokens=0` 只給結構化小任務（連結驗證；analyzer／命名待量）；草稿生成維持 CLI 預設。
-- Leiden 維護在重驗沒跑完時先等，不在半驗證的圖上重建地圖。
+- 第 3 步程式可以在重驗跑的時候寫，但**重建要等重驗歸零**（半驗證的圖切出來只是過渡態）。
+- 暖啟動是預設行為不是旋鈕；`--cold` 只給對照用。
+- resolution 進 config、重掃一次後固定；不要每週跟著掃。
+- 標籤權重預設 1.0 留著，不因中途噪音去動；重驗完若在穩定圖上仍看不出差異，才考慮設 0 省一次 join。
+- 掃描與驗收腳本都唯讀、都幾秒跑完，隨時可跑；shadow rebuild 因 fallback 每則一次向量查詢要 3～4 分鐘。
+- 上一份的決策全部沿用（架構不換、門檻只管召回、全域錯誤走熔斷、`max_thinking_tokens=0` 只給結構化小任務、Leiden 維護等重驗）。
 
 ## 📂 下個會話最重要的檔案
 
-- `docs/linking_audit_2026-11-07.md` ← 整件事的報告、長期版計畫、執行紀錄、驗收指標
-- `backend/app/services/ai/connector.py` ← 連結器（LINKING_VERSION、reverify、pick_candidates）
-- `backend/app/workers/queue_manager.py` ← Stage 7 relink worker（`_relink_worker`、`classify_relink_failure`、維護等待）
-- `backend/app/workers/tasks/process_note.py` ← `process_relink`、Stage 2 的近重複檢查與版本戳
-- `backend/app/services/dedup.py`、`backend/scripts/dedup_near_duplicates.py`
-- `backend/app/services/ai/claude_code_client.py` ← `_agent_options` / `max_thinking_tokens`
-- `backend/app/services/ai/leiden_rebuild.py` ← 第 3 步要改暖啟動的地方；`scripts/leiden_resolution_scan.py` 重掃用
-- `docs/tuning.md`（連結重驗、thinking、近重複三節）、`docs/lessons_learned.md`（四條新的）
-- `backend/scripts/relink_kickoff.py`（`--reset` 可全庫重跑）
+- `docs/linking_audit_2026-11-07.md` ← 報告＋三步執行紀錄＋「做完怎麼驗」＋中途數字
+- `backend/app/services/ai/leiden_clusterer.py`（`initial_membership`）、`leiden_rebuild.py`（`_load_prior`、`weight_edges`、`_resolve_params`）、`leiden_metrics.py`
+- `backend/scripts/leiden_resolution_scan.py`、`linking_metrics.py`、`leiden_rebuild_shadow.py`、`leiden_maintain.py`
+- `backend/app/config.py`（`leiden_*` 三個 property）
+- `docs/tuning.md`（Leiden 分群參數節）、`docs/design.md`（6.1 維護）
+- 重驗相關仍是：`connector.py`、`queue_manager.py`（`_relink_worker`）、`scripts/relink_kickoff.py`
 
 ## ⏭️ 下一步從哪繼續
 
-1. `git status --short`、`git log --oneline -4`：應該是乾淨的，最後 d65bb27。
-2. 確認重驗在跑：後端開著、`relink_pending` 在掉。沒開就 `cd backend && .venv/Scripts/python -X utf8 run_dev.py`（或 start-ai-note.bat）。想加速改 config `relink_concurrency: 2`（啟動時讀一次）。
-3. `relink_pending` 歸零後：跑 `scripts/leiden_maintain.py` 讓地圖重算，再照報告「做完怎麼驗」量一次基準線比對（實驗腳本在舊會話 scratchpad 已不在，方法寫在報告附錄，要重跑就照附錄移植到 `backend/scripts/`）。
-4. 第 3 步：暖啟動＋重掃 resolution＋標籤權重，動工前照專案規矩先給計畫、先 backup commit、先跑測試。
-5. 卡 task_c1599e1a（analyzer／命名關 thinking）由多米決定要不要開。
+1. 看重驗：`curl http://127.0.0.1:8000/api/v1/notes/stats` 的 `relink_pending`，或 SQL `select count(*) from notes where linking_version = 2`（目標 11,276）。後端沒開就 `cd backend && .venv/Scripts/python -X utf8 run_dev.py`。
+2. 還沒歸零：什麼都不用做；想先看中途數字就在 worktree 跑 `scripts/linking_metrics.py`（唯讀）。
+3. 歸零後照上面「重驗歸零後的執行順序」1→5。
+4. 多米填 30 條人眼判定；誤連明顯少於舊 backfill 邊才算第 2 步驗收過。
+5. 之後第 4 步清理、卡 task_c1599e1a。
 
 ## 🗑️ 這次會話的雜訊（下次別重新討論）
 
-- 會話中 shell 測 `run_once` 得到 401「OAuth token expired」，是 Claude Desktop 開的 shell 沒帶 User 層的 `CLAUDE_CODE_OAUTH_TOKEN`，後端本身沒事。要在 shell 跑 LLM 測試，PowerShell 先 `$env:CLAUDE_CODE_OAUTH_TOKEN = [Environment]::GetEnvironmentVariable("CLAUDE_CODE_OAUTH_TOKEN","User")`，不要印出來。
-- 一度誤把 11 則已驗證的戳記清掉，它們多跑一次而已，不用追。
-- 後端 dev server 開著時改 backend 檔會觸發 reload、容易卡死：這次都是 preview_stop → 改 → preview_start。
-- `database is locked`、一則 40～70 秒、重複浮到清單最上面——三件都已修、已記進 lessons_learned，不是未解問題。
-- 近重複 dry-run 第一次算 1,948 則、最後合併 2,113 則：差的 165 則是 hash 相同但 cosine 不到 0.95（AI 標題摘要不同拉開向量），腳本已補「hash 相同就算」。
+- leidenalg 的 `initial_membership` 值超過 n-1 會直接丟 `Value cannot exceed length of list`，所以才有重排；非連續舊編號不能直接餵。
+- 我第一版 ARI 測試的期望值手算錯（寫 0.2857，正確是 1/6），實作沒錯。
+- shadow 對照跑兩次數字會差一點（0.676 vs 0.695），是重驗一直在改圖，不是 bug。
+- 掃描表「領域數 1,082」包含一千多個 <5 則的小碎片，正式流程會折進大領域，看「最大／中位」比看領域數有意義。
+- 會話中沒重啟後端、沒改 config.json、沒碰 master 工作區（除了最後覆蓋 HANDOFF.md）。
