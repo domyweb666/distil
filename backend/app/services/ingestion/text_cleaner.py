@@ -271,13 +271,36 @@ def normalize_for_hash(text: str) -> str:
     return t
 
 
-def content_hash(text: str) -> str:
-    """內容去重指紋：normalize_for_hash 後取 sha256。空字串回空字串（不當重複）。"""
-    import hashlib
-    norm = normalize_for_hash(text)
-    if not norm:
+# 去重鍵演算法版本。改了 dedup_key 的規則就 +1：init_db 看到 PRAGMA user_version 落後
+# 會分批重算全部 notes.content_hash（舊 hash 對不上新匯入的內容，去重會失效）。
+CONTENT_HASH_VERSION = 2
+
+
+def dedup_key(text: str) -> str:
+    """去重比對鍵（v2）：NFKC、轉繁體、去掉所有空白與標點符號、英文轉小寫。
+
+    v1 只壓空白，同一段文字差一個標點、簡繁不同、全半形不同就算兩筆，
+    全庫 35% 筆記因此有雙胞胎（docs/linking_audit_2026-11-07.md）。
+    這把鍵也給近重複判定（services/dedup.py）當包含比對用。"""
+    if not text:
         return ""
-    return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+    t = unicodedata.normalize("NFKC", text)
+    try:
+        import zhconv
+        t = zhconv.convert(t, "zh-hant")
+    except Exception:
+        pass
+    t = re.sub(r"[\s\W_]+", "", t)
+    return t.lower()
+
+
+def content_hash(text: str) -> str:
+    """內容去重指紋：dedup_key 後取 sha256。空字串回空字串（不當重複）。"""
+    import hashlib
+    key = dedup_key(text)
+    if not key:
+        return ""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
 def decode_bytes(content: bytes) -> tuple[str, str, bool]:

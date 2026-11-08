@@ -305,6 +305,26 @@ async def _process_stage2(note_id: str):
             await _run_embedding(db, note)
             await db.commit()
 
+        # Step 5b: 近重複檢查（獨立 session）——最近鄰 ≥0.95 且正規化後一篇包含另一篇，
+        # 短的標 duplicate 併進長的。新筆記較長時反過來把舊的降為重複，新的照常往下連結。
+        # 這步失敗不擋連結（只記 warning）：連結是加值步驟，重複偵測更是。
+        dup_outcome = None
+        try:
+            from app.services.dedup import resolve_near_duplicate
+            async with AsyncSessionLocal() as db:
+                result = await db.execute(select(Note).where(Note.id == note_id))
+                note = result.scalar_one()
+                dup_outcome = await resolve_near_duplicate(db, note)
+                await db.commit()
+        except Exception as exc:
+            logger.warning("near-duplicate check skipped for %s: %s", note_id, exc)
+        if dup_outcome:
+            if dup_outcome["role"] == "duplicate":
+                await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "duplicate", "step": "duplicate", "step_label": "與既有筆記重複，已併入"})
+                return
+            # 舊筆記被降為重複：通知前端更新那一張卡
+            await _notify({"type": "note_status_changed", "note_id": str(dup_outcome["other_id"]), "status": "duplicate", "step": "duplicate", "step_label": "與新筆記重複，已併入"})
+
         # Step 6: 偵測與其他筆記的連結（獨立 session）
         await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "connecting", "step_label": "偵測與其他筆記的關聯中"})
         async with AsyncSessionLocal() as db:

@@ -9,6 +9,7 @@ const STATUS_MAP: Record<string, StatusCfg> = {
   pending:         { label: "未處理",   color: "var(--ink-4)"   },
   error:           { label: "分析失敗", color: "var(--danger)"        },
   junk:            { label: "已廢棄",   color: "var(--ink-4)"   },
+  duplicate:       { label: "重複",     color: "var(--ink-4)"   },
 };
 
 interface Props {

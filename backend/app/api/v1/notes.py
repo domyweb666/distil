@@ -219,7 +219,7 @@ async def list_notes(
 async def get_notes_stats(db: AsyncSession = Depends(get_db)):
     """Return note counts by status and estimated queue time."""
     counts = {}
-    for status in ["pending", "processing", "linking_pending", "ready", "error", "junk"]:
+    for status in ["pending", "processing", "linking_pending", "ready", "error", "junk", "duplicate"]:
         count = (
             await db.execute(
                 select(func.count()).select_from(Note).where(Note.status == status)
@@ -282,6 +282,7 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         "ready": counts["ready"],
         "error": counts["error"],
         "junk": counts["junk"],
+        "duplicate": counts["duplicate"],
         "total": sum(counts.values()),
         "estimated_seconds": estimated_seconds,
         "analysis_parallelism": ANALYSIS_CONCURRENCY,
@@ -461,6 +462,8 @@ async def reanalyze_note(note_id: str, db: AsyncSession = Depends(get_db)):
     note.concept_count = 0
     note.abstract_weight = 0.0
     note.error_message = None
+    # 被標為重複的筆記重新分析＝要求重新判定：先解除指向，Stage 2 仍是近重複就會再併回去
+    note.duplicate_of = None
     await db.commit()
     analysis_queued = ai_backend_available()
     if analysis_queued:
@@ -518,6 +521,10 @@ async def delete_note(note_id: str, db: AsyncSession = Depends(get_db)):
     await db.execute(sql_delete(TopicClusterNote).where(TopicClusterNote.note_id == note_id))
     # 清除可能殘留的舊標籤關聯
     await db.execute(text("DELETE FROM note_tags WHERE note_id = :nid"), {"nid": note_id})
+    # 被併進這篇的近重複筆記還原成一般筆記，內容不跟著消失
+    await db.execute(text(
+        "UPDATE notes SET status = 'ready', duplicate_of = NULL WHERE duplicate_of = :nid"
+    ), {"nid": note_id})
     await db.execute(sql_delete(Note).where(Note.id == note_id))
     await db.commit()
 
@@ -554,7 +561,7 @@ async def get_note_connections(note_id: str, db: AsyncSession = Depends(get_db))
 @router.delete("", status_code=204)
 async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_db)):
     """批量刪除多筆筆記"""
-    from sqlalchemy import delete as sql_delete
+    from sqlalchemy import delete as sql_delete, update as sql_update
     from app.models.connection import Connection
     from app.models.cluster import TopicClusterNote
     from app.models.tag import NoteTag
@@ -570,6 +577,10 @@ async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_
     await db.execute(sql_delete(TopicClusterNote).where(TopicClusterNote.note_id.in_(note_ids)))
     # 用 ORM 的 .in_() 取代手刻 f-string SQL（空陣列安全、也免手綁參數）
     await db.execute(sql_delete(NoteTag).where(NoteTag.note_id.in_(note_ids)))
+    # 被併進這批的近重複筆記還原成一般筆記（本批同時被刪的那些，下一行就刪掉了）
+    await db.execute(
+        sql_update(Note).where(Note.duplicate_of.in_(note_ids)).values(status="ready", duplicate_of=None)
+    )
     await db.execute(sql_delete(Note).where(Note.id.in_(note_ids)))
     await db.commit()
 
@@ -626,6 +637,7 @@ def _to_note_out(
         has_embedding=note.embedding is not None,
         connection_count=connection_count,
         error_message=note.error_message,
+        duplicate_of=note.duplicate_of,
         text_cleaned=bool(note.text_cleaned),
         created_at=note.created_at,
         updated_at=note.updated_at,

@@ -44,6 +44,7 @@ class NoteOut(BaseModel):
     has_embedding: bool = False       # 是否已完成語意向量（Stage 2）
     connection_count: int = 0         # 與其他筆記的連結數
     error_message: str | None = None   # 錯誤摘要；status=error 或 pending（擱置／額度）時可能出現
+    duplicate_of: str | None = None    # status=duplicate 時指向留下的那篇（近重複合併）
     text_cleaned: bool = False  # 建立時已先 clean 入庫、或事後「清理文字」／Capture／匯入等；Stage 1 僅處理 True
     created_at: datetime
     updated_at: datetime

@@ -73,6 +73,7 @@ export type NoteStats = {
   ready: number;
   error: number;
   junk: number;
+  duplicate?: number;
   total: number;
   estimated_seconds: number;
   /** Stage 1 分析並行路數（後端用於折算牆上時間粗估） */
@@ -478,9 +479,11 @@ export type Note = {
   source_url: string | null;
   concept_count: number;
   word_count: number;
-  status: "pending" | "processing" | "linking_pending" | "ready" | "error" | "junk";
+  status: "pending" | "processing" | "linking_pending" | "ready" | "error" | "junk" | "duplicate";
   /** 失敗狀態時後端寫入的錯誤說明 */
   error_message?: string | null;
+  /** status=duplicate 時指向留下的那篇（近重複合併） */
+  duplicate_of?: string | null;
   /** 已執行「清理文字」或建立／上傳流程已正規化；Stage 1 僅處理為 true 者 */
   text_cleaned?: boolean;
   has_embedding: boolean;

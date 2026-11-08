@@ -188,6 +188,20 @@ function NoteDetailView({
           <span>還在接連結</span>
         )}
         {(note.status === "pending" || note.status === "processing") && <span>還在讀這則</span>}
+        {note.status === "duplicate" && (
+          <span className="inline-flex items-center gap-1">
+            與另一篇重複，已併進那篇
+            {note.duplicate_of && onOpenRelated && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onOpenRelated(note.duplicate_of!)}
+              >
+                看留下的那篇
+              </button>
+            )}
+          </span>
+        )}
         {note.word_count > 0 && (
           <>
             {note.status !== "error" && note.status !== "junk" && <span style={{ color: "var(--line-2)" }}>·</span>}
@@ -550,7 +564,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       qc.invalidateQueries({ queryKey: ["note-tags", note.id] });
       qc.invalidateQueries({ queryKey: ["notes-stats"] });
       qc.invalidateQueries({ queryKey: ["connections", note.id] });
-    } else if (polledNote.status === "error" || polledNote.status === "junk") {
+    } else if (polledNote.status === "error" || polledNote.status === "junk" || polledNote.status === "duplicate") {
       setIsReanalyzing(false);
       setReanalyzeTick(0);
       onNotePatched?.(polledNote);

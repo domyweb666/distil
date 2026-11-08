@@ -34,6 +34,8 @@ async def find_similar_notes(
             Note.embedding.cosine_distance(embedding).label("distance")
         )
         .where(Note.embedding.isnot(None))
+        # junk / duplicate / error 可能還留著 embedding，不該再被連到或撈進 RAG
+        .where(Note.status.in_(("ready", "linking_pending")))
         .where(Note.embedding.cosine_distance(embedding) <= max_distance)
         .order_by(Note.embedding.cosine_distance(embedding))
         .limit(top_k)

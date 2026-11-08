@@ -227,6 +227,36 @@ Analyzer 每篇產 6 個左右的標籤，79,185 筆指派進了 note_tags，之
 
 ---
 
+## 執行紀錄
+
+### 第 1 步：去重入口＋一次性合併（2026-11-08 完成）
+
+程式：`services/ingestion/text_cleaner.py` 的 `dedup_key` v2 當 hash 鍵（`CONTENT_HASH_VERSION = 2`，
+`init_db` 用 `PRAGMA user_version` 判斷要不要重算全部）；`services/dedup.py` 放判定、挑留下那篇、合併；
+Stage 2 算完 embedding 後接 `resolve_near_duplicate`；`scripts/dedup_near_duplicates.py` 處理既有的。
+新 status `duplicate` 與欄位 `notes.duplicate_of`；前端標「重複」、卡片淡化、詳情頁可跳到留下那篇；
+刪掉留下那篇時被併入的自動還原。測試 281 綠（新增 11），tsc 過。
+
+合併結果（備份在 `~/.ainote/data/ainote.bak-dedup-20261108-091805.db`）：
+
+| 項目 | 數字 |
+| --- | --- |
+| 標為重複 | 2,113 則（2,043 群；比 dry-run 多出的 165 則是 hash 相同但 cosine 不到 0.95 的，AI 配的標題摘要不同把向量拉開） |
+| ready 筆記 | 13,389 → 11,276 |
+| 連結 | 36,968 → 28,276（改指 3,667、刪自連與撞邊 8,692） |
+| 標籤併入 | 8,089 筆 |
+| leiden_assignments | 刪 2,113 列，地圖等下次維護重算 |
+
+檢查：沒有缺指向的重複、沒有鏈、沒有懸空指向、沒有連結碰到重複筆記、沒有自連。
+
+留給第 2 步的兩件事：
+
+- ready 筆記裡零連結的從 95 變 523。那些筆記原本只連到自己的雙胞胎，合併後邊變自連被刪。第 2 步重驗邊會補回來。
+- connections 裡仍有 560 對「同一對兩個方向各一列」（合併前就有 749 對，backfill 留下的），第 2 步重建圖時一起清。
+
+刻意沒做：沒有重跑 Leiden 維護。它現在會對 523 則孤兒補純向量邊、再重分群、再命名，等第 2 步換成驗證邊再一起跑才不白做。
+後端下次啟動若維護排程到期會自己跑，不影響正確性。
+
 ## 附：實驗方法
 
 兩支腳本都只讀 DB、不呼叫 LLM，放在 session scratchpad（`knn_leiden_experiment.py`、`experiment2.py`）。做的事：

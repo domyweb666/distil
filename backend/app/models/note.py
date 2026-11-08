@@ -30,6 +30,7 @@ class NoteStatus(str, enum.Enum):
     ready = "ready"
     error = "error"
     junk = "junk"      # AI 判斷為垃圾/亂碼，移至廢棄區等待人工審核
+    duplicate = "duplicate"  # 與另一篇近重複、已併入（duplicate_of 指向留下那篇）；不進連結與分群
 
 
 class Note(Base):
@@ -44,6 +45,8 @@ class Note(Base):
     file_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # 內容去重指紋（normalize_for_hash + sha256）。統一匯入層用它做跨入口去重。
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # 近重複合併：status='duplicate' 時指向留下的那篇。不砍 row、保留 embedding，還原只要改回 status。
+    duplicate_of: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     # Embedding stored via pgvector
     embedding: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
     concept_count: Mapped[int] = mapped_column(Integer, default=0)

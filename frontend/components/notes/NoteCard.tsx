@@ -40,6 +40,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
   const icon   = SRC_ICON[note.source_type] ?? "subject";
   const tags   = note.tag_names ?? [];
   const isJunk = note.status === "junk";
+  const isDup = note.status === "duplicate";
   const isFailed  = note.status === "error";
   const isPending = note.status === "pending";
   const [firstTag, ...restTags] = tags;
@@ -63,7 +64,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         minHeight: 200,
         outline: selected ? "2px solid var(--ink)" : "none",
         outlineOffset: selected ? -2 : 0,
-        opacity: isJunk ? 0.5 : isPending ? 0.82 : 1,
+        opacity: isJunk || isDup ? 0.5 : isPending ? 0.82 : 1,
       }}
     >
       {/* Checkbox overlay for selection mode */}

@@ -207,7 +207,7 @@ export default function ImportPanel() {
       queryFn: () => api.notes.get(id),
       refetchInterval: (query: { state: { data?: Note } }) => {
         const s = query.state.data?.status;
-        if (s === "ready" || s === "linking_pending" || s === "error" || s === "junk") return false;
+        if (s === "ready" || s === "linking_pending" || s === "error" || s === "junk" || s === "duplicate") return false;
         return 5_000;
       },
       staleTime: 0,
@@ -216,10 +216,10 @@ export default function ImportPanel() {
 
   const previewNotes = noteQueries.map((q) => q.data).filter(Boolean) as Note[];
   const analyzingCount = importedIds.length - previewNotes.filter((n) =>
-    n.status === "ready" || n.status === "linking_pending" || n.status === "error" || n.status === "junk"
+    n.status === "ready" || n.status === "linking_pending" || n.status === "error" || n.status === "junk" || n.status === "duplicate"
   ).length;
   const doneNotes = previewNotes.filter((n) =>
-    n.status === "ready" || n.status === "linking_pending" || n.status === "error" || n.status === "junk"
+    n.status === "ready" || n.status === "linking_pending" || n.status === "error" || n.status === "junk" || n.status === "duplicate"
   );
   const junkCount = doneNotes.filter((n) => n.status === "junk").length;
 

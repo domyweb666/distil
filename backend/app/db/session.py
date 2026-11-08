@@ -89,6 +89,7 @@ async def init_db():
         ("notes", "error_message", "TEXT"),
         ("notes", "text_cleaned", "BOOLEAN"),
         ("notes", "content_hash", "VARCHAR(64)"),
+        ("notes", "duplicate_of", "VARCHAR(36)"),
         ("drafts", "draft_type", "VARCHAR(20) DEFAULT 'article'"),
         ("drafts", "cluster_ids", "JSON"),
         ("drafts", "meta", "JSON"),
@@ -153,6 +154,35 @@ async def init_db():
     except Exception as exc:
         _mig_logger.warning("Migration: content_hash backfill failed: %s", exc)
 
+    # Step 2c: 去重鍵演算法升版 → 重算全部 content_hash（一次性，用 PRAGMA user_version 記版本）。
+    # v2 把簡繁、標點、全半形、大小寫都正規化掉；舊 hash 對不上新匯入的內容，不重算去重會失效。
+    # 13k 則約十幾秒，分批各自交易；失敗不設版本、下次啟動再試。
+    try:
+        from app.services.ingestion.text_cleaner import CONTENT_HASH_VERSION, content_hash as _chash2
+        async with _engine.connect() as conn:
+            current_version = int((await conn.execute(text("PRAGMA user_version"))).scalar() or 0)
+        if current_version < CONTENT_HASH_VERSION:
+            last_rowid, total = 0, 0
+            while True:
+                async with _engine.begin() as conn:
+                    rows = (await conn.execute(
+                        text("SELECT rowid, id, raw_content FROM notes WHERE rowid > :last ORDER BY rowid LIMIT 500"),
+                        {"last": last_rowid},
+                    )).all()
+                    if not rows:
+                        break
+                    await conn.execute(
+                        text("UPDATE notes SET content_hash = :h WHERE id = :id"),
+                        [{"h": _chash2(r[2] or ""), "id": r[1]} for r in rows],
+                    )
+                    last_rowid = rows[-1][0]
+                    total += len(rows)
+            async with _engine.begin() as conn:
+                await conn.execute(text(f"PRAGMA user_version = {int(CONTENT_HASH_VERSION)}"))
+            _mig_logger.info("Migration: content_hash v%d recomputed for %d notes", CONTENT_HASH_VERSION, total)
+    except Exception as exc:
+        _mig_logger.warning("Migration: content_hash version upgrade failed: %s", exc)
+
     # Step 3: 建立索引，加速刪除和查詢
     indexes = [
         "CREATE INDEX IF NOT EXISTS idx_connections_source ON connections(source_note_id)",
@@ -162,6 +192,7 @@ async def init_db():
         "CREATE INDEX IF NOT EXISTS idx_note_tags_note ON note_tags(note_id)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status)",
         "CREATE INDEX IF NOT EXISTS idx_notes_content_hash ON notes(content_hash)",
+        "CREATE INDEX IF NOT EXISTS idx_notes_duplicate_of ON notes(duplicate_of)",
         "CREATE INDEX IF NOT EXISTS idx_notes_text_cleaned ON notes(text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_status_cleaned ON notes(status, text_cleaned)",
         "CREATE INDEX IF NOT EXISTS idx_notes_embedding ON notes(status) WHERE embedding IS NULL",

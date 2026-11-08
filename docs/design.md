@@ -36,9 +36,15 @@ pending ──(analyzer worker)──> processing ──> linking_pending
                                     │
                                     └─(failure)─> error
                                     └─(policy)──> junk   (太短/無意義，skip 後續)
+                                                   │
+                                                   └─(stage 2 近重複)─> duplicate  (併進另一篇，skip 連結/分群)
 ```
 
 - `junk`：`processed_text` < 100 字、純 URL 貼文、OCR 失敗等。不進 cluster。
+- `duplicate`：Stage 2 算完 embedding 後，最近鄰相似度 ≥ 0.95 且正規化後一篇包含另一篇
+  （`services/dedup.py`）。短的標 `duplicate`、`duplicate_of` 指向留下那篇；新筆記較長時反過來
+  把舊的降為重複。保留原文與 embedding，還原只要改回 status；刪掉留下那篇時被併入的會自動還原。
+  所有只看 `status='ready'` 的查詢自然排除它；`find_similar_notes` 另有 status 過濾。
 - `error`：LLM 呼叫失敗 / embedding 失敗。由 `queue_manager` 的 mock window event 定期掃回 `pending` 重試。
 - **不要直接砍 row**：卡住的 note 用 status 復原，不要 `DELETE`。
 
@@ -168,7 +174,9 @@ Note → connections（圖的邊）→ Leiden 硬分割
 
 `ingest_note()` 負責：清洗（`clean_text`）、垃圾判定（`is_garbage`，選用）、content_hash 去重、標籤 / 附件、寫入 `status=pending`。回傳 `IngestOutcome(status=created|duplicate|skipped, content_hash, heavily_cleaned, ...)`。
 
-- **去重契約**：`Note.content_hash`（sha256，`init_db` 遷移 + 回填）是主要去重鍵。`dedup_by_url` 只給同步來源用（URL 即身分）；手動 / 速記關掉它，因為同一網址可以帶不同段落。**同批去重集（`seen_hashes`）只在 savepoint 成功提交後由呼叫端 `add`**，不可在 `ingest_note` 內先加——回滾殘留會讓後續相同內容被誤判重複而遺失（見 [`lessons_learned.md`](lessons_learned.md#匯入--ingestion)）。
+- **去重契約**：`Note.content_hash`（`dedup_key` v2 取 sha256：NFKC、轉繁體、去標點空白、小寫；
+  演算法版本記在 `PRAGMA user_version`，`init_db` 落後就分批重算全部）是主要去重鍵，擋「正規化後完全相同」；
+  差幾個字的近重複由 Stage 2 的 `resolve_near_duplicate` 擋（見 §2 狀態機 `duplicate`）。`dedup_by_url` 只給同步來源用（URL 即身分）；手動 / 速記關掉它，因為同一網址可以帶不同段落。**同批去重集（`seen_hashes`）只在 savepoint 成功提交後由呼叫端 `add`**，不可在 `ingest_note` 內先加——回滾殘留會讓後續相同內容被誤判重複而遺失（見 [`lessons_learned.md`](lessons_learned.md#匯入--ingestion)）。
 - **透明化契約**：parser 一律回 `ParseResult(notes, dropped: list[DropRecord])`，`DropRecord` 帶 `reason`（unsupported_ext / empty_content / parse_error / duplicate / nested_truncated / junk …）。`ImportResult.total_found` 是**使用者實際提交數**（`imported + 所有 dropped`），不是 parser 存活數；每個沒進來的檔都有具名理由回傳前端，不靜默消失。計數桶全部從 `by_reason` 導出，保證加總一致。
 - **格式覆蓋**：`bulk_import.py` 支援 md / txt / html / pdf / docx / rtf / csv / 圖片(OCR) + 巢狀 ZIP 遞迴（`MAX_ZIP_DEPTH` + 解壓總量 budget 擋 zip bomb）。HTML / ENML 保留連結網址與表格結構。
 - **同步游標**：Readwise 只在零錯誤時推進 `last_cursor`（否則暫時失敗的書會被永久跳過）；Notion 用 `last_edited_time` 浮水印增量同步，掃到浮水印就早停，尾端未掃完時不推進、誠實回報。

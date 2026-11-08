@@ -158,6 +158,15 @@
 
 ---
 
+### content_hash 只擋「完全相同」，35% 筆記有近重複雙胞胎（2026-11-07）
+
+- **現象**：同一段文字差兩三個字、簡繁或標點不同、截掉一句的版本各算一筆。全庫 13,389 則裡 4,735 則（35%）有相似度 ≥ 0.95 的鄰居。雙胞胎佔掉每篇 6 個連結名額、灌水「連結 N 則」、同一段進同一篇草稿兩次。
+- **原因**：v1 的去重鍵只壓空白、不轉繁體、不去標點；hash 比的是 raw_content，差一個全形逗號就是另一筆。
+- **做法**：`dedup_key` v2 當 hash 鍵，`PRAGMA user_version` 記演算法版本、`init_db` 落後就重算全部；Stage 2 算完 embedding 後查最近鄰，≥ 0.95 且正規化後一篇包含另一篇就併（`services/dedup.py`）；既有的用 `scripts/dedup_near_duplicates.py` 一次合併（預設 dry-run，`--apply` 先備份 DB）。
+- **禁忌**：相似度高但內容不同的（同一段的兩種改寫）不是重複，不能只看 cosine；`merge_duplicate` 不砍 row、不動 embedding，還原只改 status。
+
+---
+
 ## 🔴 Worker / 狀態機
 
 ### 依賴靜默回 `None` → 筆記被無限重撿，worker 零間隔熱迴圈（2026-08-16）
