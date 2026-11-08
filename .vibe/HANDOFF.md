@@ -4,7 +4,7 @@
 > 接續上一份（2026-11-08 10:14）：.vibe/handoff/archive/2026-11-08-1014.md
 > 沒有 push。
 > 第 3 步已快轉合回 master（13:19）：1e54e56 程式、d165ae9 文件；worktree 與分支已刪。master 最後 commit d165ae9。
-> 後端與前端 dev server 由這個會話的 preview 開著（13:19 重啟；前一個會話的 preview 關掉後重驗停了兩小時，564 則處接續）。會話一關它們就停，進度在 DB 不會丟。
+> 前後端 13:51 改用 `start-ai-note.bat` 開成獨立視窗（經 explorer 啟動，父進程鏈不經過任何 Claude 會話），會話關了照跑；關掉「AI NOTE - Backend」那個 cmd 視窗才會停。之前前一個會話的 preview 一關，重驗在 564 則停了兩小時。進度在 DB，不會丟。
 
 ## ✅ 這次完成了什麼
 
@@ -34,7 +34,7 @@
 - 從上一份帶過來、仍未動：1.1.9 未出、`tauri.conf.json` 還是 1.1.8、閘門 2～5、Special Elite、工具列 1280 折兩排。dedup／relink／thinking／第 3 步都還沒進任何安裝檔。
 - worktree step3-leiden 與分支已刪。舊的 `.claude/worktrees/intelligent-shannon-5f1963`（detached）是之前留的，可清。
 - 這份 HANDOFF 已隨分支合進 master；13:21 補記合併與重啟，另一個 commit。
-- 教訓：前一個會話的 preview 一關，後端跟著死、重驗停了兩小時沒人知道。要讓重驗整夜跑就別靠會話 preview，改用 `start-ai-note.bat` 或桌面 app 開後端。
+- 教訓：會話 preview 開的後端會跟著會話死。要讓重驗整夜跑就用 `start-ai-note.bat` 或桌面 app；從會話裡開 bat 要經 explorer 啟動（`Start-Process explorer.exe "...start-ai-note.bat"`），才不會掛在會話底下。
 
 ## 📌 關鍵決策（這次定下來的，下次別再爭論）
 
