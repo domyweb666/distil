@@ -107,3 +107,65 @@ def test_unweighted_edges_default_to_one():
     res = cluster_two_level(edges, coarse_res=0.5, fine_res=2.0, seed=42)
     assert res.n_nodes == 6
     assert res.n_domains == 2  # 兩個不相連的三角形
+
+
+# ── 暖啟動（連結層重做第 3 步）──────────────────────────────────────
+
+def _as_sets(mapping: dict) -> set:
+    """把 node -> 社群編號 轉成社群集合的集合，比對時不受編號重排影響。"""
+    from collections import defaultdict
+    groups = defaultdict(set)
+    for n, c in mapping.items():
+        groups[c].add(n)
+    return {frozenset(v) for v in groups.values()}
+
+
+def test_initial_membership_renumbers_and_adds_fresh():
+    from app.services.ai.leiden_clusterer import initial_membership
+    node_ids = ["n1", "n2", "n3", "n4"]
+    # 舊編號 7 / 3 任意，n4 是新節點
+    out = initial_membership(node_ids, {"n1": 7, "n2": 7, "n3": 3})
+    assert out == [0, 0, 1, 2]
+    assert max(out) < len(node_ids)  # leidenalg 要求值 < n
+    assert initial_membership(node_ids, {}) is None
+    assert initial_membership(node_ids, None) is None
+    assert initial_membership(node_ids, {"zzz": 1}) is None  # 一個都對不上 → 冷啟動
+
+
+def test_warm_start_keeps_partition_when_graph_unchanged():
+    edges = _two_domain_graph()
+    cold = cluster_two_level(edges, coarse_res=0.5, fine_res=2.0, seed=42)
+    warm = cluster_two_level(
+        edges, coarse_res=0.5, fine_res=2.0, seed=42,
+        initial_domain=cold.domain_of, initial_subtopic=cold.subtopic_of,
+    )
+    assert _as_sets(warm.domain_of) == _as_sets(cold.domain_of)
+    assert _as_sets(warm.subtopic_of) == _as_sets(cold.subtopic_of)
+
+
+def test_warm_start_absorbs_new_node():
+    edges = _two_domain_graph()
+    cold = cluster_two_level(edges, coarse_res=0.5, fine_res=2.0, seed=42)
+    # 新筆記 a7 接進 A1 團
+    edges2 = edges + [("a7", "a1", 1.0), ("a7", "a2", 1.0)]
+    warm = cluster_two_level(
+        edges2, coarse_res=0.5, fine_res=2.0, seed=42,
+        initial_domain=cold.domain_of, initial_subtopic=cold.subtopic_of,
+    )
+    assert warm.domain_of["a7"] == warm.domain_of["a1"]
+    assert warm.subtopic_of["a7"] == warm.subtopic_of["a1"]
+    # 舊節點的切法不變
+    old_nodes = set(cold.domain_of)
+    assert _as_sets({n: c for n, c in warm.domain_of.items() if n in old_nodes}) \
+        == _as_sets(cold.domain_of)
+
+
+def test_warm_start_still_fixes_bad_prior():
+    """亂給的起點（全部塞同一社群）Leiden 仍要拆得開，暖啟動不是硬鎖。"""
+    edges = _two_domain_graph()
+    warm = cluster_two_level(
+        edges, coarse_res=0.5, fine_res=2.0, seed=42,
+        initial_domain={n: 0 for n in ["a1", "a2", "a3", "a4", "a5", "a6",
+                                        "b1", "b2", "b3", "b4", "b5", "b6"]},
+    )
+    assert warm.n_domains == 2

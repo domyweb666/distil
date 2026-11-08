@@ -336,6 +336,24 @@ class Settings:
             return 0.0
 
     @property
+    def leiden_coarse_resolution(self) -> float:
+        """Leiden 領域層 resolution（值小 → 領域少而大）。圖大改（連結層重做）後用
+        scripts/leiden_resolution_scan.py 重掃一次再定，之後固定。預設 1.0（2026-07 定的）。"""
+        return _float_setting("leiden_coarse_resolution", 1.0, lo=0.05, hi=20.0)
+
+    @property
+    def leiden_fine_resolution(self) -> float:
+        """Leiden 子題層 resolution（值大 → 子題多而小）。目標是子題配對中位數落在 20～40 則。
+        預設 2.0（7 千條邊的 PoC 挑的；圖重建後要重掃）。"""
+        return _float_setting("leiden_fine_resolution", 2.0, lo=0.05, hi=50.0)
+
+    @property
+    def leiden_tag_weight(self) -> float:
+        """Leiden 邊權重裡標籤 Jaccard 的係數：權重 = 連結 strength + 係數 × 兩篇標籤的 Jaccard
+        （標籤先正規化成繁體、去標點）。審查實驗顯示只小賺穩定度，預設 1.0；設 0 關閉。"""
+        return _float_setting("leiden_tag_weight", 1.0, lo=0.0, hi=10.0)
+
+    @property
     def draft_max_chars_per_note(self) -> int:
         """長文草稿 prompt 內每篇筆記正文上限（字元），避免 72 篇長文單次爆 token。"""
         return _int_setting("draft_max_chars_per_note", 2500, lo=500, hi=20_000)

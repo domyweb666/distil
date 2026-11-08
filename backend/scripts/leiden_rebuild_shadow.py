@@ -21,13 +21,18 @@ from app.services.ai.leiden_rebuild import (  # noqa: E402
 
 async def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--coarse", type=float, default=1.0)
-    ap.add_argument("--fine", type=float, default=2.0)
+    ap.add_argument("--coarse", type=float, default=None, help="不給就讀 config leiden_coarse_resolution")
+    ap.add_argument("--fine", type=float, default=None, help="不給就讀 config leiden_fine_resolution")
+    ap.add_argument("--tag-weight", type=float, default=None, help="標籤 Jaccard 係數，不給就讀 config leiden_tag_weight")
+    ap.add_argument("--cold", action="store_true", help="冷啟動：不拿上一版 leiden_assignments 當起點")
     args = ap.parse_args()
 
     async with AsyncSessionLocal() as db:
-        rep = await compute_shadow_rebuild(db, coarse_res=args.coarse, fine_res=args.fine)
-    print(format_report(rep, args.coarse, args.fine))
+        rep = await compute_shadow_rebuild(
+            db, coarse_res=args.coarse, fine_res=args.fine,
+            tag_weight=args.tag_weight, warm_start=not args.cold,
+        )
+    print(format_report(rep))
 
 
 if __name__ == "__main__":

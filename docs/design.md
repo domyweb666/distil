@@ -135,6 +135,13 @@ Note → connections（圖的邊）→ Leiden 硬分割
   來源變了標 `is_stale`，使用者按鈕重生。
 - 核心檔：`workers/tasks/leiden_draft.py`（配對掃描/生成/去重）、
   `services/ai/leiden_chunker.py`（切塊）、`workers/tasks/domain_synthesis.py`（綜述）。
+- **維護（2026-11-08 連結層重做第 3 步後）**：`services/ai/leiden_maintain.run_maintenance`
+  = `persist_rebuild`（暖啟動）→ 只命名沿用不到舊名的新社群。暖啟動：重建前讀上一版
+  `leiden_assignments` 餵 `leidenalg` 的 `initial_membership`，舊筆記只在圖逼它搬時才搬、
+  新筆記各起一個社群再被吸收；`_carry_over_names` 多數決繼承名字保留當保險（Leiden 輸出會重新編號）。
+  邊權重 = strength + `leiden_tag_weight` × 標籤 Jaccard；resolution 讀 config
+  （`leiden_coarse_resolution` / `leiden_fine_resolution`）。連結重驗（Relink worker）沒跑完時
+  維護先等，不在半驗證的圖上重建。孤兒不再補純向量邊，交給 Relink 走有驗證的連結器。
 
 ### 6.2 舊質心路徑（落日中，`legacy_draft_auto_trigger=False`）
 

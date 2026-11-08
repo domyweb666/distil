@@ -10,6 +10,12 @@ Plan B 階段 1：Leiden shadow rebuild —— 唯讀（dry-run），不寫任�
 
 階段 2 才會加 dry_run=False 把結果寫回 TopicClusterNote / supercluster_id。
 本模組刻意不依賴 sklearn（指標用純 python 算）。
+
+連結層重做第 3 步（2026-11-08）：
+  - 暖啟動：重建前先讀上一版 leiden_assignments 當 Leiden 的起點，舊筆記只在圖真的逼它搬時才搬，
+    新筆記各自起一個社群再被吸收。名字繼承（_carry_over_names）保留當保險。
+  - 邊權重 = 連結 strength + leiden_tag_weight × 標籤 Jaccard（標籤先正規化成繁體、去標點）。
+  - resolution 改讀 config（leiden_coarse_resolution / leiden_fine_resolution），重掃後只改 config。
 """
 from __future__ import annotations
 
@@ -20,15 +26,15 @@ from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.ai.leiden_clusterer import (
-    DEFAULT_FINE_RES,
-    cluster_two_level,
-)
+from app.services.ai.leiden_clusterer import cluster_two_level
+from app.services.ai.leiden_metrics import adjusted_rand_index, moved_fraction
 
 logger = logging.getLogger(__name__)
 
-# 使用者拍板：領域用 coarse=1.0（較聚焦），見 docs/plan_b_leiden_migration.md
+# 2026-07 使用者拍板的預設（領域 coarse=1.0 較聚焦，見 docs/plan_b_leiden_migration.md）。
+# 現在只當 config 沒設時的 fallback；正式值由 settings.leiden_coarse_resolution / leiden_fine_resolution 來。
 REBUILD_COARSE_RES = 1.0
+REBUILD_FINE_RES = 2.0
 # fallback：pgvector 每則取前 N 個最近鄰，挑第一個落在「大領域錨點」的繼承領域
 FALLBACK_NEIGHBOR_K = 30
 # 小於此大小的領域視為雜訊，折進最近的大領域
@@ -58,10 +64,59 @@ class ShadowReport:
     # 大小分布
     largest_domain: int = 0
     median_domain: float = 0.0
+    # 暖啟動：跟上一版比的穩定度
+    coarse_res: float = 0.0
+    fine_res: float = 0.0
+    tag_weight: float = 0.0
+    n_prior: int = 0                    # 上一版有歸屬、這次也在圖內的筆記數（0 = 冷啟動）
+    domain_ari_vs_prior: float = 1.0    # 領域層與上一版的 ARI（1.0 = 完全一致）
+    domain_moved_fraction: float = 0.0  # 舊筆記換領域的比例
 
 
-async def _load_edges(db: AsyncSession):
-    """讀 connections，去重成無向邊（同一對取最大 strength）。"""
+def tag_jaccard(a: set, b: set) -> float:
+    """兩篇筆記標籤集合的 Jaccard；任一邊沒標籤就 0。"""
+    if not a or not b:
+        return 0.0
+    inter = len(a & b)
+    if inter == 0:
+        return 0.0
+    return inter / len(a | b)
+
+
+def weight_edges(edges, tags_of: dict, tag_weight: float):
+    """邊權重 = strength + tag_weight × 標籤 Jaccard。tag_weight 為 0 時原樣回傳。"""
+    if tag_weight <= 0 or not tags_of:
+        return list(edges)
+    out = []
+    for a, b, w in edges:
+        j = tag_jaccard(tags_of.get(a, frozenset()), tags_of.get(b, frozenset()))
+        out.append((a, b, w + tag_weight * j))
+    return out
+
+
+async def _load_tags(db: AsyncSession) -> dict:
+    """note_id -> 正規化後的標籤集合。用 dedup_key 正規化（NFKC、繁體、去標點空白、小寫），
+    讓「認知偏誤」「認知偏差」這類簡繁或標點差異不算兩個標籤。"""
+    from app.services.ingestion.text_cleaner import dedup_key
+
+    rows = (await db.execute(text(
+        "SELECT nt.note_id, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tag_id"
+    ))).all()
+    norm_cache: dict = {}
+    tags_of: dict = defaultdict(set)
+    for nid, name in rows:
+        if not name:
+            continue
+        key = norm_cache.get(name)
+        if key is None:
+            key = norm_cache[name] = dedup_key(name)
+        if key:
+            tags_of[nid].add(key)
+    return {n: frozenset(s) for n, s in tags_of.items()}
+
+
+async def _load_edges(db: AsyncSession, tag_weight: float = 0.0):
+    """讀 connections，去重成無向邊（同一對取最大 strength），再依 tag_weight 加標籤 Jaccard。"""
     rows = (await db.execute(text(
         "SELECT source_note_id, target_note_id, strength FROM connections"
     ))).all()
@@ -73,7 +128,42 @@ async def _load_edges(db: AsyncSession):
         w = float(w) if w is not None else 1.0
         if key not in best or w > best[key]:
             best[key] = w
-    return [(a, b, w) for (a, b), w in best.items()]
+    edges = [(a, b, w) for (a, b), w in best.items()]
+    if tag_weight > 0 and edges:
+        edges = weight_edges(edges, await _load_tags(db), tag_weight)
+    return edges
+
+
+async def _load_prior(db: AsyncSession):
+    """上一版 leiden_assignments → (note_id -> domain_idx, note_id -> subtopic_idx)，暖啟動的起點。
+    fallback 歸戶的也算：它當時離誰近就從誰的社群出發，進了圖自然會被鄰居修正。表不存在或空就回空 dict。"""
+    try:
+        rows = (await db.execute(text(
+            "SELECT note_id, domain_idx, subtopic_idx FROM leiden_assignments"
+        ))).all()
+    except Exception as exc:  # 表還沒建（第一次跑）
+        logger.info("讀不到上一版 leiden_assignments（%s），冷啟動", exc)
+        return {}, {}
+    return {n: d for n, d, _s in rows}, {n: s for n, _d, s in rows}
+
+
+def _resolve_params(coarse_res, fine_res, tag_weight):
+    """None 的參數補 config 值（config 讀不到就用模組常數）。"""
+    try:
+        from app.config import settings
+        if coarse_res is None:
+            coarse_res = settings.leiden_coarse_resolution
+        if fine_res is None:
+            fine_res = settings.leiden_fine_resolution
+        if tag_weight is None:
+            tag_weight = settings.leiden_tag_weight
+    except Exception:  # pragma: no cover — config 壞掉時仍能跑
+        pass
+    return (
+        REBUILD_COARSE_RES if coarse_res is None else float(coarse_res),
+        REBUILD_FINE_RES if fine_res is None else float(fine_res),
+        1.0 if tag_weight is None else float(tag_weight),
+    )
 
 
 async def _assign_by_nearest(
@@ -113,27 +203,39 @@ async def _assign_by_nearest(
 
 async def _compute_assignments(
     db: AsyncSession,
-    coarse_res: float,
-    fine_res: float,
+    coarse_res: float | None = None,
+    fine_res: float | None = None,
+    tag_weight: float | None = None,
+    warm_start: bool = True,
 ):
     """計算最終 note→領域/子題 歸屬。回傳 (domain_of, subtopic_of, source_of, rep)。
 
     source_of: note_id -> 'leiden'(圖內直接分群) | 'fallback'(孤兒/小領域補歸)。
+    參數給 None 就讀 config。warm_start=True 以上一版 leiden_assignments 當起點。
     全程唯讀，不寫 DB。
     """
-    rep = ShadowReport()
+    coarse_res, fine_res, tag_weight = _resolve_params(coarse_res, fine_res, tag_weight)
+    rep = ShadowReport(coarse_res=coarse_res, fine_res=fine_res, tag_weight=tag_weight)
 
-    edges = await _load_edges(db)
+    edges = await _load_edges(db, tag_weight)
     rep.n_edges = len(edges)
     if not edges:
         return {}, {}, {}, rep
 
-    res = cluster_two_level(edges, coarse_res=coarse_res, fine_res=fine_res)
+    prior_dom, prior_sub = (await _load_prior(db)) if warm_start else ({}, {})
+    res = cluster_two_level(
+        edges, coarse_res=coarse_res, fine_res=fine_res,
+        initial_domain=prior_dom or None, initial_subtopic=prior_sub or None,
+    )
     domain_of = dict(res.domain_of)
     subtopic_of = dict(res.subtopic_of)
     rep.n_graph_nodes = res.n_nodes
     rep.domain_modularity = res.domain_modularity
     rep.nested_purity = res.nested_purity
+    if prior_dom:
+        rep.n_prior = sum(1 for n in domain_of if n in prior_dom)
+        rep.domain_ari_vs_prior = adjusted_rand_index(prior_dom, domain_of)
+        rep.domain_moved_fraction = moved_fraction(prior_dom, domain_of)
 
     # 大領域 = 錨點來源；小領域成員之後折進最近大領域
     dom_sizes = Counter(domain_of.values())
@@ -221,11 +323,15 @@ async def _compute_assignments(
 
 async def compute_shadow_rebuild(
     db: AsyncSession,
-    coarse_res: float = REBUILD_COARSE_RES,
-    fine_res: float = DEFAULT_FINE_RES,
+    coarse_res: float | None = None,
+    fine_res: float | None = None,
+    tag_weight: float | None = None,
+    warm_start: bool = True,
 ) -> ShadowReport:
-    """唯讀：跑完整 Leiden rebuild 計算並回傳報告（不寫 DB）。"""
-    _d, _s, _src, rep = await _compute_assignments(db, coarse_res, fine_res)
+    """唯讀：跑完整 Leiden rebuild 計算並回傳報告（不寫 DB）。參數 None = 讀 config。"""
+    _d, _s, _src, rep = await _compute_assignments(
+        db, coarse_res, fine_res, tag_weight, warm_start=warm_start
+    )
     return rep
 
 
@@ -280,17 +386,20 @@ async def _carry_over_names(db: AsyncSession, domain_of: dict, subtopic_of: dict
 
 async def persist_rebuild(
     db: AsyncSession,
-    coarse_res: float = REBUILD_COARSE_RES,
-    fine_res: float = DEFAULT_FINE_RES,
+    coarse_res: float | None = None,
+    fine_res: float | None = None,
     dry_run: bool = True,
+    tag_weight: float | None = None,
+    warm_start: bool = True,
 ) -> ShadowReport:
     """把 Leiden 結果寫進平行層（leiden_assignments / leiden_communities）。
 
     Option C：只動這兩張新表，wipe + rewrite；完全不碰 TopicCluster /
     SuperCluster / Draft。dry_run=True（預設）只計算不寫入。
+    resolution / tag_weight 給 None 就讀 config；warm_start 以上一版歸屬當起點。
     """
     domain_of, subtopic_of, source_of, rep = await _compute_assignments(
-        db, coarse_res, fine_res
+        db, coarse_res, fine_res, tag_weight, warm_start=warm_start
     )
     if dry_run or not domain_of:
         return rep
@@ -327,19 +436,26 @@ async def persist_rebuild(
 
     await db.commit()
     logger.info(
-        "Leiden persist: %d assignments, %d domains, %d subtopic pairs",
+        "Leiden persist: %d assignments, %d domains, %d subtopic pairs; "
+        "暖啟動 prior=%d, 領域 ARI=%.3f, 搬家=%.1f%%",
         len(domain_of), len(dom_sizes), len(pair_sizes),
+        rep.n_prior, rep.domain_ari_vs_prior, rep.domain_moved_fraction * 100,
     )
     return rep
 
 
-def format_report(rep: ShadowReport, coarse_res: float, fine_res: float) -> str:
+def format_report(rep: ShadowReport, coarse_res: float | None = None,
+                  fine_res: float | None = None) -> str:
+    coarse_res = rep.coarse_res if coarse_res is None else coarse_res
+    fine_res = rep.fine_res if fine_res is None else fine_res
     lines = [
         "=" * 64,
         "Leiden Shadow Rebuild 報告 —— 唯讀（未寫入）",
-        f"resolution: 領域={coarse_res} / 子題={fine_res}",
+        f"resolution: 領域={coarse_res} / 子題={fine_res}   標籤權重={rep.tag_weight}",
         "=" * 64,
         f"圖節點(有邊的note): {rep.n_graph_nodes}   邊數: {rep.n_edges}",
+        (f"暖啟動: 上一版 {rep.n_prior} 則   領域 ARI={rep.domain_ari_vs_prior:.3f}"
+         f"   搬家 {rep.domain_moved_fraction * 100:.1f}%") if rep.n_prior else "冷啟動（沒有上一版歸屬）",
         "-" * 64,
         f"Leiden 領域數:   {rep.n_domains}   (現有質心群: {rep.n_current_clusters})",
         f"Leiden 子題數:   {rep.n_subtopics}",
