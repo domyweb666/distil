@@ -18,8 +18,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping
-from datetime import datetime
-
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -150,15 +148,15 @@ async def merge_duplicate(db: AsyncSession, dup_id: str, canon_id: str) -> dict:
     # Leiden 平行層：dup 那列拿掉（canon 若還沒入圖，下次維護重建會補）
     await db.execute(text("DELETE FROM leiden_assignments WHERE note_id = :d"), {"d": dup_id})
 
-    now = datetime.utcnow().isoformat()
+    # 不動 updated_at：那是「內容何時改過」，不是帳務時間。第一版有更新，結果 2,113 則重複
+    # 全浮到筆記清單最上面（清單按 updated_at 排）；已從備份把時間還原（2026-11-08）。
     # 原本指著 dup 的重複筆記改指 canon（避免鏈）
     await db.execute(text(
-        "UPDATE notes SET duplicate_of = :c, updated_at = :now WHERE duplicate_of = :d"
-    ), {"c": canon_id, "d": dup_id, "now": now})
+        "UPDATE notes SET duplicate_of = :c WHERE duplicate_of = :d"
+    ), {"c": canon_id, "d": dup_id})
     await db.execute(text(
-        "UPDATE notes SET status = :st, duplicate_of = :c, error_message = NULL, updated_at = :now "
-        "WHERE id = :d"
-    ), {"st": DUPLICATE_STATUS, "c": canon_id, "d": dup_id, "now": now})
+        "UPDATE notes SET status = :st, duplicate_of = :c, error_message = NULL WHERE id = :d"
+    ), {"st": DUPLICATE_STATUS, "c": canon_id, "d": dup_id})
     return stats
 
 

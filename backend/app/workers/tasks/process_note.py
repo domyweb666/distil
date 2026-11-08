@@ -48,25 +48,68 @@ async def process_upload(note_id: str, content: bytes | None, filename: str | No
         logger.error(f"process_upload (stage1) failed for {note_id}: {exc}")
 
 
-async def process_linking(note_id: str):
-    """Stage 2 only — embedding + connections + clustering.
-    Called by background linker worker 或 Stage 1 完成後的 enqueue_linking。"""
-    nid = str(note_id)
+async def _note_lock(nid: str) -> asyncio.Lock:
     async with _stage2_locks_registry:
         if nid not in _stage2_locks:
             _stage2_locks[nid] = asyncio.Lock()
-        lk = _stage2_locks[nid]
-    async with lk:
-        try:
-            await _process_stage2(nid)
-        except Exception as exc:
-            logger.error(f"process_linking (stage2) failed for {nid}: {exc}")
+        return _stage2_locks[nid]
+
+
+async def _drop_note_lock(nid: str) -> None:
     # 用完清掉這把鎖，避免 dict 隨處理過的筆記數只增不減吃記憶體（2026-07-11）。
     # 只在沒有其他協程正持有/等待時才移除（locked() 為 False），否則留給對方。
     async with _stage2_locks_registry:
         lk2 = _stage2_locks.get(nid)
         if lk2 is not None and not lk2.locked():
             _stage2_locks.pop(nid, None)
+
+
+async def process_linking(note_id: str):
+    """Stage 2 only — embedding + connections + clustering.
+    Called by background linker worker 或 Stage 1 完成後的 enqueue_linking。"""
+    nid = str(note_id)
+    lk = await _note_lock(nid)
+    async with lk:
+        try:
+            await _process_stage2(nid)
+        except Exception as exc:
+            logger.error(f"process_linking (stage2) failed for {nid}: {exc}")
+    await _drop_note_lock(nid)
+
+
+async def process_relink(note_id: str) -> dict:
+    """連結重驗（relink worker）：只重做連結，不碰 embedding、不碰分群。
+
+    reverify=True 先刪這篇身上未驗證的邊再召回補位；strict=True 讓 LLM 失敗往上拋，
+    呼叫端（worker）決定重試或跳過；成功才蓋 linking_version。跟 Stage 2 共用同一把
+    per-note 鎖，使用者同時按「重新連結」不會兩邊改同一篇。"""
+    from app.db.session import AsyncSessionLocal
+    from app.models.note import Note
+    from app.services.ai.connector import LINKING_VERSION, detect_connections
+    from app.services.token_tracker import token_tracker
+    from sqlalchemy import select
+
+    nid = str(note_id)
+    lk = await _note_lock(nid)
+    try:
+        async with lk:
+            async with AsyncSessionLocal() as db:
+                note = (await db.execute(select(Note).where(Note.id == nid))).scalar_one_or_none()
+                if not note or note.status != "ready" or note.embedding is None:
+                    return {"skipped": True}
+                token_stats: dict = {}
+                try:
+                    stats = await detect_connections(
+                        db, note, token_stats=token_stats, reverify=True, strict=True, notify=False,
+                    )
+                finally:
+                    if token_stats:
+                        token_tracker.record("connector", token_stats)
+                note.linking_version = LINKING_VERSION
+                await db.commit()
+                return stats
+    finally:
+        await _drop_note_lock(nid)
 
 
 # ═══════════════════════════════════════════════════
@@ -456,15 +499,19 @@ async def _run_embedding(db, note):
 
 
 async def _run_connection_detection(db, note):
-    from app.services.ai.connector import detect_connections
+    """Stage 2 連結：失敗往上拋（strict），不蓋版本戳，之後由 relink worker 補跑。"""
+    from app.services.ai.connector import LINKING_VERSION, detect_connections
     from app.services.token_tracker import token_tracker
 
     if note.embedding is None:
         return
     token_stats: dict = {}
-    await detect_connections(db, note, token_stats=token_stats)
-    if token_stats:
-        token_tracker.record("connector", token_stats)
+    try:
+        await detect_connections(db, note, token_stats=token_stats, strict=True)
+    finally:
+        if token_stats:
+            token_tracker.record("connector", token_stats)
+    note.linking_version = LINKING_VERSION
 
 
 async def _run_cluster_and_threshold(db, note):

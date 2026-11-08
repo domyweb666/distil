@@ -30,6 +30,13 @@
   - **絕對不要刪 legacy marker**，舊使用者的 config.json 還存著
 - **參考**：<https://docs.anthropic.com/en/docs/about-claude/models>
 
+### 小任務也在燒 thinking token：每次連結驗證 70 秒、8,600 token（2026-11-08）
+
+- **現象**：relink worker 一則筆記要 40～70 秒，輸出只有兩百字。單獨量：trivial 呼叫 3 秒，10 候選驗證 70 秒，`usage.output_tokens` 8,654。
+- **原因**：Claude Code CLI 預設開 extended thinking，Haiku 把 8,000 多個 token 花在想。輸出砍短沒用，時間不在輸出。
+- **做法**：`ClaudeAgentOptions(max_thinking_tokens=0)`，`run_once` 加同名參數，連結驗證傳 0 → 3.9 秒、207 token。判斷結果看不出差別。
+- **延伸**：analyzer、命名這類結構化小任務大概也一樣在燒，先量再關；草稿生成要品質就留著。查 `ResultMessage.usage` 比猜快。
+
 ### 不要直接用 `from anthropic import Anthropic`
 
 - **現象**：繞過 `claude_code_client.run_once()` 直接呼 API 會漏 token_tracker 計帳，也不會觸發 circuit breaker
@@ -167,6 +174,15 @@
 
 ---
 
+### 連結門檻設太高把 LLM 驗證器餓死，洞再被純向量 backfill 填回來（2026-11-07）
+
+- **現象**：驗證開著，但 31% 筆記零驗證邊；Leiden 分群用的圖 63% 是維護補的純向量邊，「區塊鏈共識 ↔ 樂團共識」那種誤連就是它們。
+- **原因**：召回門檻 0.72、每篇 6 候選，可是這批短筆記第 6 近鄰相似度中位數只有 0.664，多數筆記只送 1～2 個候選給 Haiku。空缺由 `backfill_orphan_edges` 用 0.65 純向量補，等於把驗證繞掉。
+- **做法**：門檻只管召回（0.60 取 10）、誤連交給批次驗證；`linking_version` 版本戳 + relink worker 低優先全庫重驗（reverify 先刪未驗證邊）；維護不再補純向量邊，重驗沒跑完就不重建地圖。
+- **禁忌**：不要再用「調高門檻」擋誤連，那是在餓驗證器。要省額度調 `relink_enabled` / `relink_concurrency`，或開 `skip_connector_llm_verification`（明知品質差）。
+
+---
+
 ## 🔴 Worker / 狀態機
 
 ### 依賴靜默回 `None` → 筆記被無限重撿，worker 零間隔熱迴圈（2026-08-16）
@@ -187,6 +203,13 @@
   - 任何「取不到就 `return None`」的依賴，都要問一句**它的呼叫端會不會被重撿**。靜默降級 + 冪等重撿 = 熱迴圈，兩邊單看都沒錯
   - worker 迴圈裡「撿到東西就不 sleep」的寫法，前提是「處理過的東西不會再被撿到」。這個前提一旦破掉就是 100% CPU 空轉，而且症狀會偽裝成別的東西（這次偽裝成前端通知 bug）
 - **參考**：`embedder.py` / `queue_manager.py:_pick_one_unlinked` / `useNotifications.ts`；測試見 `tests/test_embedder_pause.py`
+
+### LLM 呼叫期間別抱著 SQLite 寫入交易（2026-11-08）
+
+- **現象**：relink worker 一開跑，5 個分析 worker 的 `UPDATE notes ... RETURNING id` 連續 `database is locked`（busy_timeout 15 秒都等不到）。
+- **原因**：reverify 先 `DELETE` 舊的未驗證邊、再 `await run_once(...)` 等 Haiku 回覆 30～40 秒。DELETE 一下去 SQLite 就開了寫入交易，整段等待期間寫鎖都在這條 session 手上，WAL 模式只救讀者、救不了寫者。
+- **做法**：連結器把「要刪的邊」先記在記憶體，LLM 回來之後才一口氣刪＋建、flush、commit（`connector.detect_connections` 的 `_drop_unverified`）。通則：任何 worker 在 `await` 外部服務（LLM、OpenAI、HTTP）之前，session 裡不能有未 commit 的寫入。
+- **順帶**：同一支 worker 第一版把 401 這類全域錯誤算在單篇頭上，三次就蓋版本戳當「已重驗」。全域錯誤要走熔斷器（`analysis_circuit`），只有「LLM 回覆解析不了」才算該篇（`queue_manager.classify_relink_failure`）。
 
 ### 卡住的 note 不要直接 `DELETE`
 

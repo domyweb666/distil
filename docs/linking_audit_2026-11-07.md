@@ -257,6 +257,33 @@ Stage 2 算完 embedding 後接 `resolve_near_duplicate`；`scripts/dedup_near_d
 刻意沒做：沒有重跑 Leiden 維護。它現在會對 523 則孤兒補純向量邊、再重分群、再命名，等第 2 步換成驗證邊再一起跑才不白做。
 後端下次啟動若維護排程到期會自己跑，不影響正確性。
 
+### 第 2 步：連結工作重寫＋全庫重驗（2026-11-08 實作完成，重驗跑中）
+
+程式：`services/ai/connector.py` 重寫成一段程式碼管三種情況（新筆記、全庫重驗、手動重新連結）：
+召回門檻 0.60 取 10 候選（排掉已有驗證邊的鄰居）、一篇一次 Haiku 批次驗證、`reverify` 模式先記下該篇
+未驗證的邊、LLM 回來後才刪再建。`notes.linking_version` 版本戳（`LINKING_VERSION = 2`），Stage 2 成功才蓋；
+`queue_manager._relink_worker` 低優先逐篇補跑，驗證邊最少的先，額度警戒讓路、`processing_paused` /
+`relink_enabled` 可停、401 這類全域錯誤走 `analysis_circuit` 熔斷、只有「回覆解析不了」才算該篇。
+`leiden_maintain` 拿掉純向量補邊，重驗沒跑完維護先等。`scripts/relink_kickoff.py` 清了 560 列反向重複邊。
+你的 config.json：門檻 0.72 → 0.60、候選 6 → 10（備份 `config.json.bak-step2-20261108-094413`）。
+筆記頁多一個安靜的「連結重新驗證中 N 則」。測試 294 綠、tsc 過。
+
+待重驗 11,276 則，依驗證邊數：0 條 3,894、1 條 3,699、2 條以上 3,683。
+
+跑起來才撞到的三件事，都已修：
+
+| 問題 | 原因 | 修法 |
+| --- | --- | --- |
+| 分析 worker 連續 `database is locked` | reverify 先 DELETE 舊邊再等 LLM 40 秒，寫鎖抱整段 | 要刪的邊先記著，LLM 回來才刪＋建 |
+| 11 則被蓋戳卻沒驗證 | 第一版把任何失敗都算在該篇頭上，三次就蓋戳；我的 shell 沒 token 測到 401 時誤判 | 全域錯誤走熔斷不計該篇；已把那 11 則戳記清掉重跑 |
+| 一則要 40～70 秒 | CLI 預設 extended thinking，一次驗證燒 8,654 output token | `max_thinking_tokens=0` → 3.9 秒、207 token |
+
+另一個副作用：合併重複時更新了 updated_at，2,113 則重複浮到清單最上面；已從備份還原時間，`merge_duplicate` 不再碰它。
+
+速度（10:08 起跑實測）：LLM 呼叫間隔 5～10 秒，前 110 秒做完 18 則、新增 49 條驗證邊、零錯誤、沒有再鎖表；
+沒有候選的筆記不呼叫 LLM、瞬間蓋戳。11,276 則約 20 小時後端開機時間，一路數；想快就把 `relink_concurrency`
+調 2～3。重驗跑完後的驗收照上面「做完怎麼驗」那節，然後才做第 3 步（暖啟動＋重掃 resolution）。
+
 ## 附：實驗方法
 
 兩支腳本都只讀 DB、不呼叫 LLM，放在 session scratchpad（`knn_leiden_experiment.py`、`experiment2.py`）。做的事：

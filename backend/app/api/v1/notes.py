@@ -268,6 +268,15 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         .where(Note.embedding.isnot(None))
     )).scalar_one()
 
+    # 連結重驗進度：linking_version 落後的 ready 筆記數（relink worker 會低優先補跑）
+    from app.services.ai.connector import LINKING_VERSION
+    relink_pending = (await db.execute(
+        select(func.count()).select_from(Note)
+        .where(Note.status == "ready")
+        .where(Note.embedding.isnot(None))
+        .where(func.coalesce(Note.linking_version, 0) < LINKING_VERSION)
+    )).scalar_one()
+
     from app.services.ai import embedder
 
     emb_paused = embedder.embedding_service_paused()
@@ -288,6 +297,7 @@ async def get_notes_stats(db: AsyncSession = Depends(get_db)):
         "analysis_parallelism": ANALYSIS_CONCURRENCY,
         "analysis_circuit_open": analysis_circuit.is_open(),
         "analysis_circuit_seconds_remaining": int(analysis_circuit.seconds_remaining()),
+        "relink_pending": relink_pending,
         "openai_embedding_paused": emb_paused,
         "openai_embedding_pause_reason": emb_reason or None,
         "ready_unlinked": ready_unlinked,
@@ -488,8 +498,9 @@ async def relink_note(note_id: str, db: AsyncSession = Depends(get_db)):
     if note.status != "ready":
         raise HTTPException(status_code=400, detail="只有分析完成的筆記才能重新連結")
 
-    # 清除舊的 embedding 和連結
+    # 清除舊的 embedding 和連結；版本戳也清掉，Stage 2 若失敗會由 relink worker 補跑
     note.embedding = None
+    note.linking_version = None
     await db.execute(sql_delete(Connection).where(
         (Connection.source_note_id == note.id) | (Connection.target_note_id == note.id)
     ))

@@ -26,9 +26,10 @@ export function QueueStrip() {
 
   const processing = stats?.processing ?? 0;
   const pending = stats?.pending ?? 0;
+  const relink = stats?.relink_pending ?? 0;
   const active = processing + pending;
 
-  if (active === 0) return null;
+  if (active === 0 && relink === 0) return null;
 
   const estMin = stats?.estimated_seconds
     ? Math.ceil(stats.estimated_seconds / 60)
@@ -59,13 +60,15 @@ export function QueueStrip() {
             ai · 處理中
           </span>
           <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
-            {active} 件{estMin ? ` · 約 ${estMin} 分` : ""}
+            {active + relink} 件{estMin && active > 0 ? ` · 約 ${estMin} 分` : ""}
           </span>
         </div>
         <div className="text-sm font-mono" style={{ color: "var(--ink-3)" }}>
           {processing > 0 && `${processing} 則分析中`}
           {processing > 0 && pending > 0 && " · "}
           {pending > 0 && `${pending} 則排隊`}
+          {active > 0 && relink > 0 && " · "}
+          {relink > 0 && `${relink} 則連結重新驗證中`}
         </div>
       </div>
     </div>

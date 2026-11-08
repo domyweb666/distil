@@ -86,29 +86,19 @@ VERIFY_PROMPT = """\
 
 如果連結只是表面的（例如都是中文、都提到某個常見詞），設 is_meaningful=false。"""
 
+# 2026-11-08：改成只列有意義的候選、單行精簡 JSON、短鍵、30 字說明。舊版每個候選都寫一段
+# 漂亮 JSON，一次驗 10 個候選要吐 ~1800 字、Haiku 走 CLI 要 30～40 秒；輸出砍掉三分之二就快三倍。
+# 解析端（connector.detect_connections）新舊兩種格式都吃。
 BATCH_VERIFY_PROMPT = """\
-你是一個知識連結專家。以下是一則「主筆記」和 {n} 個候選筆記，請逐一分析主筆記與每個候選筆記之間是否存在有意義的深層關聯。
+你是一個知識連結專家。以下是一則「主筆記」和 {n} 個候選筆記，請逐一判斷主筆記與每個候選之間是否存在有意義的深層關聯：底層概念共通、因果關係、類比對照、或跨領域啟發。表面相似（都是中文、都提到某個常見詞）不算。
 
 主筆記：
 {note_a}
 
 {candidates}
 
-對每個候選筆記，判斷是否存在底層的概念共通、因果關係、類比對照、或跨領域啟發（不是表面相似）。
-
-用 JSON 陣列回覆，每個元素對應一個候選（順序與上方相同）：
-[
-  {{
-    "index": 0,
-    "is_meaningful": true/false,
-    "connection_type": "semantic|conceptual|causal|contrasting|analogical",
-    "strength": 0.0-1.0,
-    "explanation": "用一句繁體中文描述這個連結"
-  }},
-  ...
-]
-
-如果連結只是表面的（例如都是中文、都提到某個常見詞），設 is_meaningful=false。"""
+只回傳一行 JSON 陣列，不要 markdown 圍欄、不要任何說明文字。只列「有意義」的候選，一個都沒有就回 []。每個元素格式：
+{"i": 候選編號, "t": "semantic|conceptual|causal|contrasting|analogical", "s": 0.0到1.0的強度, "e": "30字內的繁體中文說明"}"""
 
 # ── Draft ──────────────────────────────────────────────
 

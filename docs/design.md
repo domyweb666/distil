@@ -60,6 +60,7 @@ pending ──(analyzer worker)──> processing ──> linking_pending
 | **Linking** | (connector in `process_note.py` / dedicated) | `status = linking_pending` | 建 Connection、把 note 丟進 cluster，status → `ready` |
 | **Draft** | `tasks/generate_draft.py` | cluster.concept_score 過 threshold | 產生 `DraftVersion`，寫回 cluster |
 | **SuperCluster** | `tasks/supercluster_name.py` + `services/ai/supercluster.py` | 新 / 變動的 cluster | 重算 centroid、併入或新建 SuperCluster |
+| **Relink** | `queue_manager._relink_worker` + `tasks/process_note.process_relink` | `status = ready` 且 `linking_version` 落後 | 刪未驗證邊、召回 0.60 取 10 候選、Haiku 批次驗證，成功才蓋 `linking_version`；額度警戒讓路，重驗沒跑完 Leiden 維護先等 |
 
 另有：
 

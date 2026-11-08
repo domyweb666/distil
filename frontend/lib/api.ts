@@ -74,6 +74,8 @@ export type NoteStats = {
   error: number;
   junk: number;
   duplicate?: number;
+  /** 連結重驗：linking_version 落後、等 relink worker 補跑的筆記數 */
+  relink_pending?: number;
   total: number;
   estimated_seconds: number;
   /** Stage 1 分析並行路數（後端用於折算牆上時間粗估） */

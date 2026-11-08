@@ -359,6 +359,8 @@ function NotesPageContent() {
 
   const busy = (stats?.pending ?? 0) + (stats?.processing ?? 0);
   const failed = stats?.error ?? 0;
+  // 連結規則升版後，背景 relink worker 逐篇重新驗證；只是個安靜的進度指示，不是按鈕
+  const relinking = stats?.relink_pending ?? 0;
   const subtitle = failed > 0
     ? `${total.toLocaleString()} 則，${failed.toLocaleString()} 則分析失敗`
     : busy > 0
@@ -479,6 +481,20 @@ function NotesPageContent() {
             </button>
           )}
         </div>
+        {relinking > 0 && (
+          <span
+            className="inline-flex items-center gap-1.5 font-mono text-xs"
+            style={{ color: "var(--ink-4)" }}
+            title="連結規則更新後，背景逐篇重新驗證筆記之間的連結；跑完之前主題地圖不會重建"
+          >
+            <span
+              className="live-dot"
+              style={{ display: "inline-block", width: 6, height: 6, borderRadius: 999, background: "var(--ink-4)" }}
+              aria-hidden
+            />
+            連結重新驗證中 {relinking.toLocaleString()} 則
+          </span>
+        )}
         <div className="flex-1" />
         {failed > 0 && (
           <button

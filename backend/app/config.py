@@ -200,8 +200,10 @@ class Settings:
 
     @property
     def connection_similarity_threshold(self) -> float:
-        # 預設略提高：候選變少 → Claude 連結驗證次數變少，較省 API
-        return _float_setting("connection_similarity_threshold", 0.65, lo=0.0, hi=1.0)
+        """連結候選召回的向量相似度下限。預設 0.60（2026-11-08 從 0.65 降）：
+        這類短筆記第 6 近鄰相似度中位數只有 0.664，門檻太高會讓 Haiku 驗證器沒候選可判，
+        結果三成一的筆記一條驗證邊都沒有。誤連的把關交給 LLM 驗證，門檻只負責召回。"""
+        return _float_setting("connection_similarity_threshold", 0.60, lo=0.0, hi=1.0)
 
     @property
     def cluster_assignment_threshold(self) -> float:
@@ -218,8 +220,9 @@ class Settings:
 
     @property
     def max_connections_per_note(self) -> int:
-        # 預設 3：降低每筆筆記 Stage2 的 Anthropic 連結驗證呼叫上限（省額度）
-        return _int_setting("max_connections_per_note", 3, lo=1, hi=50)
+        """每篇送驗的候選數。驗證是一篇一次批次呼叫，候選多只多幾百個輸入 token、不多呼叫；
+        預設 10（2026-11-08 從 3 升）。skip 驗證模式下就是每篇最多建幾條純向量邊。"""
+        return _int_setting("max_connections_per_note", 10, lo=1, hi=50)
 
     @property
     def skip_connector_llm_verification(self) -> bool:
@@ -248,6 +251,23 @@ class Settings:
     def connector_keyword_threshold(self) -> float:
         """連結器關鍵字通道的 pg_trgm 相似度下限。太低 → 噪音連結；太高 → 召不回。"""
         return _float_setting("connector_keyword_threshold", 0.12, lo=0.0, hi=1.0)
+
+    @property
+    def relink_enabled(self) -> bool:
+        """連結重驗 worker 開關（預設 True）。connector.LINKING_VERSION 升版後，舊筆記由這個
+        worker 低優先逐篇重驗；只想停它、不停其他背景處理就設 False（最多 30 秒生效）。"""
+        raw = load_config().get("relink_enabled", True)
+        if isinstance(raw, bool):
+            return raw
+        if raw is None:
+            return True
+        return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+    @property
+    def relink_concurrency(self) -> int:
+        """重驗 worker 路數（1～3，啟動時讀一次）。每多一路就多一個 claude.exe 跟你的互動搶額度，
+        機器閒著再開 2～3。"""
+        return _int_setting("relink_concurrency", 1, lo=1, hi=3)
 
     @property
     def processing_paused(self) -> bool:

@@ -67,6 +67,11 @@ async def start():
     # Stage 6 worker: Leiden 自動生成文章（預設關閉，靠筆記頁「自動生成文章」開關）
     asyncio.create_task(_leiden_auto_draft_worker(), name="leiden-auto-draft-0")
 
+    # Stage 7 workers: 連結重驗（linking_version 落後的筆記低優先逐篇補跑；config 可關、可調路數）
+    from app.config import settings as _settings
+    for i in range(_settings.relink_concurrency):
+        asyncio.create_task(_relink_worker(i), name=f"relink-worker-{i}")
+
     logger.info(
         "Queue manager started (%d analysis workers, %d linking workers, 1 draft worker, 1 supercluster worker)",
         ANALYSIS_CONCURRENCY, _LINKING_CONCURRENCY
@@ -101,7 +106,9 @@ async def _leiden_maintenance_worker():
         await asyncio.sleep(120)  # 讓開機安頓、analyzer 先消化一點佇列
         if settings.leiden_auto_maintain_hours > 0 and not settings.processing_paused:
             unassigned = await _count_unassigned_ready_notes()
-            if unassigned > 0:
+            if unassigned > 0 and await _relink_in_progress():
+                logger.info("Leiden 啟動維護先跳過：連結還在重新驗證，等它跑完再重建地圖")
+            elif unassigned > 0:
                 logger.info("Leiden 啟動維護：%d 則 ready 筆記還沒進地圖，開始重建", unassigned)
                 from app.services.ai.leiden_maintain import run_maintenance
                 await run_maintenance()
@@ -117,6 +124,10 @@ async def _leiden_maintenance_worker():
             continue
         await asyncio.sleep(hours * 3600)
         try:
+            # 連結重驗還沒跑完就不重建：半驗證的圖切出來的地圖只是過渡態，每小時回來看一次
+            while await _relink_in_progress():
+                logger.info("Leiden 週期維護等待：連結還在重新驗證")
+                await asyncio.sleep(3600)
             from app.services.ai.leiden_maintain import run_maintenance
             await run_maintenance()
         except Exception as exc:
@@ -541,6 +552,194 @@ async def _pick_one_unlinked() -> str | None:
         if not row:
             return None
         return str(row[0])
+
+
+# ──────────────────────────────────────────────
+# Stage 7: Relink Workers（連結重驗）
+# ──────────────────────────────────────────────
+
+_RELINK_START_DELAY = 90       # 開機先讓 Stage 1 / 2 安頓
+_RELINK_POLL = 30              # 沒事做時的輪詢間隔
+_RELINK_PAUSE = 2.0            # 每則之間停一下，讓路給使用者互動用的 Claude Code
+_RELINK_BATCH = 20             # 一次挑幾則（挑選要算驗證邊數，別每則都算一次）
+_RELINK_MAX_FAILURES = 3       # 同一則連續失敗幾次就蓋戳跳過，免得一篇壞筆記卡住整列
+_RELINK_YIELD_MESSAGE = "Claude 額度接近上限，連結重驗先讓路（額度重置後自動續跑）"
+
+_relink_claimed: set[str] = set()          # 多路 worker 時避免兩路撿到同一則
+_relink_failures: dict[str, int] = {}
+_relink_status: dict = {
+    "running": False,
+    "done_session": 0,
+    "failed_session": 0,
+    "last_note_id": None,
+    "last_error": None,
+    "cooldown_until": None,
+}
+
+
+def get_relink_status() -> dict:
+    """relink worker 即時心跳（純記憶體，重啟歸零）。待重驗數另由 /notes/stats 查 DB。"""
+    return dict(_relink_status)
+
+
+def classify_relink_failure(exc: BaseException) -> str:
+    """一次重驗失敗該怎麼處置：
+    usage   = 撞額度上限 → 整列冷卻（照草稿那套）
+    garbage = LLM 回了解析不了的東西 → 算這一篇的，連續三次才蓋戳跳過
+    other   = 401、CLI 起不來、逾時等全域問題 → 交給 analysis_circuit 熔斷，這篇不計、不蓋戳
+    教訓（2026-11-08）：第一版把所有失敗都算在該篇頭上，shell 沒 token 時三次 401 就把筆記蓋成「已重驗」。"""
+    from app.workers.tasks.leiden_draft import _is_usage_limit_error
+    if _is_usage_limit_error(exc):
+        return "usage"
+    if "不是 JSON 陣列" in str(exc):
+        return "garbage"
+    return "other"
+
+
+async def _relink_pending_count() -> int:
+    """linking_version 落後的 ready 筆記數。"""
+    from sqlalchemy import text
+    from app.db.session import AsyncSessionLocal
+    from app.services.ai.connector import LINKING_VERSION
+    async with AsyncSessionLocal() as db:
+        return int((await db.execute(text(
+            "SELECT COUNT(*) FROM notes WHERE status = 'ready' AND embedding IS NOT NULL "
+            "AND COALESCE(linking_version, 0) < :v"
+        ), {"v": LINKING_VERSION})).scalar() or 0)
+
+
+async def _relink_in_progress() -> bool:
+    """重驗開著且還有筆記沒跑完 → Leiden 維護先讓路（半驗證的圖切出來的地圖只是過渡態）。"""
+    from app.config import settings
+    if not settings.relink_enabled:
+        return False
+    return await _relink_pending_count() > 0
+
+
+async def _pick_relink_batch(limit: int = _RELINK_BATCH) -> list[str]:
+    """挑一批待重驗的筆記：驗證邊最少的先（零驗證邊的最需要），再按建立時間。"""
+    from sqlalchemy import text
+    from app.db.session import AsyncSessionLocal
+    from app.services.ai.connector import LINKING_VERSION
+    async with AsyncSessionLocal() as db:
+        rows = (await db.execute(text("""
+            SELECT n.id FROM notes n
+            WHERE n.status = 'ready' AND n.embedding IS NOT NULL
+              AND COALESCE(n.linking_version, 0) < :v
+            ORDER BY (
+                (SELECT COUNT(*) FROM connections c
+                  WHERE c.source_note_id = n.id AND substr(c.explanation, 1, 1) != '（')
+              + (SELECT COUNT(*) FROM connections c
+                  WHERE c.target_note_id = n.id AND substr(c.explanation, 1, 1) != '（')
+            ) ASC, n.created_at ASC
+            LIMIT :lim
+        """), {"v": LINKING_VERSION, "lim": limit + len(_relink_claimed)})).all()
+    return [str(r[0]) for r in rows if str(r[0]) not in _relink_claimed]
+
+
+async def _stamp_relink_version(note_id: str) -> None:
+    from sqlalchemy import text
+    from app.db.session import AsyncSessionLocal
+    from app.services.ai.connector import LINKING_VERSION
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("UPDATE notes SET linking_version = :v WHERE id = :nid"),
+                         {"v": LINKING_VERSION, "nid": note_id})
+        await db.commit()
+
+
+async def _relink_worker(worker_id: int):
+    """Stage 7：把 linking_version 落後的 ready 筆記逐篇重跑連結（reverify）。
+
+    低優先：開機延遲起跑、每則之間停 _RELINK_PAUSE、額度警戒時讓路、processing_paused /
+    relink_enabled=False 時閒置。撞額度上限照草稿那套冷卻；單則連續失敗 _RELINK_MAX_FAILURES
+    次就蓋戳跳過並記在心跳 last_error。"""
+    from app.config import settings, ai_backend_available
+    from app.services.ai.claude_code_client import get_rate_limit_snapshot
+    from app.workers.tasks.leiden_draft import _is_usage_limit_error
+
+    await asyncio.sleep(_RELINK_START_DELAY)
+    try:
+        logger.info("Relink worker %d: started, %d notes pending", worker_id, await _relink_pending_count())
+    except Exception:
+        pass
+
+    batch: list[str] = []
+    while True:
+        try:
+            if _processing_paused() or not settings.relink_enabled or not ai_backend_available():
+                _relink_status["running"] = False
+                await asyncio.sleep(_RELINK_POLL)
+                continue
+            if analysis_circuit.is_open():
+                # 分析線的熔斷同一顆：401 / 模型不存在 / 429 這類全域錯誤，等它自己恢復
+                _relink_status["running"] = False
+                await asyncio.sleep(min(60.0, max(5.0, analysis_circuit.seconds_remaining() or 5.0)))
+                continue
+            if (not settings.skip_connector_llm_verification
+                    and settings.draft_pause_on_usage_warning
+                    and _usage_guard_active(get_rate_limit_snapshot(), time.time())):
+                _relink_status["running"] = False
+                _relink_status["last_error"] = _RELINK_YIELD_MESSAGE
+                await asyncio.sleep(60)
+                continue
+            if _relink_status.get("last_error") == _RELINK_YIELD_MESSAGE:
+                _relink_status["last_error"] = None
+
+            if not batch:
+                batch = await _pick_relink_batch()
+                if not batch:
+                    _relink_status["running"] = False
+                    await asyncio.sleep(_RELINK_POLL)
+                    continue
+            nid = batch.pop(0)
+            if nid in _relink_claimed:
+                continue
+            _relink_claimed.add(nid)
+            _relink_status["running"] = True
+            _relink_status["last_note_id"] = nid
+            try:
+                from app.workers.tasks.process_note import process_relink
+                await process_relink(nid)
+                _relink_status["done_session"] += 1
+                _relink_failures.pop(nid, None)
+                analysis_circuit.record_success()
+            except Exception as exc:
+                kind = classify_relink_failure(exc)
+                if kind == "usage":
+                    cooldown = _usage_cooldown_seconds(get_rate_limit_snapshot(), time.time())
+                    _relink_status["last_error"] = f"Claude 額度達上限，連結重驗冷卻 {cooldown // 60} 分鐘"
+                    _relink_status["cooldown_until"] = _iso_from_now(cooldown)
+                    _relink_status["running"] = False
+                    batch.clear()
+                    logger.warning("Relink worker %d: 用量達上限，冷卻 %d 分鐘", worker_id, cooldown // 60)
+                    await asyncio.sleep(cooldown)
+                    _relink_status["cooldown_until"] = None
+                elif kind == "garbage":
+                    n = _relink_failures.get(nid, 0) + 1
+                    _relink_failures[nid] = n
+                    _relink_status["failed_session"] += 1
+                    _relink_status["last_error"] = f"{nid[:8]}: {exc}"[:300]
+                    logger.error("Relink worker %d: note %s 回覆解析失敗第 %d 次: %s", worker_id, nid[:8], n, exc)
+                    if n >= _RELINK_MAX_FAILURES:
+                        await _stamp_relink_version(nid)
+                        _relink_failures.pop(nid, None)
+                        logger.warning("Relink worker %d: note %s 連續 %d 次解析失敗，蓋版本戳跳過",
+                                       worker_id, nid[:8], n)
+                    await asyncio.sleep(10)
+                else:
+                    # 全域問題（401 / CLI 掛掉 / 逾時）：這篇不計、不蓋戳，交給熔斷器決定停多久
+                    analysis_circuit.record_failure(exc)
+                    _relink_status["failed_session"] += 1
+                    _relink_status["last_error"] = f"{exc}"[:300]
+                    logger.error("Relink worker %d: note %s 失敗（全域，稍後重試）: %s", worker_id, nid[:8], exc)
+                    batch.clear()
+                    await asyncio.sleep(30)
+            finally:
+                _relink_claimed.discard(nid)
+            await asyncio.sleep(_RELINK_PAUSE)
+        except Exception as exc:
+            logger.error("Relink worker %d error: %s", worker_id, exc)
+            await asyncio.sleep(10)
 
 
 # ──────────────────────────────────────────────

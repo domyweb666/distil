@@ -130,6 +130,24 @@ def _record_llm_tokens(token_stats: dict | None, result_msg: Any) -> None:
         token_stats["proxy"] = token_stats.get("proxy", 0) + 1
 
 
+def _agent_options(
+    system: str | None,
+    model: str | None,
+    max_thinking_tokens: int | None = None,
+) -> ClaudeAgentOptions:
+    """run_once / run_stream 共用的 SDK 選項：關掉所有工具、固定回合上限；
+    max_thinking_tokens 有給才傳（None 維持 CLI 預設行為）。"""
+    kwargs: dict = dict(
+        system_prompt=system,
+        model=model,
+        allowed_tools=[],   # disable all agentic tool use
+        max_turns=_MAX_TURNS,
+    )
+    if max_thinking_tokens is not None:
+        kwargs["max_thinking_tokens"] = int(max_thinking_tokens)
+    return ClaudeAgentOptions(**kwargs)
+
+
 async def run_once(
     prompt: str,
     *,
@@ -139,12 +157,17 @@ async def run_once(
     token_stats: dict | None = None,
     tier: str | None = None,
     timeout_seconds: float | None = None,
+    max_thinking_tokens: int | None = None,
 ) -> str:
     """
     One-shot Claude query via Agent SDK. Returns complete response text.
     Used by: analyzer.py, connector.py, draft_generator.py
 
     `tier`（low/mid/high）僅在 api 模式進階時決定用哪一檔自訂模型；Claude Code 模式忽略。
+    `max_thinking_tokens`：Claude Code 模式的 extended thinking 預算，0 = 關掉。CLI 預設會開
+    thinking，一次「判 10 對筆記有沒有關聯」的小任務實測吐 8,600 個 thinking token、70 秒；
+    關掉變 200 token、4 秒（2026-11-08）。結構化小任務（連結驗證、分類）請傳 0；
+    寫文章這類要品質的留 None（跟 CLI 預設一樣）。api / codex 模式忽略此參數。
 
     Raises exceptions on SDK failure — callers should catch and fall back.
     """
@@ -167,12 +190,7 @@ async def run_once(
             # Keep the existing public exception contract used by workers.
             raise ClaudeUsageLimitError(f"Codex 用量已達上限：{exc}") from exc
 
-    opts = ClaudeAgentOptions(
-        system_prompt=system,
-        model=model,
-        allowed_tools=[],   # disable all agentic tool use
-        max_turns=_MAX_TURNS,
-    )
+    opts = _agent_options(system, model, max_thinking_tokens)
     # 逾時：用 anyio.move_on_after（在當前 task 內裝 cancel scope，靠 anyio 原生取消），
     # 不用 asyncio.wait_for——後者把 query() 丟到另一個 task 再取消，會破壞 claude-agent-sdk
     # (anyio) 的 cancel scope / task group，當場 deadlock（2026-07-06 卡死真因，見 lessons）。

@@ -47,6 +47,9 @@ class Note(Base):
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # 近重複合併：status='duplicate' 時指向留下的那篇。不砍 row、保留 embedding，還原只要改回 status。
     duplicate_of: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # 連結規則版本戳（services/ai/connector.LINKING_VERSION）。NULL 或落後 = 還沒用現行規則連過，
+    # relink worker 會低優先補跑；Stage 2 連結成功才蓋。
+    linking_version: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # Embedding stored via pgvector
     embedding: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
     concept_count: Mapped[int] = mapped_column(Integer, default=0)

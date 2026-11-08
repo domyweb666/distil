@@ -12,10 +12,10 @@
 | `article_threshold` | `10` | cluster.concept_score 達此值觸發 draft | draft 更少更精緻、省 Sonnet | draft 更頻繁、可能在概念不成熟時就產草稿 |
 | `min_cluster_notes_for_draft` | `2` | 單 cluster 最少要幾篇 note 才能 draft | 避免「一篇即成文」、要求多視角 | 允許單篇也 draft（debug 時可用） |
 | `analysis_min_notes` | `12` | 缺漏/矛盾分析的 note 下限（比文章高，見 §1.2） | 分析更少更有料 | 更容易硬湊出稀薄的缺漏/矛盾 |
-| `connection_similarity_threshold` | `0.65` | 候選 Connection 的向量相似度下限 | 候選變少 → Claude 驗證次數↓、省 API；可能漏連 | 候選變多 → API 燒得兇、誤連率↑ |
+| `connection_similarity_threshold` | `0.60`（2026-11-08 從 0.65 降） | 連結候選召回的向量相似度下限；誤連把關交給 LLM 驗證，門檻只管召回 | 候選變少、驗證器沒東西判（0.72 時三成一筆記零驗證邊） | 候選變多、每次驗證多幾百 token |
 | `cluster_assignment_threshold` | `0.65` | note 被指派到既有 cluster 的 cosine 下限 | cluster 更純、note 容易孤立 | cluster 更雜、centroid 會漂移 |
 | `supercluster_similarity_threshold` | `0.55`（clamp 0.30–0.95）| cluster centroid 併入既有 SuperCluster 的下限 | SuperCluster 更多、粒度更細 | SuperCluster 更少、領域更寬 |
-| `max_connections_per_note` | `3` | 每篇 note 最多幾條 Connection | 每篇 Stage2 最多呼叫 N 次 Claude 驗證 | 驗證次數↓、圖會變稀疏 |
+| `max_connections_per_note` | `10`（2026-11-08 從 3 升） | 每篇送驗的候選數；驗證是一篇一次批次呼叫，候選多只多輸入 token、不多呼叫 | 邊更多、prompt 更長 | 圖變稀疏 |
 | `draft_small_cluster_threshold` | `10` | note 數 < 此值的 cluster，draft 改用 Haiku | Haiku 使用面擴大、更省錢、品質略降 | Sonnet 使用面擴大、更貴但品質更穩 |
 | `draft_debounce_minutes` | `10` | 同 cluster 上次產 draft 後多久才允許再產 | 更少重複 draft、等更久才有新版 | 更頻繁、耗 API |
 
@@ -161,6 +161,28 @@ Supercluster worker（30 分鐘一輪）每輪先自動命名一批未命名叢�
 
 舊版是全域三階段（分析要等 221 個配對的文章「全部」追平才開始），
 資源配比想調就動兩個 batch 旋鈕。smoke test 在 `tests/test_auto_generation_interleave.py`。
+
+### extended thinking 是隱形的額度與時間黑洞（2026-11-08 實測）
+
+Claude Code CLI 對每次 `run_once` 預設開 extended thinking。一次「判 10 對筆記有沒有關聯」的小任務：
+
+| | 耗時 | output tokens（含 thinking） |
+| --- | --- | --- |
+| CLI 預設（thinking 開） | 70 秒 | 8,654 |
+| `max_thinking_tokens=0` | 3.9 秒 | 207 |
+
+判斷結果看不出差別。`run_once` 現在接 `max_thinking_tokens`，連結驗證傳 0。analyzer（標題摘要標籤）、
+Leiden 命名這類結構化小任務很可能也適用，還沒改（量過再改，一次一個）。寫文章的草稿生成留預設。
+
+### 連結重驗（relink worker，2026-11-08 新增）
+
+| 旋鈕 | 預設 | 說明 |
+| --- | --- | --- |
+| `relink_enabled` | `true` | 重驗 worker 開關。`connector.LINKING_VERSION` 升版後，`linking_version` 落後的 ready 筆記由它低優先逐篇重跑連結器（reverify：先刪該篇未驗證的邊，驗證過的留著）。只想停它、不停其他背景處理就設 false，30 秒內生效 |
+| `relink_concurrency` | `1`（1～3） | worker 路數，啟動時讀一次。每多一路多一個 claude.exe 跟互動搶額度 |
+| `LINKING_VERSION` | `2`（常數，`services/ai/connector.py`） | 連結規則版本。改了召回或驗證規則就 +1，全庫自己慢慢重驗；不要為了「重跑一次」去改它，用 `scripts/relink_kickoff.py --reset` |
+
+讓路：`draft_pause_on_usage_warning` 同一套判準（警戒且 utilization ≥ 0.8 就停）、`processing_paused` 一樣停；撞額度上限照草稿冷卻。單則連續失敗 3 次蓋戳跳過，心跳 `last_error` 看得到。重驗沒跑完時 Leiden 維護（啟動與週期）都先等，免得半驗證的圖切出過渡態地圖。
 
 ### 近重複合併門檻（2026-11-08 新增，常數在 `services/dedup.py`）
 

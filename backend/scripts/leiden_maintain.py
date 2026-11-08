@@ -1,7 +1,8 @@
 """
 Plan B 階段 3b runner：手動跑一次 Leiden 維護。
 
-= 回補孤兒邊 → 重建 Leiden 平行層 → 命名新社群（沿用舊名，通常只命名少數新領域）。
+= 重建 Leiden 平行層 → 命名新社群（沿用舊名，通常只命名少數新領域）。
+孤兒補邊已改由 relink worker 走連結器（有驗證），這裡不再補純向量邊（2026-11-08）。
 
 跑法（從 backend 目錄）：
     .venv/Scripts/python -X utf8 scripts/leiden_maintain.py
