@@ -1,8 +1,8 @@
-# Handoff：連結層重做——第 1 步去重（2,113 則）已 commit、第 2 步連結器重寫＋relink worker 上線跑中（未 commit）
+# Handoff：連結層重做——第 1 步去重（2,113 則）、第 2 步連結器重寫＋relink worker 都已 commit，全庫重驗背景跑中
 
 > 產出時間：2026-11-08 10:14
 > 接續上一份（2026-11-02 02:21）：.vibe/handoff/archive/2026-11-02-0221.md
-> 分支 master。最後 commit e6c6b73（第 1 步），其前 72ff6b4 是動工前備份點。**工作區有 23 個檔案未 commit（第 2 步全部），多米還沒決定要不要 commit。**
+> 分支 master。最後 commit d65bb27（第 2 步＋這份 handoff），其前 e6c6b73（第 1 步）、72ff6b4（動工前備份點）。工作區乾淨，沒有 push。
 > 後端 dev server（run_dev.py, reload）由這個會話的 preview 開著在跑重驗；frontend dev server 也開著。會話一關它們就停，重驗進度存在 DB 裡不會丟。
 
 ## ✅ 這次完成了什麼
@@ -16,7 +16,6 @@
 
 ## 🚧 還沒做完 / 待決定
 
-- **第 2 步 commit**：多米上一題還沒答（wrap-up 問了「要把第 2 步 commit 起來嗎」）。23 個檔案見 `git status`。建議訊息前綴 `feat(relink):`。
 - **全庫重驗跑中**：看進度用 `curl http://127.0.0.1:8000/api/v1/notes/stats` 的 `relink_pending`，或 SQL `select count(*) from notes where linking_version = 2`。後端沒開就不會動（dev server 或桌面 app 都行）。
 - **第 3 步還沒做**（等重驗跑完再做）：`leiden_rebuild.persist_rebuild` 改暖啟動（`leidenalg.find_partition(..., initial_membership=上一版 leiden_assignments)`）、用 `scripts/leiden_resolution_scan.py` 重掃 resolution（子題中位數目標 20～40 則）、邊權重加標籤 Jaccard。然後驗收照報告「做完怎麼驗」：零驗證邊筆記（原 4,128）、度數 ≤2 比例（原 38%）、fallback 歸戶（原 24%）、換種子 ARI（原 0.722）、住巨型子題比例（原 83%）、抽 30 條 0.60～0.70 帶新邊人眼看。
 - **卡 task_c1599e1a**（多米未決）：analyzer 與 Leiden 命名也關掉 extended thinking，先量再改。CLI 預設 thinking 讓一次小任務燒 8,654 token、70 秒；關掉 207 token、3.9 秒。
@@ -49,7 +48,7 @@
 
 ## ⏭️ 下一步從哪繼續
 
-1. `git status --short`；若多米要 commit 第 2 步：`git add -A && git commit`（訊息照 e6c6b73 的風格，前綴 `feat(relink):`，結尾 Co-Authored-By 行）。
+1. `git status --short`、`git log --oneline -4`：應該是乾淨的，最後 d65bb27。
 2. 確認重驗在跑：後端開著、`relink_pending` 在掉。沒開就 `cd backend && .venv/Scripts/python -X utf8 run_dev.py`（或 start-ai-note.bat）。想加速改 config `relink_concurrency: 2`（啟動時讀一次）。
 3. `relink_pending` 歸零後：跑 `scripts/leiden_maintain.py` 讓地圖重算，再照報告「做完怎麼驗」量一次基準線比對（實驗腳本在舊會話 scratchpad 已不在，方法寫在報告附錄，要重跑就照附錄移植到 `backend/scripts/`）。
 4. 第 3 步：暖啟動＋重掃 resolution＋標籤權重，動工前照專案規矩先給計畫、先 backup commit、先跑測試。
