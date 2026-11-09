@@ -54,6 +54,12 @@
 - `docs/tuning.md`（Leiden 分群參數節）、`docs/design.md`（6.1 維護）
 - 重驗相關仍是：`connector.py`、`queue_manager.py`（`_relink_worker`）、`scripts/relink_kickoff.py`
 
+## ⏸️ 2026-11-09 08:35 現況
+
+- 重驗 7,977 / 11,276（71%），剩 3,299 則。11/09 04:09 起停住：Claude 七天額度到 80% 警戒（allowed_warning, seven_day），`draft_pause_on_usage_warning` 讓路，照設計不是故障。額度 11/14 14:00 重置後自動續跑；後端 bat 視窗要開著。
+- 讓路判準看的是後端最後一次 LLM 呼叫的額度快照，重驗停了就不會再更新，所以重置前不會自己恢復。
+- 要提早跑完只能暫時把 config `draft_pause_on_usage_warning` 設 false（同時影響自動生成草稿），代價是可能撞到七天上限、互動用的 Claude Code 也一起被鎖到 11/14。多米未決。
+
 ## ⏭️ 下一步從哪繼續
 
 1. 看重驗：`curl http://127.0.0.1:8000/api/v1/notes/stats` 的 `relink_pending`，或 SQL `select count(*) from notes where linking_version = 2`（目標 11,276）。後端沒開就 `cd backend && .venv/Scripts/python -X utf8 run_dev.py`。
