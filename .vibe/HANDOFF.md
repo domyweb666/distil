@@ -58,7 +58,9 @@
 
 - 重驗 7,977 / 11,276（71%），剩 3,299 則。11/09 04:09 起停住：Claude 七天額度到 80% 警戒（allowed_warning, seven_day），`draft_pause_on_usage_warning` 讓路，照設計不是故障。額度 11/14 14:00 重置後自動續跑；後端 bat 視窗要開著。
 - 讓路判準看的是後端最後一次 LLM 呼叫的額度快照，重驗停了就不會再更新，所以重置前不會自己恢復。
-- 要提早跑完只能暫時把 config `draft_pause_on_usage_warning` 設 false（同時影響自動生成草稿），代價是可能撞到七天上限、互動用的 Claude Code 也一起被鎖到 11/14。多米未決。
+- **08:53 多米決定硬跑完**：config 加 `draft_pause_on_usage_warning: false`（備份 `~/.ainote/config.json.bak-forcerelink-20261109-085334`），08:54 重驗恢復，當時額度 81%。自動生成文章、舊叢集草稿、自動命名都是關的，燒額度的只有重驗。
+- 收尾程式 `~/.ainote/tools/restore_usage_guard.py`（「AI NOTE - restore usage guard after relink」視窗，經 explorer 啟動）每 5 分鐘查一次，重驗歸零或到 11/14 14:00 就把那個 key 拿掉（回預設 true）並結束，log 在同資料夾 `restore_usage_guard.log`。視窗被關掉就要手動把 key 拿掉。收尾完 `~/.ainote/tools/` 可刪。
+- 風險：撞到七天上限的話，互動用的 Claude Code 也會被鎖到 11/14 14:00；重驗那時會自己冷卻，不會報錯。
 
 ## ⏭️ 下一步從哪繼續
 
