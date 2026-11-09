@@ -171,8 +171,21 @@ Claude Code CLI 對每次 `run_once` 預設開 extended thinking。一次「判 
 | CLI 預設（thinking 開） | 70 秒 | 8,654 |
 | `max_thinking_tokens=0` | 3.9 秒 | 207 |
 
-判斷結果看不出差別。`run_once` 現在接 `max_thinking_tokens`，連結驗證傳 0。analyzer（標題摘要標籤）、
-Leiden 命名這類結構化小任務很可能也適用，還沒改（量過再改，一次一個）。寫文章的草稿生成留預設。
+判斷結果看不出差別。`run_once` 現在接 `max_thinking_tokens`，連結驗證傳 0。寫文章的草稿生成留預設。
+
+2026-11-09 analyzer 與 Leiden 命名也量過、也關了（同樣樣本開／關各跑一次）：
+
+| 呼叫 | 模型 | thinking 開 | `max_thinking_tokens=0` |
+| --- | --- | --- | --- |
+| 命名（`leiden_name._name_one`） | Haiku | 9～22 秒、588～1,984 token | 2～3 秒、10～18 token |
+| 撞名重命名（`_rename_group`） | Sonnet | 33～71 秒、2,035～4,670 token | 5～6 秒、57～63 token |
+| 筆記分析（`analyzer.analyze_note`） | Haiku | 17～40 秒、1,680～4,186 token | 4～5 秒、198～236 token |
+
+品質：分析的標題、標籤、摘要相當，`concept_count` 少一兩個（只餵舊質心路徑）。撞名重命名名字一樣好、甚至更具體。
+命名關掉後 5 個樣本有 1 個只描述了一兩則筆記、1 個名字後面多了換行＋零寬字元；提示詞加「概括多數筆記共同的主題」、
+回覆一律過 `_clean_name`（取第一行、去零寬字元與引號、轉 zh-tw）後，同樣樣本各跑兩次都正常。
+順帶：名字原本用 zhconv `zh-hant`，會寫成「社羣」「峯終定律」，改 `zh-tw`；既有 13 個名字已就地修正
+（舊名備份 `~/.ainote/data/leiden-names-zhtw.bak-*.json`）。
 
 ### 連結重驗（relink worker，2026-11-08 新增）
 

@@ -28,12 +28,15 @@ async def analyze_note(text: str, token_stats: dict | None = None) -> dict:
         # 2000 字對 title/summary/tag 任務已夠；比 3000 省約 1/3 輸入 token
         prompt = ANALYSIS_PROMPT.replace("{text}", text[:2000])
         logger.info("[analyze_note] Calling Claude via Agent SDK...")
+        # 關 extended thinking（2026-11-09 實測）：一則從 17～40 秒、1,700～4,200 token 變
+        # 4～5 秒、約 220 token，標題／標籤／摘要品質相當；concept_count 略低一兩個（只餵舊質心路徑）。
         raw = await run_once(
             prompt,
             model=settings.analyzer_model,
             tier="low",
             max_tokens=2048,
             token_stats=token_stats,
+            max_thinking_tokens=0,
         )
         raw = raw.strip()
         logger.info(f"[analyze_note] Claude responded: {raw[:120]}")

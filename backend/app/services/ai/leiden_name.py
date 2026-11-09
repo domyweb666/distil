@@ -12,6 +12,11 @@ Plan B 階段 3a：Leiden 領域 / 子題自動命名。
   2. 命名完自動跑 dedupe_names()：每群獨立命名（Haiku 看不到隔壁）必然偶發
      撞名，撞名群整批丟給 draft_model（Sonnet）對比重命名，逼出有區別的名字。
 
+兩種呼叫都關 extended thinking（max_thinking_tokens=0，2026-11-09 實測）：命名一次
+從 9～22 秒、約 1,300 token 變 2～3 秒、約 15 token；撞名重命名從 33～71 秒、2,000～4,700 token
+變 5～6 秒、約 60 token，名字品質相當。關掉後 Haiku 偶爾只描述一兩則筆記、偶爾在名字後面吐
+換行＋零寬字元，所以提示詞要求「概括多數筆記共同的主題」、回覆一律過 _clean_name。
+
 只動 leiden_communities.name 一欄；不碰 assignment、不碰舊 cluster / draft。
 """
 import asyncio
@@ -40,6 +45,29 @@ def _sem() -> asyncio.Semaphore:
     return _NAME_SEM
 
 
+_ZERO_WIDTH = re.compile(r"[​-‏⁠﻿]")
+_NAME_STRIP = " \t「」『』\"'*#：:"
+
+
+def _clean_name(raw: str | None) -> str:
+    """LLM 回的名字只取第一個非空行，去零寬字元、引號與 markdown 符號，轉台灣繁體。
+
+    用 zh-tw 不用 zh-hant：zh-hant 會把「群」「峰」「吃」寫成「羣」「峯」「喫」，台灣不這樣寫。"""
+    t = _ZERO_WIDTH.sub("", raw or "")
+    line = next((ln.strip() for ln in t.splitlines() if ln.strip()), "")
+    return zhconv.convert(line.strip(_NAME_STRIP), "zh-tw")[:100]
+
+
+def _name_prompt(level: str, lines: list[str]) -> str:
+    kind = "領域（較大的主題範疇）" if level == "domain" else "子題（領域底下的細分主題）"
+    return (
+        f"以下是同一{kind}的筆記摘要，請用 4–8 個繁體中文字（台灣用字）為此群命名。"
+        "名稱要概括多數筆記共同的主題，不要只描述其中一兩則。"
+        "只回傳名稱一行，不加任何說明。禁止使用簡體字，若素材含簡體請轉為繁體再命名：\n\n"
+        + "\n".join(lines)
+    )
+
+
 def _parse_numbered_names(raw: str) -> dict[int, str]:
     """解析 LLM 回的 {"編號": "名稱"} 配對。
 
@@ -47,7 +75,7 @@ def _parse_numbered_names(raw: str) -> dict[int, str]:
     有時夾雜說明文字），裸 json.loads 會 Extra data 爆掉；
     直接 regex 抓數字鍵配對最穩。"""
     pairs = re.findall(r'"?(\d+)"?\s*:\s*"([^"]+)"', raw or "")
-    return {int(k): zhconv.convert(v.strip(), "zh-hant")[:100] for k, v in pairs}
+    return {int(k): _clean_name(v) for k, v in pairs}
 
 
 async def _sample_lines(db, level: str, idx: int,
@@ -89,14 +117,9 @@ async def _name_one(level: str, idx: int, domain_idx: int | None = None) -> None
                 if not lines:
                     return
 
-                kind = "領域（較大的主題範疇）" if level == "domain" else "子題（領域底下的細分主題）"
-                prompt = (
-                    f"以下是同一{kind}的筆記摘要，請用 4–8 個繁體中文字（台灣用字）為此群命名，"
-                    "只回傳名稱，不加任何說明。禁止使用簡體字，若素材含簡體請轉為繁體再命名：\n\n"
-                    + "\n".join(lines)
-                )
-                raw = await run_once(prompt, model=settings.analyzer_model, max_tokens=32)
-                name = zhconv.convert((raw or "").strip(), "zh-hant")[:100]
+                raw = await run_once(_name_prompt(level, lines), model=settings.analyzer_model,
+                                     max_tokens=32, max_thinking_tokens=0)
+                name = _clean_name(raw)
                 if not name:
                     return
                 params = {"nm": name, "lv": level, "idx": idx}
@@ -128,7 +151,7 @@ async def _rename_group(level: str, old_name: str, members: list[dict]) -> dict[
         + "\n\n".join(blocks)
     )
     raw = await run_once(prompt, model=settings.draft_model,
-                         max_tokens=max(300, 40 * len(members)))
+                         max_tokens=max(300, 40 * len(members)), max_thinking_tokens=0)
     parsed = _parse_numbered_names(raw)
     # 只留：序位有效、名字非空、群內不互撞（撞的留舊名，下輪維護再重試）
     out: dict[int, str] = {}
