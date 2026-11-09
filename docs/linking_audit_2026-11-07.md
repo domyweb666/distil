@@ -373,6 +373,16 @@ resolution 重掃（圖已變成 6.4 萬條邊，領域固定 1.0、標籤權重
 
 剩下第 4 步清理（舊質心路徑、一次性 script）與卡 task_c1599e1a（命名、analyzer 關 extended thinking；這次命名＋重命名約 580 次呼叫都還開著）。
 
+### 收尾：命名／分析關 thinking、第 4 步清理（2026-11-09 晚）
+
+- 命名、撞名重命名、analyzer 都傳 `max_thinking_tokens=0`，先量後改（commit cd5377f，數字在 tuning.md）。
+- 第 4 步（還原點 499df8b）：舊質心歸群在 `legacy_draft_auto_trigger` 關著時跳過，`threshold.py` 先留；
+  刪 `backfill_relink.py`（純向量補邊，留著會被誤用塞回假連結）等 5 支一次性腳本與死元件 `QueueStrip.tsx`；
+  `leiden_maintain.backfill_orphan_edges` 第 2 步時已拿掉。維護現在只剩一條路：relink worker 補驗證邊 → 暖啟動重建 → 命名。
+- 清舊 worktree 時 git 順著 node_modules junction 刪掉主專案前端 71 個套件，已 `npm ci` 修復，教訓進 lessons_learned。
+
+連結層重做到此四步全部完成；只剩多米對 `docs/linking_metrics_2026-11-09.md` 30 條抽樣的人眼判定。
+
 ## 附：實驗方法
 
 兩支腳本都只讀 DB、不呼叫 LLM，放在 session scratchpad（`knn_leiden_experiment.py`、`experiment2.py`）。做的事：

@@ -1,9 +1,9 @@
-# Handoff：連結層重做三步全部完成（11/09 19:28 地圖重建），剩人眼判定與第 4 步清理
+# Handoff：連結層重做四步全部完成（11/09），剩 30 條人眼判定
 
 > 產出時間：2026-11-09 19:45
 > 接續上一份：.vibe/handoff/archive/2026-11-08-1040-step3.md（第 3 步程式＋重驗過程）
 > 分支 master，沒有 push。
-> 後端：bat 開的獨立視窗「AI NOTE - Backend」（19:3x 重開，用 `~/.ainote/tools/start-backend.bat` 只開後端）；前端是 11/08 13:51 bat 開的視窗，一直活著。都不綁 Claude 會話。
+> 前後端：清理後用 `start-ai-note.bat`（經 explorer）重開的兩個獨立視窗，不綁 Claude 會話。只重開後端可用 `~/.ainote/tools/start-backend.bat`。
 
 ## ✅ 這次完成了什麼
 
@@ -20,7 +20,12 @@
 - ~~卡 task_c1599e1a~~ **已做（11/09 晚）**：analyzer、Leiden 命名、撞名重命名都傳 `max_thinking_tokens=0`，先量後改，快 5～10 倍、token 少 20～90 倍，品質相當（數字在 tuning.md）。命名提示詞加「概括多數筆記共同的主題」＋`_clean_name`；名字轉繁體改 `zh-tw`，既有 13 個「社羣／峯」名字已修。測試 308→314。後端已重開載入新程式。
 - 量測時看到有子題裡裝著一堆沒標題、只有 mp.weixin 連結的筆記（例：原名「創意決策與表達系統」那群），這類筆記品質低，之後可考慮當 junk 處理，未動。
 - 七天額度：重建前 94%，重建後後端剛重啟、快照歸零看不到；11/14 14:00 重置。
-- 第 4 步清理未動：舊質心叢集 `threshold.py` 從 ingest 拿掉、`backfill_relink.py` 等一次性 script、`QueueStrip.tsx` 死元件、`~/.ainote/tools/` 裡的 restore_usage_guard（已完成任務，可刪；start-backend.bat 可留）、舊 worktree `.claude/worktrees/intelligent-shannon-5f1963`。
+- **第 4 步清理已做（11/09 晚，還原點 499df8b）**：
+  - Stage 2 的舊質心歸群（`process_note._run_cluster_and_threshold`）在 `legacy_draft_auto_trigger` 關著時直接跳過，新筆記不再建舊叢集；`threshold.py` 本身留著，穩定一陣子再刪。
+  - 刪掉 5 支一次性腳本：`backfill_relink.py`（純向量補邊，跑了會塞回假連結）、`connection_sparsity_diag.py`、`leiden_pair_names_migrate.py`、`backfill_draft_meta.py`、`run_rebuild_now.py`。刪了死元件 `QueueStrip.tsx`。`~/.ainote/tools/restore_usage_guard.*` 已刪，`start-backend.bat` 留著。
+  - 舊 worktree `intelligent-shannon-5f1963` 已移除。**出包**：它的 `frontend/node_modules` 是連到主專案 `frontend/node_modules` 的 junction，`git worktree remove` 順著連結刪掉主專案 71 個套件和 `.bin`。已拆 junction、`npm ci` 照 lockfile 重裝（只缺其他平台專用的 9 個 optional，正常）、tsc 過、前後端用 bat 重開、筆記頁實測正常。教訓進 lessons_learned 與記憶。
+  - `.claude/worktrees/` 底下還有 `bold-bun-80b2a8`、`laughing-spence-d94ba7`、`quizzical-banach-81c442` 三個不在 `git worktree list` 裡的殘留資料夾，**可能也有 node_modules junction**，沒碰。要清的話先 `cmd /c rmdir <資料夾>\frontend\node_modules`（只拆連結），再刪資料夾。
+  - 測試 314→316、tsc 過。
 - 從更早帶過來、仍未動：1.1.9 未出、`tauri.conf.json` 還是 1.1.8、閘門 2～5、Special Elite、工具列 1280 折兩排。dedup／relink／thinking／暖啟動都還沒進任何安裝檔。出版時要想：其他使用者的庫小，resolution 預設 2.0 留著；`LINKING_VERSION` 升到 2 會讓他們升級後也全庫重驗（小庫幾分鐘）。
 
 ## 📌 關鍵決策（下次別再爭論）
@@ -41,8 +46,8 @@
 ## ⏭️ 下一步從哪繼續
 
 1. 多米填 30 條人眼判定；誤連多就回頭看 `BATCH_VERIFY_PROMPT`。
-2. 第 4 步清理。
-3. （可選）只有連結、沒標題的低品質筆記要不要當 junk。
+2. （可選）只有連結、沒標題的低品質筆記要不要當 junk。
+3. （可選）舊叢集整條路徑（`threshold.py`、supercluster worker、`/clusters` API）穩定一陣子後真的刪掉。
 4. 打包 1.1.9 前把連結層重做寫進 RELEASE 注意事項。
 
 ## 🗑️ 雜訊（別重新討論）

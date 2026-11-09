@@ -262,6 +262,15 @@
 
 ---
 
+### `git worktree remove` 順著 node_modules 連結刪掉主專案的套件（2026-11-09）
+
+**現象**：清理一個乾淨、已併進 master 的舊 worktree，`git worktree remove` 報 `Invalid argument` 中途失敗。事後發現主專案 `frontend/node_modules` 少了 71 個套件（照字母順序從 `.bin`、`@alloc`、`@babel` 一路刪下去）。前端 dev server 因為程式已在記憶體裡照樣能開，一重啟就會壞。
+**原因**：Claude 桌面版建的 worktree 會把 `frontend/node_modules` 做成 junction，指回主專案的 `frontend/node_modules`。git 刪 worktree 時把 junction 當一般資料夾往裡刪，刪的其實是主專案的檔案。
+**修法**：`cmd /c rmdir <worktree>\frontend\node_modules`（不加 /s，只拆連結），再刪殘留資料夾；主專案 `npm ci` 照 lockfile 重裝。
+**以後**：刪任何 `.claude/worktrees/*` 之前，先 `Get-ChildItem -Recurse -Force | ? Attributes -match ReparsePoint` 找出連結、逐一 `rmdir` 拆掉，才 `git worktree remove` 或刪資料夾。自己用 `git worktree add` 建的不會有 junction。
+
+---
+
 ### 改 `backend/scripts/` 也會讓 dev 後端重載卡死（2026-11-09）
 
 **現象**：重驗跑完後改了 `backend/scripts/linking_metrics.py`（只是一支唯讀腳本），dev 後端從此不回應，8000 port 堆了 135 條 CLOSE_WAIT，worker 進程的建立時間還是前一天——重載根本沒完成。

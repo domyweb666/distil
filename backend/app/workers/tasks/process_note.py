@@ -515,6 +515,14 @@ async def _run_connection_detection(db, note):
 
 
 async def _run_cluster_and_threshold(db, note):
+    """舊質心叢集（TopicCluster）歸群。只有舊草稿路徑（legacy_draft_auto_trigger）還開著才做。
+
+    連結層重做第 4 步（2026-11-09）：文章、地圖都走 Leiden，舊叢集只剩舊草稿路徑在讀；
+    那條關掉後還替每則新筆記算質心、建叢集，純屬白工（每則一次全叢集向量搜尋）。
+    先用既有開關擋，threshold.py 等穩定後再刪。狀態機不變：呼叫端照樣把筆記標成 ready。"""
+    from app.config import settings
+    if not settings.legacy_draft_auto_trigger:
+        return
     from app.services.ai.threshold import assign_cluster_and_check_threshold
 
     await assign_cluster_and_check_threshold(db, note)

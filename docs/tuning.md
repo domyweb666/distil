@@ -95,7 +95,7 @@ Draft prompt 的筆記正文**總預算**（字元）。`篇數 × draft_max_cha
    增量文章。分析類（gap/contradiction/insight）用比例判準 `COVERAGE_DONE_RATIO`
    （0.8）：配對成長 >25% 會重分析，舊分析被新分析覆蓋 ≥90%（`SUPERSEDE_RATIO`）
    自動歸檔讓位（文章同理）。Leiden 重建後編號整批漂移也不會重複生成或誤判已生成；
-   marker 只對「沒有 meta 的舊草稿」當 fallback（`scripts/backfill_draft_meta.py` 可回填）。
+   marker 只對「沒有 meta 的舊草稿」當 fallback（2026-07-11 用 `scripts/backfill_draft_meta.py` 回填過；腳本 11/09 已刪，要再用從 git 歷史拿）。
    歸檔稿不進草稿清單（`list_drafts` 預設排除 archived）。
 2. **筆記選取有代表性**：`_fetch_pair_notes` 按「與配對質心的 cosine 距離」排序，
    超過上限時 `_stratified_sample` 均勻抽樣（核心＋邊緣都覆蓋），不再任取前 72。
