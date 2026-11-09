@@ -1,4 +1,4 @@
-# Handoff：連結層重做——第 3 步程式已合進 master，重驗背景跑中（13:19 重啟後接續），重建等它歸零
+# Handoff：連結層重做——重驗跑完（11/09 16:50），resolution 已重掃建議 20，地圖重建等額度
 
 > 產出時間：2026-11-08 10:40
 > 接續上一份（2026-11-08 10:14）：.vibe/handoff/archive/2026-11-08-1014.md
@@ -54,21 +54,21 @@
 - `docs/tuning.md`（Leiden 分群參數節）、`docs/design.md`（6.1 維護）
 - 重驗相關仍是：`connector.py`、`queue_manager.py`（`_relink_worker`）、`scripts/relink_kickoff.py`
 
-## ⏸️ 2026-11-09 08:35 現況
+## ✅ 2026-11-09 17:30 現況：重驗跑完，地圖還沒重建
 
-- 重驗 7,977 / 11,276（71%），剩 3,299 則。11/09 04:09 起停住：Claude 七天額度到 80% 警戒（allowed_warning, seven_day），`draft_pause_on_usage_warning` 讓路，照設計不是故障。額度 11/14 14:00 重置後自動續跑；後端 bat 視窗要開著。
-- 讓路判準看的是後端最後一次 LLM 呼叫的額度快照，重驗停了就不會再更新，所以重置前不會自己恢復。
-- **08:53 多米決定硬跑完**：config 加 `draft_pause_on_usage_warning: false`（備份 `~/.ainote/config.json.bak-forcerelink-20261109-085334`），08:54 重驗恢復，當時額度 81%。自動生成文章、舊叢集草稿、自動命名都是關的，燒額度的只有重驗。
-- 收尾程式 `~/.ainote/tools/restore_usage_guard.py`（「AI NOTE - restore usage guard after relink」視窗，經 explorer 啟動）每 5 分鐘查一次，重驗歸零或到 11/14 14:00 就把那個 key 拿掉（回預設 true）並結束，log 在同資料夾 `restore_usage_guard.log`。視窗被關掉就要手動把 key 拿掉。收尾完 `~/.ainote/tools/` 可刪。
-- 風險：撞到七天上限的話，互動用的 Claude Code 也會被鎖到 11/14 14:00；重驗那時會自己冷卻，不會報錯。
+- 重驗 16:50 歸零（硬跑，08:53 起關讓路），收尾程式已自動把 `draft_pause_on_usage_warning` 拿掉（回預設 true）。`~/.ainote/tools/` 可刪。七天額度 94%，11/14 14:00 重置。
+- 重驗後：邊 63,781 條全部驗證過、零驗證邊 259 則（2.3%，基準 31%）、度數 ≤2 13.9%（基準 38%）。全量在 `docs/linking_metrics_2026-11-09.md`，30 條抽樣等多米填人眼判定。
+- resolution 已重掃：**建議 `leiden_fine_resolution` = 20**（住巨型配對 85% → 33%，成熟中位 25 則）；領域 1.0、標籤權重 1.0 不動。細節在審查報告「第 2 步重驗完成」節。**config 還沒寫。**
+- **重建還沒做**：要 LLM 命名約 8 個領域＋70 個子題＋同名重命名，命名還開著 extended thinking（一次 8～9 千 token），額度 94% 時先不做。多米未決要不要等 11/14。
+- ⚠️ 地雷：後端**重啟時**若有 ready 筆記不在地圖裡（現在有 1 則）就會自動跑維護＝重建＋命名，用當下 config 的 resolution。11/14 前重啟後端會吃額度。要擋就把 config `leiden_auto_maintain_hours` 暫設 0。
 
 ## ⏭️ 下一步從哪繼續
 
-1. 看重驗：`curl http://127.0.0.1:8000/api/v1/notes/stats` 的 `relink_pending`，或 SQL `select count(*) from notes where linking_version = 2`（目標 11,276）。後端沒開就 `cd backend && .venv/Scripts/python -X utf8 run_dev.py`。
-2. 還沒歸零：什麼都不用做；想先看中途數字就在 worktree 跑 `scripts/linking_metrics.py`（唯讀）。
-3. 歸零後照上面「重驗歸零後的執行順序」1→5。
-4. 多米填 30 條人眼判定；誤連明顯少於舊 backfill 邊才算第 2 步驗收過。
-5. 之後第 4 步清理、卡 task_c1599e1a。
+1. 多米決定重建時機（建議 11/14 14:00 額度重置後）。若先擋自動維護，config `leiden_auto_maintain_hours` 設 0，重建後改回 168。
+2. 重建：config 寫 `"leiden_fine_resolution": 20` → `scripts/leiden_rebuild_shadow.py` 看報告 → `scripts/leiden_maintain.py`（重建＋命名）。可考慮先處理卡 task_c1599e1a（命名關 thinking），命名成本降到二十分之一。
+3. 重建後 `scripts/linking_metrics.py --out ../docs/linking_metrics_<日期>.md` 看「目前地圖」那幾列（住巨型、fallback）是否到目標。
+4. 多米填 `docs/linking_metrics_2026-11-09.md` 的 30 條人眼判定。
+5. 第 4 步清理（舊質心路徑、一次性 script、`~/.ainote/tools/`）。
 
 ## 🗑️ 這次會話的雜訊（下次別重新討論）
 

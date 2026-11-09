@@ -48,6 +48,9 @@ from app.services.ai.leiden_rebuild import (  # noqa: E402
 GIANT_PAIR = 72
 MATURE_PAIR = 8
 BAND_LO, BAND_HI = 0.60, 0.70
+# 全庫重驗（LINKING_VERSION 2）第一條新邊的時間（connections.created_at 存 UTC）。
+# 以前用「已蓋新版本戳的筆記身上最早的驗證邊」推，重驗跑完後每篇都蓋了戳，會把三月以來的舊邊也算進來。
+RELINK_STARTED_UTC = "2026-11-08T01:59:00"
 
 # 2026-11-07 審查快照（docs/linking_audit_2026-11-07.md「數據」節）
 BASELINE = {
@@ -180,10 +183,7 @@ async def collect(db, n_samples: int, seed2: int, since: str | None) -> dict:
 
     # ── 抽樣：0.60～0.70 帶的新驗證邊 ──
     if since is None:
-        since = (await db.execute(text(
-            "SELECT MIN(c.created_at) FROM connections c JOIN notes n ON n.id = c.source_note_id "
-            "WHERE n.linking_version = :v AND c.explanation NOT LIKE :pfx"
-        ), {"v": LINKING_VERSION, "pfx": UNVERIFIED_PREFIX + "%"})).scalar_one()
+        since = RELINK_STARTED_UTC
     out["since"] = since
     samples = []
     if since:
@@ -272,7 +272,7 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--samples", type=int, default=30)
     ap.add_argument("--seed2", type=int, default=7)
-    ap.add_argument("--since", default=None, help="抽樣起點（ISO 時間），不給就取第一條重驗邊的時間")
+    ap.add_argument("--since", default=None, help="抽樣起點（ISO 時間，UTC），不給就用 RELINK_STARTED_UTC")
     ap.add_argument("--out", default=None, help="把報告寫成 markdown 檔")
     args = ap.parse_args()
 
