@@ -262,6 +262,13 @@
 
 ---
 
+### 改 `backend/scripts/` 也會讓 dev 後端重載卡死（2026-11-09）
+
+**現象**：重驗跑完後改了 `backend/scripts/linking_metrics.py`（只是一支唯讀腳本），dev 後端從此不回應，8000 port 堆了 135 條 CLOSE_WAIT，worker 進程的建立時間還是前一天——重載根本沒完成。
+**原因**：`run_dev.py` 的 `reload=True` 監看整個 `backend/` 目錄，不只 `app/`。重載卡死是老問題（前端 SSE 長連線讓 graceful shutdown 永遠等不完）。
+**修法**：砍整棵後端進程樹再開新的。這次後端是 bat 開的獨立視窗，`taskkill /PID <cmd 視窗 PID> /T /F` 後用 `~/.ainote/tools/start-backend.bat`（經 explorer 啟動，不綁會話）只重開後端。
+**以後**：後端開著時要改 `backend/` 底下任何檔案（含 scripts、tests），改完就預期要重啟；長時間背景工作在跑時，改檔前先想清楚。
+
 ## 🔴 Config / 環境
 
 ### `~/.ainote/config.json` 是 bootstrap，不是次要設定

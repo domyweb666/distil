@@ -189,7 +189,7 @@ Leiden 命名這類結構化小任務很可能也適用，還沒改（量過再�
 | 旋鈕 | 預設 | 說明 |
 | --- | --- | --- |
 | `leiden_coarse_resolution` | `1.0` | 領域層 resolution，值小領域少而大。只在圖大改後用 `scripts/leiden_resolution_scan.py` 重掃一次再定，平常別動：每動一次就是一次全庫重切 |
-| `leiden_fine_resolution` | `2.0` | 子題層 resolution，值大子題多而小。目標是成熟 (領域, 子題) 配對的中位數落在 20～40 則、住在 ≥72 則巨型配對的筆記明顯低於審查基準 83%。2.0 是 7 千條邊時挑的，重驗跑完要重掃 |
+| `leiden_fine_resolution` | `2.0` | 子題層 resolution，值大子題多而小。目標是成熟 (領域, 子題) 配對的中位數落在 20～40 則、住在 ≥72 則巨型配對的筆記明顯低於審查基準 83%。2.0 是 7 千條邊時挑的。**多米的庫 2026-11-09 重掃後設 20**（圖 6.4 萬條驗證邊；住巨型 85%→37%、成熟中位 27 則），程式預設仍是 2.0，小庫邊少用 2.0 才不會切太碎 |
 | `leiden_tag_weight` | `1.0` | 邊權重 = 連結 strength + 係數 × 兩篇標籤的 Jaccard（標籤先用 `dedup_key` 正規化成繁體、去標點）。審查實驗顯示只小賺穩定度，設 0 關閉 |
 
 暖啟動不是旋鈕、是預設行為：`persist_rebuild` 重建前讀上一版 `leiden_assignments` 當 Leiden 的起點（`initial_membership`），舊筆記只在圖真的逼它搬時才搬，新筆記各自起一個社群再被鄰居吸收。報告會印「上一版 N 則、領域 ARI、搬家 %」。要看冷啟動對照就跑 `scripts/leiden_rebuild_shadow.py --cold`（唯讀）。
