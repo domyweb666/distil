@@ -137,6 +137,16 @@ xattr -cr /Applications/筍記.app
 
 **字型不要用 next/font/google（v1.1.8 修）。** 它在建置時才去 Google 抓字，GitHub 的 mac runner 抓 Noto TC 會拿到沒副檔名的網址，loader 噴 `Cannot read properties of null (reading '1')`，重跑也一樣；Windows runner 和本機都正常，所以本機驗不出來。已改用 npm 的 `@fontsource-variable/*`（layout.tsx 匯入，家族名在 globals.css 的 :root），建置不連網。要加新字型也走 fontsource，挑 variable 版，固定字重版會讓字型檔大好幾倍。
 
+## v1.2.0：介面改版＋連結層重做第一次出包
+
+這版裝了兩件大事，出包後要盯的東西不一樣。
+
+**介面換成 Domy 桌面設計系統。** 代號在 `frontend/design/`，是從 `E:\domy-design` 複製來的（`frontend/scripts/sync-design.mjs`），CI 不需要那個 repo。app 圖示換成 `sunJi.svg` 那張，`desktop/app-icon.png` 是方的原圖，`icons/` 底下各尺寸是加了圓角之後才轉的（`npx @tauri-apps/cli icon` 直接吃 SVG）。Mac 的 icns 沒在實機上看過，第一次裝要看 Dock 上的圖示有沒有比別人的大一圈。README 的截圖用 `frontend/scripts/shoot-readme.mjs` 重拍。
+
+**連結層重做第一次進安裝檔。** 去重、連結器重寫、暖啟動分群從 11 月初就在 master，但 v1.1.8 沒有。`LINKING_VERSION` 已經升版，所以使用者升級後 relink worker 會把整個筆記庫重新驗證一遍，吃的是他自己的 AI 額度。筆記少的人幾分鐘，上萬則的人要跑很久（我自己那次撞到七天額度警戒）。想停掉可以在 `~/.ainote/config.json` 寫 `"relink_enabled": false`。`leiden_fine_resolution` 程式預設還是 2.0，我自己的庫是在 config 裡另外設 20，別人不受影響。
+
+**本機開著 dev server 時不要跑 `next build`。** 就算靜態匯出走的是 `.next-export`，這次跑完之後 dev server 送出來的頁面沒有 CSS 也沒有 JS，要停掉 dev server、刪 `frontend/.next`、重開才好。出包前要在本機驗建置，先把 dev server 關掉。
+
 ## 改名 Distil → 筍記（v1.1.8 起）：動了什麼、要盯什麼
 
 `tauri.conf.json` 的 `productName` 改成「筍記」，另設 `mainBinaryName: "Distil"` 讓程式檔維持 `Distil.exe`（Mac 是 `筍記.app/Contents/MacOS/Distil`）。`identifier`（org.domyweb.distil）與 MSIX 的 `identity.json` 沒動：前者是單一實例鎖與視窗狀態的 key，後者是 Store 保留名，要改名得先在 Partner Center 另外保留「筍記」。
