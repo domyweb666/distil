@@ -143,38 +143,37 @@ export default function BooksPage() {
   const busy = !!book && (book.status === "outline_generating" || book.chapters.some((c) => c.status === "generating"));
 
   return (
-    <main className="flex h-full min-h-0">
+    <main className="flex min-h-0" style={{ height: "calc(100vh - var(--shell-toolbar-h))" }}>
       {/* 書列表 */}
-      <div className="w-72 shrink-0 h-full overflow-y-auto hairline-r px-3 py-4">
-        <div className="flex items-center justify-between px-1 mb-3">
-          <h1 className="panel-title">書</h1>
+      <div className="w-64 shrink-0 h-full overflow-y-auto hairline-r px-2 pb-3" style={{ background: "var(--ap-surface-2)" }}>
+        <div className="flex items-center gap-2 px-2 h-11">
+          <h1 className="page-title">書</h1>
           <button
             onClick={() => setPickerOpen(true)}
-            className="btn btn-ink flex items-center gap-1" >
-            <Icon name="add" style={{ fontSize: 14 }} />
+            className="btn btn-ink btn-sm ml-auto"
+            title="選一個領域，把裡面的文章編成一本書">
+            <Icon name="add" size={14} />
             新書
           </button>
         </div>
 
         {(books ?? []).filter((b) => !hiddenBookIds.has(b.id)).length === 0 && (
-          <div className="px-2 py-8 text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
+          <div className="px-2 py-6 text-base leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
             還沒有書。按「新書」選一個領域，AI 會把該領域的文章編排成一本書的目錄，
             你調整後再逐章生成。
           </div>
         )}
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
           {(books ?? []).filter((b) => !hiddenBookIds.has(b.id)).map((b) => (
             <button
               key={b.id}
               onClick={() => setActiveId(b.id)}
-              className="row text-left rounded-xl px-3 py-2.5"
-              style={{
-                border: `1px solid ${activeId === b.id ? "var(--ap-accent)" : "var(--ap-border)"}`,
-                backgroundColor: "var(--ap-fill)",
-              }}
+              aria-current={activeId === b.id ? "true" : undefined}
+              className="row text-left rounded-md px-2.5 py-2"
+              style={{ color: "var(--ap-text)" }}
             >
-              <div className="font-medium text-sm truncate" style={{ color: "var(--ap-text)" }}>
+              <div className="font-medium text-base truncate">
                 {b.title || "（未命名書）"}
               </div>
               <div className="flex items-center gap-2 mt-1 text-xs" style={{ color: "var(--ap-text-2)" }}>
@@ -190,8 +189,12 @@ export default function BooksPage() {
       {/* 書詳情 */}
       <div className="flex-1 min-w-0 h-full overflow-y-auto">
         {!book || hiddenBookIds.has(book.id) ? (
-          <div className="h-full flex items-center justify-center text-sm" style={{ color: "var(--ap-text-2)" }}>
-            選一本書，或按「新書」開始
+          <div className="h-full flex flex-col items-center justify-center text-center p-12">
+            <Icon name="menu_book" className="mb-3" size={28} style={{ color: "var(--ap-text-3)" }} />
+            <h2 className="title-lg mb-1">選一本書來編</h2>
+            <p className="text-base" style={{ color: "var(--ap-text-2)", maxWidth: 320 }}>
+              從左邊挑一本，或按「新書」選一個領域開始。
+            </p>
           </div>
         ) : (
           <BookDetail
@@ -230,13 +233,13 @@ export default function BooksPage() {
       {/* 選領域 */}
       {pickerOpen && (
         <Dialog onClose={() => setPickerOpen(false)} label="把哪個領域編成書" className="dialog pop-in w-full max-w-md max-h-[70vh]">
-            <div className="px-5 py-4 hairline-b">
-              <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>把哪個領域編成書？</div>
-              <div className="text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
+            <div className="px-6 pt-5 pb-3 hairline-b">
+              <div className="dialog-title">選一個領域</div>
+              <div className="text-sm mt-1" style={{ color: "var(--ap-text-2)" }}>
                 AI 會讀完該領域的所有文章，按讀者的學習順序編出章節目錄
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1.5">
+            <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-0.5">
               {!domains ? (
                 <div className="text-sm py-6 text-center" style={{ color: "var(--ap-text-2)" }}>載入領域中⋯</div>
               ) : domains.length === 0 ? (
@@ -258,17 +261,12 @@ export default function BooksPage() {
                         }))) return;
                         createBook(d.domain_idx);
                       }}
-                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-left ui-hover"
-                      style={{ opacity: booked ? 0.55 : 1 }}
+                      className="row flex items-center gap-2.5 px-3 py-2 rounded-md text-left"
                       title={booked ? `已編過：《${d.book_title || "未命名書"}》` : undefined}
                     >
-                      <Icon name={booked ? "check_circle" : "menu_book"} style={{ fontSize: 16, color: booked ? "var(--ap-text-3)" : "var(--ap-accent-text)" }} />
-                      <span className="flex-1 truncate text-sm" style={{ color: "var(--ap-text)" }}>{d.name}</span>
-                      {booked && (
-                        <span className="chip shrink-0" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-fill)", color: "var(--ap-text-3)" }}>
-                          已編過
-                        </span>
-                      )}
+                      <Icon name={booked ? "check_circle" : "menu_book"} size={16} style={{ color: booked ? "var(--ap-text-3)" : "var(--ap-accent-text)" }} />
+                      <span className="flex-1 truncate text-base" style={{ color: booked ? "var(--ap-text-2)" : "var(--ap-text)" }}>{d.name}</span>
+                      {booked && <span className="chip shrink-0">已編過</span>}
                       <span className="tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-2)" }}>{d.article_count} 篇</span>
                     </button>
                   );
@@ -376,69 +374,64 @@ function BookDetail({
   return (
     <div className="page page-narrow">
       {/* 書頭：窄視窗時按鈕列換到下一行，標題不被擠成一條 */}
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex-1 min-w-[240px]">
-          <h2 className="font-semibold m-0" style={{ fontSize: "var(--fs-title)", color: "var(--ap-text)" }}>
+      <div className="flex flex-wrap items-start gap-1.5">
+        <div className="flex-1 min-w-[240px] mr-2">
+          <h2 className="title-lg">
             <InlineEdit value={book.title ?? ""} placeholder="（未命名書）" label="書名" onSave={renameBook} />
           </h2>
           {book.thesis && (
-            <div className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>{book.thesis}</div>
+            <div className="mt-1 text-base leading-relaxed" style={{ color: "var(--ap-text-body)" }}>{book.thesis}</div>
           )}
-          <div className="mt-1 text-xs" style={{ color: "var(--ap-text-2)" }}>
+          <div className="mt-1 text-sm" style={{ color: "var(--ap-text-2)" }}>
             {book.reader && <>寫給：{book.reader}　·　</>}來源領域：{book.domain_name}
           </div>
         </div>
         <button
           onClick={onWriteAll}
           disabled={busy || book.chapters.every((c) => !!c.content)}
-          className="btn btn-ink shrink-0 flex items-center gap-1"
-          style={{ opacity: busy || book.chapters.every((c) => !!c.content) ? 0.5 : 1 }}
+          className="btn btn-ink shrink-0"
           title="還沒生成的章一次全部依序生成（已生成的跳過、統整章壓最後）"
         >
-          <Icon name="auto_mode" style={{ fontSize: 14 }} />
+          <Icon name="auto_mode" size={16} />
           全部生成
         </button>
         <button
           onClick={onRegenerate}
           disabled={busy}
-          className="btn btn-soft shrink-0"
-          style={{ opacity: busy ? 0.5 : 1 }}
+          className="btn btn-ghost shrink-0"
           title="重跑架構師、換一份章節編排（已生成的章內容會被清掉）"
         >
-          <Icon name="casino" style={{ fontSize: 14 }} />
+          <Icon name="casino" size={16} />
           重編目錄
         </button>
         <a
           href={api.books.exportUrl(book.id)}
-          className="btn shrink-0 flex items-center gap-1"
-          style={{ fontSize: "var(--fs-small)", background: "var(--ap-fill)", color: "var(--ap-text-2)", border: "1px solid var(--ap-sep-soft)" }}
+          className="btn btn-ghost shrink-0"
           title="整本書匯出成 Markdown（未生成的章會標註）"
         >
-          <Icon name="download" style={{ fontSize: 14 }} />
+          <Icon name="download" size={16} />
           匯出
         </a>
         <button
           onClick={onDelete}
-          className="btn btn-soft is-danger shrink-0" >
-          <Icon name="delete" style={{ fontSize: 14 }} />
-          刪除
+          aria-label="刪除這本書"
+          title="刪除這本書"
+          className="btn-icon shrink-0"
+          style={{ color: "var(--ap-danger)" }} >
+          <Icon name="delete" size={16} />
         </button>
       </div>
 
       {/* 書名候選 */}
       {(book.meta?.titles?.length ?? 0) > 1 && (
         <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-          <span className="text-xs" style={{ color: "var(--ap-text-2)" }}>書名候選：</span>
+          <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>書名候選</span>
           {book.meta!.titles!.map((t) => (
             <button
               key={t}
               onClick={() => pickTitle(t)}
-              className="chip hover:opacity-70"
-              style={{
-                fontSize: "var(--fs-caption)",
-                background: t === book.title ? "var(--ap-accent-bg)" : "var(--ap-fill)",
-                color: t === book.title ? "var(--ap-accent-text)" : "var(--ap-text-2)",
-              }}
+              aria-pressed={t === book.title}
+              className="chip-toggle"
             >
               {t}
             </button>
@@ -447,7 +440,7 @@ function BookDetail({
       )}
 
       {/* 章節 */}
-      <div className="mt-6 flex flex-col gap-2.5">
+      <div className="mt-5 flex flex-col gap-2">
         {chapters.map((ch) => {
           const st = CH_STATUS[ch.status] ?? CH_STATUS.pending;
           const opened = openChapter === ch.id;
@@ -455,9 +448,9 @@ function BookDetail({
           const readyOthers = chapters.filter((c) => c.id !== ch.id && c.content).length;
           const canGen = isSynthesis ? readyOthers >= 2 : ch.article_ids.length > 0;
           return (
-            <div key={ch.id} className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--ap-border)", background: "var(--ap-fill)" }}>
-              <div className="flex items-center gap-2 px-3.5 py-3">
-                <span className="tabular-nums text-xs shrink-0 w-10" style={{ color: "var(--ap-text-2)" }}>
+            <div key={ch.id} className="paper overflow-hidden">
+              <div className="flex items-center gap-3 px-4 pt-3 pb-2">
+                <span className="tabular-nums text-sm shrink-0" style={{ color: "var(--ap-text-2)", minWidth: 48 }}>
                   第 {ch.position} 章
                 </span>
                 <div className="flex-1 min-w-0">
@@ -466,58 +459,58 @@ function BookDetail({
                     placeholder="（未命名章）"
                     label="章名"
                     onSave={(t) => renameChapter(ch, t)}
-                    className="font-medium text-sm block"
+                    className="font-semibold text-lg block"
                     style={{ color: "var(--ap-text)" }}
                   />
                   {ch.goal && (
-                    <div className="text-xs mt-0.5 truncate" style={{ color: "var(--ap-text-2)" }}>{ch.goal}</div>
+                    <div className="text-sm mt-0.5 truncate" style={{ color: "var(--ap-text-2)" }}>{ch.goal}</div>
                   )}
                 </div>
-                <span className="chip shrink-0" style={{ fontSize: "var(--fs-caption)", color: st.color, background: "var(--ap-surface)" }}>
+                <span className="chip shrink-0" style={{ color: st.color }}>
                   {st.label}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 px-3.5 pb-2.5 flex-wrap">
+              <div className="flex items-center gap-1 px-4 pb-3 flex-wrap">
                 {/* 配的文章／統整章標記 */}
                 {isSynthesis ? (
-                  <span className="chip" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-accent-bg)", color: "var(--ap-accent-text)" }} title="吃其他章的骨架，把全書串成主題地圖；要等至少 2 章寫好">
+                  <span className="chip chip-accent" title="吃其他章的骨架，把全書串成主題地圖；要等至少 2 章寫好">
                     統整章 · 素材是其他章
                   </span>
                 ) : (
                   ch.articles.map((a) => (
-                    <span key={a.id} className="chip" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-surface)", color: "var(--ap-text-3)" }} title={a.title}>
+                    <span key={a.id} className="chip" title={a.title}>
                       {a.title.length > 14 ? a.title.slice(0, 14) + "⋯" : a.title}
                     </span>
                   ))
                 )}
                 {ch.gap && !isSynthesis && (
-                  <span className="chip" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-surface)", color: "var(--ap-warning)" }} title={ch.gap}>
-                    ⚠ 素材缺口
+                  <span className="chip chip-warn" title={ch.gap}>
+                    <Icon name="warning" size={11} />素材缺口
                   </span>
                 )}
                 <div className="flex-1" />
                 <button onClick={() => move(ch, -1)} disabled={busy} className="btn-icon btn-icon-sm" title="上移" >
-                  <Icon name="arrow_upward" style={{ fontSize: 15 }} />
+                  <Icon name="arrow_upward" size={14} />
                 </button>
                 <button onClick={() => move(ch, 1)} disabled={busy} className="btn-icon btn-icon-sm" title="下移" >
-                  <Icon name="arrow_downward" style={{ fontSize: 15 }} />
+                  <Icon name="arrow_downward" size={14} />
                 </button>
                 <button onClick={() => removeChapter(ch)} disabled={busy} className="btn-icon btn-icon-sm" title="刪除這章" >
-                  <Icon name="delete" style={{ fontSize: 15 }} />
+                  <Icon name="delete" size={14} />
                 </button>
                 {ch.content && (
                   <button
                     onClick={() => setOpenChapter(opened ? null : ch.id)}
-                    className="btn btn-soft btn-sm" >
+                    aria-pressed={opened}
+                    className="btn btn-soft btn-sm ml-1" >
                     {opened ? "收起" : "閱讀"}
                   </button>
                 )}
                 <button
                   onClick={() => onGenerate(ch.id)}
                   disabled={busy || ch.status === "generating" || !canGen}
-                  className="btn btn-ink"
-                  style={{ opacity: busy || !canGen ? 0.5 : 1 }}
+                  className={ch.content ? "btn btn-soft btn-sm" : "btn btn-ink btn-sm"}
                   title={
                     isSynthesis
                       ? (canGen ? "用其他章的骨架寫全書統整" : "要等至少 2 章寫好，統整章才有東西可串")
@@ -531,15 +524,15 @@ function BookDetail({
               </div>
 
               {ch.status === "error" && ch.last_error && (
-                <div className="px-3.5 pb-2.5 text-xs" style={{ color: "var(--ap-warning)" }}>
+                <div className="px-4 pb-3 text-sm" style={{ color: "var(--ap-warning)" }}>
                   {ch.last_error}
                 </div>
               )}
 
               {opened && ch.content && (
                 <div
-                  className="px-4 py-3.5 hairline-t text-sm leading-relaxed whitespace-pre-wrap "
-                  style={{ color: "var(--ap-text-body)", background: "var(--ap-surface)", maxHeight: 480, overflow: "auto" }}
+                  className="read-body px-6 py-5 hairline-t whitespace-pre-wrap"
+                  style={{ background: "var(--ap-surface-2)", maxHeight: 520, overflow: "auto" }}
                 >
                   {ch.content}
                 </div>

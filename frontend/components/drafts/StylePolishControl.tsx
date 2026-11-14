@@ -98,31 +98,31 @@ export function StylePolishControl({
       )}
 
       <div
-        className="flex items-center rounded-md overflow-hidden"
-        style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-fill)" }}
+        className="flex items-center rounded-md overflow-hidden h-8"
+        style={{ background: "var(--ap-fill)" }}
       >
         {/* 當前風格 + 下拉 */}
         <button
           onClick={() => setMenuOpen((v) => !v)}
           disabled={applying}
-          className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors ui-hover"
-          style={{ fontSize: "var(--fs-small)", color: "var(--ap-text-2)", maxWidth: 150 }}
+          className="flex items-center gap-1 pl-2.5 pr-1.5 h-full ui-hover"
+          style={{ fontSize: "var(--fs-body)", color: "var(--ap-text-body)", maxWidth: 150 }}
           title="切換要用的寫作風格"
         >
-          <Icon name="brush" filled style={{ fontSize: 14, color: "var(--ap-accent-text)" }} />
+          <Icon name="brush" size={16} style={{ color: "var(--ap-accent-text)" }} />
           <span className="truncate">{current ? current.name : "選風格"}</span>
           <Icon name="expand_more" style={{ fontSize: 14 }} />
         </button>
 
-        <div className="w-px self-stretch my-1" style={{ background: "var(--ap-sep-soft)" }} />
+        <div className="w-px self-stretch my-1.5" style={{ background: "var(--ap-sep)" }} />
 
         {/* 直接用當前風格重寫 */}
         <button
           onClick={() => current && onApply(current.id)}
           disabled={!canRun}
-          className="px-2.5 py-1.5 font-medium transition-colors ui-hover whitespace-nowrap"
+          className="px-2.5 h-full font-medium ui-hover whitespace-nowrap"
           title={current ? `用「${current.name}」大幅改寫＋聲音校對，原稿與成品都會存進版本歷史` : "先選一個風格"}
-          style={{ fontSize: "var(--fs-small)", color: "var(--ap-text-body)", opacity: canRun ? 1 : 0.5 }}
+          style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)", opacity: canRun ? 1 : 0.45 }}
         >
           {applying ? `改寫中⋯約 ${remainSec}s` : "改寫成我的風格"}
         </button>
@@ -144,8 +144,9 @@ export function StylePolishControl({
       {/* 下拉選單 */}
       {menuOpen && (
         <div
-          className="absolute right-0 top-full mt-1 paper rounded-xl py-1"
-          style={{ zIndex: "var(--z-dropdown)", width: 240, boxShadow: "var(--ap-shadow-float)" }}
+          role="menu"
+          className="menu pop-in absolute right-0 top-full mt-1"
+          style={{ zIndex: "var(--z-dropdown)", width: 240, transformOrigin: "top right" }}
         >
           {usable.length === 0 ? (
             <div className="px-3 py-3 text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
@@ -157,7 +158,7 @@ export function StylePolishControl({
             </div>
           ) : (
             <>
-              <div className="px-3 py-1.5 text-xs" style={{ color: "var(--ap-text-2)" }}>
+              <div className="menu-label">
                 用哪個風格改寫
               </div>
               {usable.map((s) => {
@@ -166,24 +167,23 @@ export function StylePolishControl({
                   <button
                     key={s.id}
                     onClick={() => selectStyle(s.id)}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-left ui-hover"
+                    className="menu-item"
                   >
                     <Icon name="check"
-                      style={{ fontSize: 16, color: on ? "var(--ap-accent-text)" : "transparent" }} />
-                    <span className="flex-1 truncate" style={{ fontSize: "var(--fs-small)", color: "var(--ap-text)" }}>
+                      style={{ fontSize: 16, opacity: on ? 1 : 0 }} />
+                    <span className="flex-1 truncate">
                       {s.name}
                     </span>
-                    <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
+                    <span className="tabular-nums text-xs" style={{ opacity: 0.7 }}>
                       {Math.round(s.readiness)}%
                     </span>
                   </button>
                 );
               })}
-              <div className="hairline-t mt-1 pt-1">
+              <div><div className="menu-divider" />
                 <Link
                   href="/writing-styles"
-                  className="block px-3 py-2 text-sm ui-hover"
-                  style={{ color: "var(--ap-text-2)" }}
+                  className="menu-item"
                 >
                   管理風格⋯
                 </Link>
