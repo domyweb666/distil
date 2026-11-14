@@ -110,6 +110,33 @@ worker / service
   - supercluster 掃描時（整批 cluster centroid 做 cosine）
 - 存儲：pgvector 欄位，`ivfflat` 索引。
 
+### 5.1 關鍵字相似度：trigram 側表（2026-11-15）
+
+連結器的關鍵字通道和 Ctrl+K 搜尋都要算「查詢字串和每則筆記 title／summary 的 trigram 相似度」。搬到 SQLite 之後 `similarity()` 是 Python UDF、沒有索引，每次查詢都把全表的文字重切一遍。現在改成預先把每則筆記的 trigram 存進側表，查詢時在 SQL 裡聚合。分數公式和 pg_trgm 一樣（共同 trigram 數 ÷ 聯集數），切 trigram 一律用 `vector_sqlite._trigrams()`，所以算出來的分數和舊 UDF 相同。
+
+兩張表，模型在 `app/models/note_trigram.py`，由 `init_db` 的 `create_all` 建立：
+
+| 表 | 欄位 | 用途 |
+|---|---|---|
+| `note_trigram_keys` | `key`（整數主鍵）、`note_id`、`src_hash`、`n_title`、`n_summary` | 把長字串的 `note_id` 換成小整數；記每個欄位的 trigram 個數（算分母用）；`src_hash` 是 title＋summary 的雜湊，用來判斷側表有沒有過期 |
+| `note_trigrams` | `tri`、`key`、`field`（0＝title，1＝summary） | 一列代表某則筆記的某個欄位含有某個 trigram。`WITHOUT ROWID`，主鍵 `(tri, key, field)`，資料本身就照 trigram 排好 |
+
+`note_trigrams` 另外有一個 `key` 的索引，只給「刪掉某則筆記的舊列」用，沒有它每次改筆記都要掃整張表。代價是側表大一倍：13,483 則筆記約 119 萬列、49 MB。
+
+維護和查詢都在 `app/services/note_trigram_index.py`。側表靠三層保持最新，後面的替前面兜底：
+
+1. **Note 的 ORM 事件**（`after_insert` / `after_update` / `after_delete`）。筆記走 ORM 寫入時，側表在同一個 transaction 裡跟著改，worker 和 API 的寫入點不用各自呼叫。`src_hash` 沒變就直接跳過，所以只改 status 的 flush 幾乎沒有成本。事件裡出錯只記 log，不會擋住筆記寫入。
+2. **繞過 ORM 的批次刪除**。`api/v1/notes.py` 的單筆與批量刪除用 `sql_delete`，不會觸發事件，那兩處明確呼叫 `remove_note_trigrams`。以後新增任何用原生 SQL 刪筆記、或直接 `UPDATE notes SET title/summary` 的路徑，都要自己呼叫 `remove_note_trigrams` / `refresh_note_trigrams`。
+3. **啟動同步**。`main.py` 的 lifespan 在背景跑 `sync_all_note_trigrams`：補上沒有 key 的筆記、重算 `src_hash` 對不上的、刪掉筆記已經不存在的。每 500 則一批。首次建表約 17 秒，之後每次啟動約 2 秒。
+
+同步跑完之前 `is_ready()` 是 False，`find_notes_by_keyword` 和 `hybrid_search` 會退回舊的 UDF 算法，結果相同只是慢。所以 `similarity()` / `greatest()` 的註冊要留著，它同時是測試的標準答案（`tests/test_note_trigram_index.py` 逐筆比對新舊分數）。
+
+查詢用 `SCORED_CTE`，有一個地方不能改：`q CROSS JOIN note_trigrams` 的 `CROSS JOIN`。SQLite 看到 `CROSS JOIN` 會固定 join 順序；寫成普通 `JOIN` 時規劃器會選全表掃 `note_trigrams`，規格階段在假資料上量到慢三百多倍（0.21 秒對 0.0006 秒）。
+
+Ctrl+K 的做法是 trigram 分數走側表、子字串命中照舊走 `LIKE`，兩邊的結果在 Python 合併排序。改完之後 Ctrl+K 剩下的時間幾乎都花在對 `raw_content` 做 `LIKE`（11,276 則約 0.1 秒），想再快要從那裡下手。
+
+真資料庫副本上的量測（13,483 則筆記）：連結器單次關鍵字查詢從 0.54 秒降到 0.0045 秒，Ctrl+K 從 0.32 秒降到 0.12 秒。
+
 ---
 
 ## 6. Draft 觸發條件

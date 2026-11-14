@@ -264,7 +264,7 @@ Claude Code CLI 對每次 `run_once` 預設開 extended thinking。一次「判 
 
 借鑑 CodeGraph：向量召回擅長語意相近，但會把專有名詞／書名／人名平滑掉；pg_trgm（字元三連）字面召回補這塊。連結器候選改為「兩通道 RRF 融合」，搜尋框（`GET /api/v1/search`）改為 trigram 排序 + 精確子字串加權。**純資料庫查詢，零額外 API 成本。**
 
-中文無空格，`tsvector` 斷詞不可靠，故選 `pg_trgm` 而非全文索引。索引由 migration `0004` 建立（`notes.title` / `notes.summary` 的 GIN trigram）。
+中文無空格，`tsvector` 斷詞不可靠，故選 trigram 而非全文索引。PG 時代靠 `pg_trgm` 的 GIN 索引；搬到 SQLite 後改用 trigram 側表（2026-11-15，見 `docs/design.md` §5.1），分數公式與門檻的意義都沒變。
 
 | 旋鈕 | 預設 | 作用 | 調高 | 調低 |
 | --- | --- | --- | --- | --- |
