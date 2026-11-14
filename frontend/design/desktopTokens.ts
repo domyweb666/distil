@@ -1,7 +1,7 @@
 // 由 domy-design/scripts/build-css.mjs 從 tokens/desktop.json 產生,不要手改。
 // 跟 css/domy-desktop*.css 同一組值。給讀不到 CSS 變數的地方用(canvas 2D、匯出圖檔)
 export const desktopTokens = {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "font": {
     "ui": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang TC', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft JhengHei', sans-serif",
     "mono": "ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace"
