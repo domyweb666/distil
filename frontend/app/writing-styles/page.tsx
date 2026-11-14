@@ -40,7 +40,7 @@ function StyleListItem({
           {pct}%
         </span>
       </div>
-      <div className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+      <div className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
         {s.sample_char_count} 字樣本
         {s.style_profile ? " · 已訓練" : " · 未訓練"}
         {" · "}{formatAgo(s.updated_at)}
@@ -205,18 +205,16 @@ export default function WritingStylesPage() {
   const readinessPct = Math.round(selected?.readiness ?? 0);
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--ap-bg)" }}>
-      {/* Header */}
-      <div className="px-10 pt-8 pb-5 flex items-end gap-4">
-        <div>
-          <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1.5" style={{ color: "var(--ap-text-2)" }}>
-            訓練你的聲音 · {list.length} 個風格
-          </div>
-          <h1 className="page-title">寫作風格</h1>
-        </div>
+    <div>
+      {/* 頁首 */}
+      <div className="px-6 pt-6 pb-4 flex items-center gap-3" style={{ minHeight: 32 }}>
+        <h1 className="page-title">寫作風格</h1>
+        <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>
+          訓練你的聲音 · {list.length} 個風格
+        </span>
         <div className="flex-1" />
         <button onClick={() => createStyle()} className="btn btn-ink shrink-0" >
-          <Icon name="add" filled style={{ fontSize: 15 }} />
+          <Icon name="add" size={16} />
           新增風格
         </button>
       </div>
@@ -237,7 +235,7 @@ export default function WritingStylesPage() {
         <div className="flex gap-0" style={{ alignItems: "flex-start" }}>
           {/* Left list */}
           <div className="shrink-0 px-4 pb-10 overflow-y-auto"
-            style={{ width: 280, maxHeight: "calc(100vh - 160px)", position: "sticky", top: 72 }}>
+            style={{ width: 280, maxHeight: "calc(100vh - 160px)", position: "sticky", top: "calc(var(--shell-toolbar-h) + var(--sp-4))" }}>
             <div className="space-y-1">
               {list.map((s) => (
                 <StyleListItem key={s.id} s={s} active={s.id === selectedId} onClick={() => setSelectedId(s.id)} />
@@ -255,7 +253,7 @@ export default function WritingStylesPage() {
               <div className="space-y-5">
                 {/* 名稱 */}
                 <div className="paper rounded-2xl px-6 py-5">
-                  <label className="tabular-nums text-xs uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ap-text-2)" }}>
+                  <label className="tabular-nums text-xs block mb-2" style={{ color: "var(--ap-text-2)" }}>
                     風格名稱
                   </label>
                   <input
@@ -266,14 +264,14 @@ export default function WritingStylesPage() {
                     className="w-full bg-transparent "
                     style={{ fontSize: "var(--fs-title)", color: "var(--ap-text)", borderBottom: "1px solid var(--ap-sep-soft)", paddingBottom: 6 }}
                   />
-                  <div className="text-xs mt-2" style={{ color: "var(--ap-text-3)" }}>
+                  <div className="text-xs mt-2" style={{ color: "var(--ap-text-2)" }}>
                     命名後這個風格才會出現在文章頁「改寫成我的風格」旁的選單。
                   </div>
                 </div>
 
                 {/* 使用者明訂的規則不交給 AI 猜，改寫時優先套用 */}
                 <div className="paper rounded-2xl px-6 py-5">
-                  <label className="tabular-nums text-xs uppercase tracking-[0.14em] block mb-2" style={{ color: "var(--ap-text-2)" }}>
+                  <label className="tabular-nums text-xs block mb-2" style={{ color: "var(--ap-text-2)" }}>
                     固定規則
                   </label>
                   <textarea
@@ -287,7 +285,7 @@ export default function WritingStylesPage() {
                     className="w-full bg-transparent resize-y leading-relaxed"
                     style={{ minHeight: 88, fontSize: "var(--fs-small)", color: "var(--ap-text-body)" }}
                   />
-                  <div className="text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
+                  <div className="text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
                     這些規則由你決定，重新訓練風格也會保留。
                   </div>
                 </div>
@@ -295,7 +293,7 @@ export default function WritingStylesPage() {
                 {/* 進度 */}
                 <div className="paper rounded-2xl px-6 py-5">
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="tabular-nums text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ap-text-2)" }}>
+                    <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                       抓到幾成
                     </span>
                     <span className="tabular-nums text-sm font-semibold ml-auto" style={{ color: readinessColor(readinessPct) }}>
@@ -316,10 +314,10 @@ export default function WritingStylesPage() {
                 {/* 樣本 */}
                 <div className="paper rounded-2xl px-6 py-5">
                   <div className="flex items-center gap-2 mb-2">
-                    <label className="tabular-nums text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ap-text-2)" }}>
+                    <label className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                       你的文稿樣本
                     </label>
-                    <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>
+                    <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-2)" }}>
                       {sampleInput.length} 字{dirtySample ? " · 未儲存" : ""}
                     </span>
                   </div>
@@ -351,7 +349,7 @@ export default function WritingStylesPage() {
                 {/* 風格畫像 */}
                 {profile && (
                   <div className="paper rounded-2xl px-6 py-5">
-                    <div className="tabular-nums text-xs uppercase tracking-[0.14em] mb-3" style={{ color: "var(--ap-text-2)" }}>
+                    <div className="tabular-nums text-xs mb-3" style={{ color: "var(--ap-text-2)" }}>
                       AI 抓到的風格畫像
                     </div>
                     <div className="space-y-2.5 text-sm" style={{ color: "var(--ap-text-body)" }}>
@@ -364,7 +362,7 @@ export default function WritingStylesPage() {
                       {profile.person_and_stance && <ProfileRow label="人稱立場" value={profile.person_and_stance} />}
                       {profile.vocabulary && profile.vocabulary.length > 0 && (
                         <div className="flex gap-2">
-                          <div className="shrink-0 w-16 tabular-nums text-xs pt-0.5" style={{ color: "var(--ap-text-3)" }}>招牌用詞</div>
+                          <div className="shrink-0 w-16 tabular-nums text-xs pt-0.5" style={{ color: "var(--ap-text-2)" }}>招牌用詞</div>
                           <div className="flex flex-wrap gap-1.5">
                             {profile.vocabulary.map((v, i) => (
                               <span key={i} className="chip" style={{ fontSize: "var(--fs-caption)" }}>{v}</span>
@@ -374,7 +372,7 @@ export default function WritingStylesPage() {
                       )}
                       {profile.signature_moves && profile.signature_moves.length > 0 && (
                         <div className="flex gap-2">
-                          <div className="shrink-0 w-16 tabular-nums text-xs pt-0.5" style={{ color: "var(--ap-text-3)" }}>招牌手法</div>
+                          <div className="shrink-0 w-16 tabular-nums text-xs pt-0.5" style={{ color: "var(--ap-text-2)" }}>招牌手法</div>
                           <div className="flex-1 leading-relaxed">{profile.signature_moves.join("、")}</div>
                         </div>
                       )}
@@ -408,7 +406,7 @@ export default function WritingStylesPage() {
 function ProfileRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex gap-2">
-      <div className="shrink-0 w-16 tabular-nums text-xs pt-0.5" style={{ color: "var(--ap-text-3)" }}>{label}</div>
+      <div className="shrink-0 w-16 tabular-nums text-xs pt-0.5" style={{ color: "var(--ap-text-2)" }}>{label}</div>
       <div className="flex-1 leading-relaxed">{value}</div>
     </div>
   );

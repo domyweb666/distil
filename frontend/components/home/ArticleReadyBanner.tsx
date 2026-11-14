@@ -22,7 +22,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
           background: "var(--ap-inverse-bg)",
           color: "var(--ap-text-on-color)",
           border: "none",
-          boxShadow: "0 24px 48px -12px rgba(0,0,0,.40)",
+          boxShadow: "var(--ap-shadow-modal)",
         }}
       >
         <div

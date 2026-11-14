@@ -130,7 +130,7 @@ function ImportPreviewCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             {isJunk && (
-              <span className="chip text-xs" style={{ color: "var(--ap-text-3)" }}>已廢棄</span>
+              <span className="chip text-xs" style={{ color: "var(--ap-text-2)" }}>已廢棄</span>
             )}
             {isError && (
               <span className="chip text-xs" style={{ color: "var(--ap-danger)" }}>分析失敗</span>
@@ -429,7 +429,7 @@ export default function ImportPanel() {
           <p className="" style={{ fontSize: "var(--fs-heading)", color: "var(--ap-text-body)" }}>
             {uploading ? "處理中⋯" : "拖曳或點擊選取檔案"}
           </p>
-          <p className="text-sm mt-1" style={{ color: "var(--ap-text-3)" }}>
+          <p className="text-sm mt-1" style={{ color: "var(--ap-text-2)" }}>
             ZIP · ENEX · JSON · MD · TXT · HTML · CSV · PDF · DOCX · RTF
           </p>
         </div>
@@ -490,7 +490,7 @@ export default function ImportPanel() {
       {results.length > 0 && (
         <div className="space-y-2">
           <div
-            className="tabular-nums text-xs uppercase tracking-[0.18em] mb-2"
+            className="tabular-nums text-xs mb-2"
             style={{ color: "var(--ap-text-2)" }}
           >
             匯入紀錄
@@ -506,14 +506,14 @@ export default function ImportPanel() {
         <div className="pt-4">
           <div className="flex items-center justify-between mb-3">
             <div
-              className="tabular-nums text-xs uppercase tracking-[0.18em]"
+              className="tabular-nums text-xs"
               style={{ color: "var(--ap-text-2)" }}
             >
               匯入預覽
             </div>
             <div className="flex items-center gap-2">
               {analyzingCount > 0 && (
-                <span className="flex items-center gap-1 tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+                <span className="flex items-center gap-1 tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                   <span className="live-dot inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--ap-accent)" }} />
                   {analyzingCount} 則分析中
                 </span>
@@ -555,7 +555,7 @@ export default function ImportPanel() {
             {analyzingCount > 0 && doneNotes.length === 0 && (
               <div
                 className="paper rounded-xl px-4 py-4 text-center tabular-nums text-sm"
-                style={{ color: "var(--ap-text-3)" }}
+                style={{ color: "var(--ap-text-2)" }}
               >
                 AI 分析中，完成後顯示預覽⋯
               </div>

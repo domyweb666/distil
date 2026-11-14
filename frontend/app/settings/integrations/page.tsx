@@ -133,7 +133,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
           <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>{info.desc}</p>
 
           {integration.connected && (
-            <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
+            <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
               上次同步：{fmtDate(integration.last_synced_at)}
             </p>
           )}
@@ -236,25 +236,17 @@ export default function IntegrationsPage() {
   });
 
   return (
-    <div className="px-10 py-8 max-w-2xl">
-      <div className="mb-2 flex items-center gap-2">
-        <Link
-          href="/settings"
-          className="tabular-nums text-xs uppercase tracking-[0.18em]"
-          style={{ color: "var(--ap-text-2)" }}
-        >
+    <div className="page page-narrow">
+      <div className="page-head">
+        <Link href="/settings" className="btn btn-ghost" title="回到設定">
+          <Icon name="chevron_left" size={16} />
           設定
         </Link>
-        <span style={{ color: "var(--ap-text-3)" }}>/</span>
-        <span className="tabular-nums text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ap-text-body)" }}>
-          整合服務
-        </span>
+        <h1 className="page-title">整合服務</h1>
       </div>
 
-      <h1 className="page-title mb-6">整合服務</h1>
-
       {isLoading && (
-        <div className="tabular-nums text-sm" style={{ color: "var(--ap-text-3)" }}>載入中⋯</div>
+        <div className="tabular-nums text-sm" style={{ color: "var(--ap-text-2)" }}>載入中⋯</div>
       )}
 
       {error && (
@@ -269,7 +261,7 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      <p className="mt-8 text-sm" style={{ color: "var(--ap-text-3)" }}>
+      <p className="mt-8 text-sm" style={{ color: "var(--ap-text-2)" }}>
         整合服務的 token 以明文儲存在本機資料庫，不會上傳至任何第三方服務。
       </p>
     </div>

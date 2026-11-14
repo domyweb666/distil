@@ -65,14 +65,14 @@ export function StyleRefineDialog({
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
           <Icon name="brush" style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
           <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>風格改寫</div>
-          <div className="text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>
+          <div className="text-xs ml-auto" style={{ color: "var(--ap-text-2)" }}>
             用你的風格把整篇改寫一遍
           </div>
         </div>
 
         <div className="px-5 py-4 overflow-y-auto flex-1">
           {isLoading ? (
-            <div className="text-sm py-8 text-center" style={{ color: "var(--ap-text-3)" }}>載入風格中⋯</div>
+            <div className="text-sm py-8 text-center" style={{ color: "var(--ap-text-2)" }}>載入風格中⋯</div>
           ) : usable.length === 0 ? (
             <div className="text-sm py-6 text-center leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
               還沒有可用的風格。
@@ -99,7 +99,7 @@ export function StyleRefineDialog({
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-medium" style={{ fontSize: "var(--fs-small)", color: "var(--ap-text)" }}>{s.name}</span>
-                      <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>
+                      <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-2)" }}>
                         抓到 {Math.round(s.readiness)}%
                       </span>
                     </div>
@@ -113,7 +113,7 @@ export function StyleRefineDialog({
                 );
               })}
               {untrained.length > 0 && (
-                <div className="text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
+                <div className="text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
                   {untrained.map((s) => s.name).join("、")} 尚未訓練，無法使用。
                 </div>
               )}

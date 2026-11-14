@@ -88,7 +88,7 @@ export function VersionHistoryDialog({
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
           <Icon name="history" style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
           <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>版本歷史</div>
-          <div className="text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>還原前會自動備份，可放心試</div>
+          <div className="text-xs ml-auto" style={{ color: "var(--ap-text-2)" }}>還原前會自動備份，可放心試</div>
           <button
             onClick={onClose}
             className="btn-icon ml-1" title="關閉"
@@ -105,7 +105,7 @@ export function VersionHistoryDialog({
 
         <div className="flex-1 overflow-y-auto px-3 py-3">
           {isLoading ? (
-            <div className="text-sm py-8 text-center" style={{ color: "var(--ap-text-3)" }}>載入版本中⋯</div>
+            <div className="text-sm py-8 text-center" style={{ color: "var(--ap-text-2)" }}>載入版本中⋯</div>
           ) : !versions || versions.length === 0 ? (
             <div className="text-sm py-8 text-center leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
               還沒有版本。
@@ -139,7 +139,7 @@ export function VersionHistoryDialog({
                       <span className="text-xs truncate" style={{ color: "var(--ap-text-2)" }}>
                         {v.title || "（無標題）"}
                       </span>
-                      <span className="text-xs ml-auto shrink-0" style={{ color: "var(--ap-text-3)" }}>
+                      <span className="text-xs ml-auto shrink-0" style={{ color: "var(--ap-text-2)" }}>
                         {formatAgo(v.created_at)}
                       </span>
                     </div>

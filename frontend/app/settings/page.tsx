@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import ImportPanel from "@/components/import/ImportPanel";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
 import { ask } from "@/lib/confirm";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
@@ -11,9 +11,10 @@ import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
 /* ─── Design system ─────────────────────────────────────────── */
 // 色調三選一，預設跟系統（Windows 設定 → 個人化 → 色彩）；存在後端 config.json 的 ui_theme
 const THEMES: { k: Theme; label: string; desc: string; bg: string; ink: string }[] = [
-  { k: "system", label: "跟系統", desc: "Windows 切深色就跟著切", bg: "linear-gradient(135deg, #faf8f1 50%, #16170f 50%)", ink: "#4a7a1f" },
-  { k: "light",  label: "筍肉", desc: "象牙白底、筍尖綠", bg: "#faf8f1", ink: "#1d1d1b" },
-  { k: "dark",   label: "夜筍", desc: "深色底、嫩綠強調", bg: "#16170f", ink: "#ece8dc" },
+  // 例外:色塊是色調預覽，要固定顯示那個色調的底色與字色，不能跟著目前的色調變
+  { k: "system", label: "跟系統", desc: "Windows 切深色就跟著切", bg: "linear-gradient(135deg, #f5f5f7 50%, #161618 50%)", ink: "#1d1d1f" },
+  { k: "light",  label: "淺色", desc: "淺灰底、白卡片", bg: "#f5f5f7", ink: "#1d1d1f" },
+  { k: "dark",   label: "深色", desc: "深灰底、亮字", bg: "#161618", ink: "#f2f2f5" },
 ];
 
 /* 文章長度快捷 */
@@ -94,16 +95,80 @@ function isLikelyDeprecatedAnthropicModel(id: string): boolean {
 }
 
 /* ─── Section wrapper ───────────────────────────────────────── */
+/** 左邊導覽的項目。title 要跟下面每個 <SettingSection title> 一字不差（錨點用它） */
+const SECTIONS: { title: string; icon: IconName }[] = [
+  { title: "開始使用", icon: "school" },
+  { title: "色調", icon: "brush" },
+  { title: "API 金鑰", icon: "key" },
+  { title: "文章長度", icon: "article" },
+  { title: "寫作風格", icon: "edit_note" },
+  { title: "匯入資料", icon: "download" },
+  { title: "備份與還原", icon: "history" },
+  { title: "整合服務", icon: "extension" },
+  { title: "關於", icon: "info" },
+  { title: "聯絡作者", icon: "chat" },
+];
+const sectionId = (title: string) => `set-${SECTIONS.findIndex((x) => x.title === title)}`;
+
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mb-10">
-      {title && (
-        <div className="text-lg font-bold mb-4" style={{ color: "var(--ap-text)" }}>
-          {title}
-        </div>
-      )}
+    <section
+      id={sectionId(title)}
+      data-setting-section={title}
+      className="mb-8"
+      style={{ scrollMarginTop: "calc(var(--shell-toolbar-h) + var(--sp-6))" }}
+    >
+      <h2 className="section-title mb-3">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** 左邊的分節導覽：點了捲到那一節；捲動時標出目前在哪一節 */
+function SectionNav() {
+  const [active, setActive] = useState(SECTIONS[0].title);
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>("[data-setting-section]"));
+    if (els.length === 0) return;
+    // 開頭已經捲過視窗上緣三分之一的最後一節，就是目前在讀的那一節
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const line = window.innerHeight / 3;
+      let cur = els[0];
+      for (const el of els) if (el.getBoundingClientRect().top <= line) cur = el;
+      setActive(cur.dataset.settingSection!);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    update();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  return (
+    <nav
+      aria-label="設定分節"
+      className="hidden nav:flex flex-col gap-0.5 shrink-0 sticky"
+      style={{ width: 176, top: "calc(var(--shell-toolbar-h) + var(--sp-6))" }}
+    >
+      {SECTIONS.map(({ title, icon }) => (
+        <button
+          key={title}
+          type="button"
+          className="nav-item"
+          aria-current={active === title ? "page" : undefined}
+          onClick={() => {
+            setActive(title);
+            document.getElementById(sectionId(title))?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        >
+          <Icon name={icon} size={16} />
+          <span className="nav-label">{title}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -122,14 +187,13 @@ function PaperInput({
   suffix?: React.ReactNode;
 }) {
   return (
-    <div className="relative field rounded-xl">
+    <div className="relative">
       <input
         type={type}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full paper rounded-xl px-4 py-2.5 tabular-nums text-sm pr-10"
-        style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)" }}
+        className="input tabular-nums pr-10"
       />
       {suffix && (
         <div className="absolute right-3 top-1/2 -translate-y-1/2">{suffix}</div>
@@ -654,36 +718,35 @@ export default function SettingsPage() {
 
   /* ── Render ── */
   return (
-    <div className="px-10 py-8 max-w-2xl">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ap-text-2)" }}>
-          偏好設定
-        </div>
+    <div className="page">
+      <div className="page-head">
         <h1 className="page-title">設定</h1>
       </div>
+      <div className="flex gap-8 items-start">
+      <SectionNav />
+      <div className="flex-1 min-w-0" style={{ maxWidth: 720 }}>
 
-      {/* ── 新手教學 ── */}
-      <Link
-        href="/guide"
-        className="paper rounded-2xl px-5 py-4 mb-10 flex items-center gap-4 hover-lift"
-        style={{ border: "1px solid var(--ap-sep-soft)", textDecoration: "none" }}
-      >
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{ background: "var(--ap-accent-bg)" }}
+      {/* ── 開始使用：新手教學、Chrome 剪藏外掛 ── */}
+      <SettingSection title="開始使用">
+        <Link
+          href="/guide"
+          className="paper px-4 py-3 mb-3 flex items-center gap-3 hover-lift"
+          style={{ textDecoration: "none" }}
         >
-          <Icon name="school" filled style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
-        </div>
-        <div className="flex-1">
-          <div className="text-base font-medium" style={{ color: "var(--ap-text)" }}>新手教學</div>
-          <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>第一次用？一頁看懂每個地方在幹嘛。</div>
-        </div>
-        <Icon name="chevron_right" className="shrink-0" style={{ fontSize: 20, color: "var(--ap-text-3)" }} />
-      </Link>
-
-      {/* ── Chrome 剪藏外掛 ── */}
-      <ClipperCard />
+          <div
+            className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
+            style={{ background: "var(--ap-accent-bg)" }}
+          >
+            <Icon name="school" size={16} style={{ color: "var(--ap-accent-text)" }} />
+          </div>
+          <div className="flex-1">
+            <div className="text-base font-medium" style={{ color: "var(--ap-text)" }}>新手教學</div>
+            <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>第一次用？一頁看懂每個地方在幹嘛。</div>
+          </div>
+          <Icon name="chevron_right" className="shrink-0" size={16} style={{ color: "var(--ap-text-3)" }} />
+        </Link>
+        <ClipperCard />
+      </SettingSection>
 
       {/* ── 色調 ── */}
       <SettingSection title="色調">
@@ -694,11 +757,11 @@ export default function SettingsPage() {
               role="radio"
               aria-checked={theme === k}
               onClick={() => pickTheme(k)}
-              className="flex-1 rounded-xl p-4 text-left transition-all hover-lift"
+              className="flex-1 rounded-lg p-3 text-left hover-lift"
               style={{
                 background: bg, color: ink,
-                outline: theme === k ? "2px solid var(--ap-text)" : "1px solid var(--ap-sep-soft)",
-                outlineOffset: theme === k ? -2 : 0,
+                outline: theme === k ? "2px solid var(--ap-accent)" : "1px solid var(--ap-border)",
+                outlineOffset: theme === k ? -2 : -1,
               }}
             >
               <div className="tabular-nums text-xs font-medium mb-1" style={k === "system" ? { background: "var(--ap-surface)", color: "var(--ap-text)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : undefined}>{label}</div>
@@ -716,13 +779,10 @@ export default function SettingsPage() {
       <SettingSection title="API 金鑰">
         {/* AI Engine toggle */}
         <div className="paper rounded-2xl px-5 py-4 mb-5">
-          <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ap-text-2)" }}>
+          <div className="tabular-nums text-xs mb-3" style={{ color: "var(--ap-text-2)" }}>
             AI 引擎
           </div>
-          <div
-            className="flex rounded-xl overflow-hidden"
-            style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-fill)" }}
-          >
+          <div className="flex flex-wrap gap-2">
             {(
               [
                 { k: "claude_code" as const, label: "Claude Code", desc: "本機 claude CLI（Max / Pro 訂閱）" },
@@ -733,24 +793,23 @@ export default function SettingsPage() {
               <button
                 key={k}
                 onClick={() => setAiMode(k)}
-                className="flex-1 px-4 py-3 text-left transition-all cursor-pointer"
+                className="flex-1 px-3 py-2.5 text-left cursor-pointer rounded-lg"
                 style={{
-                  background: aiMode === k ? "var(--ap-bg)" : "transparent",
-                  outline: aiMode === k ? "2px solid var(--ap-text)" : "none",
-                  outlineOffset: -2,
-                  borderRadius: "inherit",
+                  minWidth: 160,
+                  background: aiMode === k ? "var(--ap-accent-bg)" : "var(--ap-surface)",
+                  boxShadow: `inset 0 0 0 1.5px ${aiMode === k ? "var(--ap-accent)" : "var(--ap-border)"}`,
                 }}
               >
                 <div className="flex items-center gap-2 mb-0.5">
                   <span
                     className="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0"
                     style={{
-                      borderColor: aiMode === k ? "var(--ap-text)" : "var(--ap-text-3)",
-                      background: aiMode === k ? "var(--ap-inverse-bg)" : "transparent",
+                      borderColor: aiMode === k ? "var(--ap-accent)" : "var(--ap-border-strong)",
+                      background: aiMode === k ? "var(--ap-accent)" : "transparent",
                     }}
                   >
                     {aiMode === k && (
-                      <span className="block w-1.5 h-1.5 rounded-full" style={{ background: "var(--ap-bg)" }} />
+                      <span className="block w-1.5 h-1.5 rounded-full" style={{ background: "var(--ap-accent-on)" }} />
                     )}
                   </span>
                   <span className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>{label}</span>
@@ -866,7 +925,7 @@ export default function SettingsPage() {
                 <Icon name={detecting ? "hourglass_top" : "travel_explore"} filled style={{ fontSize: 16 }} />
                 {detecting ? "偵測中⋯" : "偵測最新模型"}
               </button>
-              <span className="text-xs" style={{ color: "var(--ap-text-3)" }}>
+              <span className="text-xs" style={{ color: "var(--ap-text-2)" }}>
                 會先儲存目前選擇的 AI 引擎，再跑一句極短測試。
               </span>
             </div>
@@ -918,7 +977,7 @@ export default function SettingsPage() {
             )}
 
             {aiMode !== "api" && (
-              <p className="mt-2.5 text-xs" style={{ color: "var(--ap-text-3)" }}>
+              <p className="mt-2.5 text-xs" style={{ color: "var(--ap-text-2)" }}>
                 測到失敗？先確認 CLI 已登入；如果剛安裝完，請把筍記關掉重開，讓後端重新讀取 PATH。
               </p>
             )}
@@ -961,15 +1020,15 @@ export default function SettingsPage() {
             <p className="font-semibold mb-1">偵測到可能已下架的模型 ID</p>
             <p>
               若筆記大量顯示「分析失敗」且錯誤為 404，請編輯設定檔{" "}
-              <code className="px-1 rounded" style={{ background: "rgba(0,0,0,0.07)" }}>%USERPROFILE%\.ainote\config.json</code>{" "}
-              將 <code className="px-1 rounded" style={{ background: "rgba(0,0,0,0.07)" }}>analyzer_model</code> 改為 Anthropic 主控台目前提供的模型名稱後重啟後端。
+              <code className="px-1 rounded" style={{ background: "var(--ap-fill)" }}>%USERPROFILE%\.ainote\config.json</code>{" "}
+              將 <code className="px-1 rounded" style={{ background: "var(--ap-fill)" }}>analyzer_model</code> 改為 Anthropic 主控台目前提供的模型名稱後重啟後端。
             </p>
           </div>
         )}
 
         {/* Cost info */}
         <div className="paper rounded-2xl px-5 py-4 mb-5 text-sm">
-          <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ap-text-2)" }}>
+          <div className="tabular-nums text-xs mb-3" style={{ color: "var(--ap-text-2)" }}>
             API 費用說明
           </div>
           <ul className="space-y-2" style={{ color: "var(--ap-text-body)" }}>
@@ -1188,7 +1247,7 @@ export default function SettingsPage() {
               );
             })}
           </div>
-          <p className="text-sm mt-3" style={{ color: "var(--ap-text-3)" }}>
+          <p className="text-sm mt-3" style={{ color: "var(--ap-text-2)" }}>
             長文更花時間、也更容易在額度見底時整篇報廢重生。改完按底下冒出來的「儲存設定」，下次生成就生效。
           </p>
         </div>
@@ -1254,7 +1313,7 @@ export default function SettingsPage() {
           {settings && (settings.analyzer_model || settings.draft_model) && (
             <>
               <div className="hairline-b" />
-              <div className="tabular-nums text-xs uppercase tracking-[0.18em] pt-1" style={{ color: "var(--ap-text-2)" }}>
+              <div className="tabular-nums text-xs pt-1" style={{ color: "var(--ap-text-2)" }}>
                 目前使用的 AI 模型
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
@@ -1273,7 +1332,7 @@ export default function SettingsPage() {
                 <span style={{ color: "var(--ap-text-2)" }}>
                   長篇文章
                   {settings.draft_small_cluster_threshold ? (
-                    <span className="text-xs ml-1" style={{ color: "var(--ap-text-3)" }}>
+                    <span className="text-xs ml-1" style={{ color: "var(--ap-text-2)" }}>
                       （叢集 ≥ {settings.draft_small_cluster_threshold} 篇）
                     </span>
                   ) : null}
@@ -1286,7 +1345,7 @@ export default function SettingsPage() {
                 <div className="flex items-start justify-between gap-4 text-sm">
                   <span style={{ color: "var(--ap-text-2)" }}>
                     小叢集文章
-                    <span className="text-xs ml-1" style={{ color: "var(--ap-text-3)" }}>
+                    <span className="text-xs ml-1" style={{ color: "var(--ap-text-2)" }}>
                       （&lt; {settings.draft_small_cluster_threshold} 篇）
                     </span>
                   </span>
@@ -1348,8 +1407,8 @@ export default function SettingsPage() {
              現在有沒存的變更才從底部冒出來，捲到哪都看得到；色調那種即時生效的不走這裡 ── */}
       {(dirty || saving || saved || saveError) && (
         <div
-          className="sticky bottom-4 mt-6 paper rounded-2xl px-5 py-3 flex items-center gap-3"
-          style={{ boxShadow: "0 8px 32px -8px rgba(0,0,0,.18)", zIndex: "var(--z-dropdown)" }}
+          className="popover sticky bottom-4 mt-6 pl-4 pr-2 py-2 flex items-center gap-3"
+          style={{ zIndex: "var(--z-dropdown)" }}
           role="status"
         >
           <span className="flex-1 text-sm" style={{ color: saveError ? "var(--ap-warning)" : "var(--ap-text-body)" }}>
@@ -1359,13 +1418,14 @@ export default function SettingsPage() {
             onClick={() => save()}
             disabled={saving || !dirty}
             className="btn btn-ink shrink-0"
-            style={{ opacity: saving || !dirty ? 0.5 : 1 }}
           >
-            <Icon name={saving ? "hourglass_top" : saved && !dirty ? "check" : "save"} filled style={{ fontSize: 16 }} />
+            <Icon name={saving ? "hourglass_top" : saved && !dirty ? "check" : "save"} size={16} />
             儲存設定
           </button>
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }

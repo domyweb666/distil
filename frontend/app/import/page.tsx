@@ -4,16 +4,10 @@ import ImportPanel from "@/components/import/ImportPanel";
 
 export default function ImportPage() {
   return (
-    <div className="px-10 py-8 max-w-2xl">
-      {/* Header */}
-      <div className="mb-8">
-        <div
-          className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1"
-          style={{ color: "var(--ap-text-2)" }}
-        >
-          新增筆記
-        </div>
+    <div className="page page-narrow">
+      <div className="page-head">
         <h1 className="page-title">匯入</h1>
+        <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>從檔案、資料夾或其他筆記軟體搬進來</span>
       </div>
 
       <ImportPanel />

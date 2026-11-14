@@ -181,7 +181,7 @@ export function Capture({ onToast }: CaptureProps) {
     <div
       className="paper field"
       style={{
-        padding: "24px 28px",
+        padding: "var(--sp-4) var(--sp-5)",
         // 拖檔時換虛線框；平常不寫 outline，讓 .field:focus-within 畫鍵盤／點擊焦點框
         ...(dragging ? { outline: "2px dashed var(--ap-accent)", outlineOffset: -6 } : {}),
       }}
@@ -201,24 +201,21 @@ export function Capture({ onToast }: CaptureProps) {
             onKeyDown={onKeyDown}
             className="capture"
             placeholder={dragging ? "放開就匯入⋯" : "放置想法、貼網址、拖檔案⋯"}
-            style={{ minHeight: 88 }}
+            style={{ minHeight: 72 }}
           />
-          <div className="flex items-center justify-between mt-4 pt-4 hairline-t">
-            <span className="text-sm tabular-nums" style={{ color: "var(--ap-text-3)" }}>
+          <div className="flex items-center justify-between mt-3 pt-3 hairline-t">
+            <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>
               {importing ? "檔案匯入中⋯" : "文字、網址、PDF、Markdown、ZIP 都吃"}
             </span>
             <div className="flex items-center gap-3">
-              <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
-                {mod}+Enter 送出
-              </span>
+              <span className="kbd">{mod}+Enter</span>
               <button
                 type="button"
                 onClick={submit}
                 disabled={!val.trim() || busy}
                 className="btn btn-ink"
-                style={{ opacity: !val.trim() || busy ? 0.5 : 1 }}
               >
-                <Icon name={isUrl ? "link" : "auto_awesome"} filled style={{ fontSize: 16 }} />
+                <Icon name={isUrl ? "link" : "sprout"} size={16} />
                 {busy ? "種下中⋯" : isUrl ? "種下網址" : "種下"}
               </button>
             </div>

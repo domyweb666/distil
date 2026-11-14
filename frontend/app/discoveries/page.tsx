@@ -157,7 +157,7 @@ function DiscoveryCard({
       <p className="font-medium text-base leading-snug text-left line-clamp-2">
         {draft.title ?? tab.untitled}
       </p>
-      <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
+      <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
         {draft.note_count > 0 ? `筆記 ${draft.note_count} 則 · ` : ""}{formatAgo(draft.updated_at)}
       </p>
     </button>
@@ -242,19 +242,14 @@ function DiscoveriesInner() {
   const pct = Math.round((active?.threshold_progress ?? 0) * 100);
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--ap-bg)" }}>
-      {/* Header */}
-      <div className="px-10 pt-8 pb-5">
-        <div
-          className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1.5"
-          style={{ color: "var(--ap-text-2)" }}
-        >
-          {tab.kicker(list.length)}
-        </div>
-        <div className="flex items-end justify-between flex-wrap gap-3">
-          <h1 className="page-title">
-            AI 發現
-          </h1>
+    <div>
+      {/* 頁首 */}
+      <div className="px-6 pt-6 pb-4">
+        <div className="flex items-center flex-wrap gap-3" style={{ minHeight: 32 }}>
+          <h1 className="page-title">AI 發現</h1>
+          <span className="text-sm mr-auto" style={{ color: "var(--ap-text-2)" }}>
+            {tab.kicker(list.length)}
+          </span>
           {/* Tabs */}
           <div className="seg">
             {TABS.map((t) => (
@@ -272,7 +267,7 @@ function DiscoveriesInner() {
 
       {/* Body */}
       {isFetching && list.length === 0 ? (
-        <div className="px-10 grid grid-cols-3 gap-4">
+        <div className="px-6 grid grid-cols-3 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="paper shimmer rounded-xl" style={{ height: 100 }} />
           ))}
@@ -289,7 +284,7 @@ function DiscoveriesInner() {
           {/* Left narrow list */}
           <div
             className="shrink-0 px-4 pb-10 overflow-y-auto"
-            style={{ width: 300, maxHeight: "calc(100vh - 140px)", position: "sticky", top: 72 }}
+            style={{ width: 300, maxHeight: "calc(100vh - 140px)", position: "sticky", top: "calc(var(--shell-toolbar-h) + var(--sp-4))" }}
           >
             <div className="space-y-1">
               {list.map((d) => (
@@ -308,8 +303,8 @@ function DiscoveriesInner() {
           <div className="flex-1 px-6 pb-10">
             {active ? (
               <div
-                className="paper rounded-2xl px-8 py-6 sticky top-[72px]"
-                style={{ maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}
+                className="paper px-6 py-5 sticky"
+                style={{ top: "calc(var(--shell-toolbar-h) + var(--sp-4))", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}
               >
                 {/* Meta row */}
                 <div className="flex items-center gap-2 mb-4 flex-wrap">
@@ -350,7 +345,7 @@ function DiscoveriesInner() {
                       }}
                     />
                   </div>
-                  <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+                  <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                     {formatAgo(active.updated_at)}
                   </span>
                 </div>
@@ -368,7 +363,7 @@ function DiscoveriesInner() {
                       style={{ background: "var(--sj-orange-bg)", border: "1px solid var(--sj-orange-line)" }}
                     >
                       <div
-                        className="tabular-nums text-xs uppercase tracking-widest mb-2"
+                        className="tabular-nums text-xs mb-2"
                         style={{ color: "var(--sj-orange)" }}
                       >
                         觀點 A
@@ -384,7 +379,7 @@ function DiscoveriesInner() {
                       style={{ background: "var(--sj-violet-bg)", border: "1px solid var(--sj-violet-line)" }}
                     >
                       <div
-                        className="tabular-nums text-xs uppercase tracking-widest mb-2"
+                        className="tabular-nums text-xs mb-2"
                         style={{ color: "var(--sj-violet)" }}
                       >
                         觀點 B
@@ -412,7 +407,7 @@ function DiscoveriesInner() {
                       <Icon name="auto_awesome" filled
                         style={{ fontSize: 14, color: "var(--sj-success-text)" }} />
                       <span
-                        className="tabular-nums text-xs uppercase tracking-widest font-semibold"
+                        className="tabular-nums text-xs font-semibold"
                         style={{ color: "var(--sj-success-text)" }}
                       >
                         AI 推薦的直覺
@@ -547,7 +542,7 @@ function DiscoveriesInner() {
                     <button
                       onClick={() => setShowDeleteConfirm(true)}
                       className="w-full text-xs tabular-nums mt-1 py-1 rounded-lg ui-hover transition-colors"
-                      style={{ color: "var(--ap-text-3)" }}
+                      style={{ color: "var(--ap-text-2)" }}
                     >
                       {tab.deleteLabel}
                     </button>

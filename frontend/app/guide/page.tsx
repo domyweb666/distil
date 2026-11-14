@@ -6,7 +6,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section className="mb-10">
-      <div className="tabular-nums text-xs uppercase tracking-[0.2em] mb-4" style={{ color: "var(--ap-text-2)" }}>
+      <div className="tabular-nums text-xs mb-4" style={{ color: "var(--ap-text-2)" }}>
         {label}
       </div>
       {children}
@@ -61,13 +61,10 @@ function QA({ q, a }: { q: string; a: string }) {
 
 export default function GuidePage() {
   return (
-    <div className="px-10 py-8 max-w-2xl">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ap-text-2)" }}>
-          上手指南
-        </div>
+    <div className="page page-narrow">
+      <div className="page-head">
         <h1 className="page-title">新手教學</h1>
+        <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>一頁看懂每個地方在幹嘛</span>
       </div>
 
       {/* 它在幹嘛 */}

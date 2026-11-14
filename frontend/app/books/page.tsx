@@ -177,7 +177,7 @@ export default function BooksPage() {
               <div className="font-medium text-sm truncate" style={{ color: "var(--ap-text)" }}>
                 {b.title || "（未命名書）"}
               </div>
-              <div className="flex items-center gap-2 mt-1 text-xs" style={{ color: "var(--ap-text-3)" }}>
+              <div className="flex items-center gap-2 mt-1 text-xs" style={{ color: "var(--ap-text-2)" }}>
                 <span>{STATUS_LABEL[b.status] ?? b.status}</span>
                 {b.chapter_count > 0 && <span>{b.ready_count}/{b.chapter_count} 章完成</span>}
                 <span className="ml-auto">{formatAgo(b.updated_at)}</span>
@@ -190,7 +190,7 @@ export default function BooksPage() {
       {/* 書詳情 */}
       <div className="flex-1 min-w-0 h-full overflow-y-auto">
         {!book || hiddenBookIds.has(book.id) ? (
-          <div className="h-full flex items-center justify-center text-sm" style={{ color: "var(--ap-text-3)" }}>
+          <div className="h-full flex items-center justify-center text-sm" style={{ color: "var(--ap-text-2)" }}>
             選一本書，或按「新書」開始
           </div>
         ) : (
@@ -229,7 +229,7 @@ export default function BooksPage() {
 
       {/* 選領域 */}
       {pickerOpen && (
-        <Dialog onClose={() => setPickerOpen(false)} label="把哪個領域編成書" className="paper rounded-2xl w-full max-w-md max-h-[70vh] flex flex-col">
+        <Dialog onClose={() => setPickerOpen(false)} label="把哪個領域編成書" className="dialog pop-in w-full max-w-md max-h-[70vh]">
             <div className="px-5 py-4 hairline-b">
               <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>把哪個領域編成書？</div>
               <div className="text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
@@ -238,7 +238,7 @@ export default function BooksPage() {
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1.5">
               {!domains ? (
-                <div className="text-sm py-6 text-center" style={{ color: "var(--ap-text-3)" }}>載入領域中⋯</div>
+                <div className="text-sm py-6 text-center" style={{ color: "var(--ap-text-2)" }}>載入領域中⋯</div>
               ) : domains.length === 0 ? (
                 <div className="text-sm py-6 text-center leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
                   還沒有能編成書的領域。某個領域長出夠多文章，就會出現在這裡。
@@ -269,7 +269,7 @@ export default function BooksPage() {
                           已編過
                         </span>
                       )}
-                      <span className="tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-3)" }}>{d.article_count} 篇</span>
+                      <span className="tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-2)" }}>{d.article_count} 篇</span>
                     </button>
                   );
                 })
@@ -356,7 +356,7 @@ function BookDetail({
         <div className="text-base" style={{ color: "var(--ap-text-body)" }}>
           架構師正在讀「{book.domain_name}」的所有文章、編排目錄⋯
         </div>
-        <div className="text-sm" style={{ color: "var(--ap-text-3)" }}>大約 3–6 分鐘，編好會通知，可先去做別的事</div>
+        <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>大約 3–6 分鐘，編好會通知，可先去做別的事</div>
       </div>
     );
   }
@@ -374,7 +374,7 @@ function BookDetail({
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-8 py-8">
+    <div className="page page-narrow">
       {/* 書頭：窄視窗時按鈕列換到下一行，標題不被擠成一條 */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-[240px]">
@@ -384,7 +384,7 @@ function BookDetail({
           {book.thesis && (
             <div className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>{book.thesis}</div>
           )}
-          <div className="mt-1 text-xs" style={{ color: "var(--ap-text-3)" }}>
+          <div className="mt-1 text-xs" style={{ color: "var(--ap-text-2)" }}>
             {book.reader && <>寫給：{book.reader}　·　</>}來源領域：{book.domain_name}
           </div>
         </div>
@@ -428,7 +428,7 @@ function BookDetail({
       {/* 書名候選 */}
       {(book.meta?.titles?.length ?? 0) > 1 && (
         <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-          <span className="text-xs" style={{ color: "var(--ap-text-3)" }}>書名候選：</span>
+          <span className="text-xs" style={{ color: "var(--ap-text-2)" }}>書名候選：</span>
           {book.meta!.titles!.map((t) => (
             <button
               key={t}
@@ -457,7 +457,7 @@ function BookDetail({
           return (
             <div key={ch.id} className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--ap-border)", background: "var(--ap-fill)" }}>
               <div className="flex items-center gap-2 px-3.5 py-3">
-                <span className="tabular-nums text-xs shrink-0 w-10" style={{ color: "var(--ap-text-3)" }}>
+                <span className="tabular-nums text-xs shrink-0 w-10" style={{ color: "var(--ap-text-2)" }}>
                   第 {ch.position} 章
                 </span>
                 <div className="flex-1 min-w-0">
@@ -570,7 +570,7 @@ function BookDetail({
       {/* 沒編進書的文章 */}
       {(book.meta?.unused?.length ?? 0) > 0 && (
         <div className="mt-6">
-          <div className="text-xs mb-1.5" style={{ color: "var(--ap-text-3)" }}>架構師沒編進書的文章</div>
+          <div className="text-xs mb-1.5" style={{ color: "var(--ap-text-2)" }}>架構師沒編進書的文章</div>
           {book.meta!.unused!.map((u) => (
             <div key={u.draft_id} className="text-sm py-0.5" style={{ color: "var(--ap-text-2)" }}>
               《{u.title}》—{u.why}

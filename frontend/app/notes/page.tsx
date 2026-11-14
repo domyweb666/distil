@@ -368,24 +368,22 @@ function NotesPageContent() {
       : `${total.toLocaleString()} 則，全部分析完成`;
 
   return (
-    <div className="mx-auto w-full max-w-[920px] px-5 mid:px-8 nav:px-12 py-7 nav:py-10 flex flex-col gap-5">
-      {/* ── Header ── */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="text-base" style={{ color: "var(--ap-text-2)" }}>{subtitle}</div>
-          <h1 className="page-title">種下</h1>
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="page flex flex-col gap-3">
+      {/* ── 頁首：名字、數量；動作靠右 ── */}
+      <div className="page-head flex-wrap" style={{ marginBottom: 0 }}>
+        <h1 className="page-title">種下</h1>
+        <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>{subtitle}</span>
+        <div className="flex items-center gap-1 ml-auto">
           {!selectMode ? (
-            <button onClick={() => setSelectMode(true)} className="btn btn-ghost" style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)" }}>
+            <button onClick={() => setSelectMode(true)} className="btn btn-ghost" title="一次選好幾則，重新分析或刪除">
               <Icon name="check_box" size={16} />選取
             </button>
           ) : (
-            <button onClick={exitSelect} className="btn btn-ghost" style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)" }}>
+            <button onClick={exitSelect} className="btn btn-soft" aria-pressed="true">
               <Icon name="close" size={16} />取消
             </button>
           )}
-          <Link href="/import" className="btn btn-ghost" style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)" }}>
+          <Link href="/import" className="btn btn-ghost" title="從檔案、資料夾或其他筆記軟體匯入">
             <Icon name="download" size={16} />匯入
           </Link>
           <div className="relative" ref={viewMenuRef}>
@@ -393,27 +391,28 @@ function NotesPageContent() {
               onClick={() => setViewMenuOpen((v) => !v)}
               aria-label="檢視方式"
               aria-expanded={viewMenuOpen}
-              className="btn-icon btn-icon-lg is-outlined" >
+              title="排序、版面、來源"
+              className="btn-icon" >
               <Icon name="tune" size={16} />
             </button>
             {viewMenuOpen && (
               <div
-                className="absolute right-0 top-[44px] w-[220px] rounded-xl p-3 z-30"
-                style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)", boxShadow: "0 8px 24px rgba(0,0,0,0.10)" }}
+                className="popover pop-in absolute right-0 top-[40px] w-[248px] p-3 z-30"
+                style={{ transformOrigin: "top right" }}
               >
-                <div className="text-xs font-medium mb-2" style={{ color: "var(--ap-text-3)" }}>排序</div>
+                <div className="panel-title mb-1.5">排序</div>
                 <div className="seg flex mb-3">
                   {([ ["recent","最近"], ["links","連結數"], ["words","字數"] ] as const).map(([k,l]) => (
                     <SegBtn key={k} active={sort === k} onClick={() => setSort(k)}>{l}</SegBtn>
                   ))}
                 </div>
-                <div className="text-xs font-medium mb-2" style={{ color: "var(--ap-text-3)" }}>版面</div>
+                <div className="panel-title mb-1.5">版面</div>
                 <div className="seg flex mb-3">
                   <SegBtn active={view === "list"} onClick={() => setView("list")}><Icon name="view_list" size={15} /> 清單</SegBtn>
                   <SegBtn active={view === "grid"} onClick={() => setView("grid")}><Icon name="grid_view" size={15} /> 卡片</SegBtn>
                 </div>
-                <div className="text-xs font-medium mb-2" style={{ color: "var(--ap-text-3)" }}>來源</div>
-                <div className="flex flex-wrap rounded-lg p-0.5" style={{ background: "var(--ap-fill)" }}>
+                <div className="panel-title mb-1.5">來源</div>
+                <div className="seg flex flex-wrap">
                   {SRC_FILTERS.map(({ k, l }) => (
                     <SegBtn key={k} active={srcFilter === k} onClick={() => setSrcFilter(k)}>{l}</SegBtn>
                   ))}
@@ -424,26 +423,25 @@ function NotesPageContent() {
         </div>
       </div>
 
-      {/* ── Search（這頁唯一的搜尋框；全域 ⌘K 在側欄）── */}
-      <div className="field flex items-center gap-2.5 px-4 h-11 rounded-xl" style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)" }}>
-        <Icon name="search" size={18} style={{ color: "var(--ap-text-2)" }} />
+      {/* ── 一列：只找筆記的搜尋框（全站搜尋在頂部工具列）＋篩選 ── */}
+      <div className="flex flex-wrap items-center gap-2">
+      <div className="search-field flex-1 min-w-[240px]" style={{ maxWidth: "none" }}>
+        <Icon name="search" size={16} />
         <label htmlFor="notes-q" className="sr-only">搜尋筆記</label>
         <input
           id="notes-q"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="找筆記，用關鍵字或一句話描述都行"
-          className="flex-1 bg-transparent text-base"
         />
         {q && (
-          <button onClick={() => setQ("")} aria-label="清除搜尋" className="btn-icon" >
-            <Icon name="close" size={16} />
+          <button onClick={() => setQ("")} aria-label="清除搜尋" className="btn-icon btn-icon-sm mr-1" >
+            <Icon name="close" size={14} />
           </button>
         )}
       </div>
 
-      {/* ── 篩選：平常只有兩格；處理中 / 失敗只在數字不是 0 時冒出來 ── */}
-      <div className="flex flex-wrap items-center gap-2">
+        {/* 篩選：平常只有兩格；處理中 / 失敗只在數字不是 0 時冒出來 */}
         <div role="group" aria-label="篩選" className="seg">
           <button
             type="button"
@@ -484,7 +482,7 @@ function NotesPageContent() {
         {relinking > 0 && (
           <span
             className="inline-flex items-center gap-1.5 tabular-nums text-xs"
-            style={{ color: "var(--ap-text-3)" }}
+            style={{ color: "var(--ap-text-2)" }}
             title="連結規則更新後，背景逐篇重新驗證筆記之間的連結；跑完之前主題地圖不會重建"
           >
             <span
@@ -495,16 +493,14 @@ function NotesPageContent() {
             連結重新驗證中 {relinking.toLocaleString()} 則
           </span>
         )}
-        <div className="flex-1" />
         {failed > 0 && (
           <button
             onClick={() => repairAll()}
             disabled={repairing}
-            className="btn"
-            style={{ background: "var(--ap-warning-bg)", color: "var(--ap-warning)", opacity: repairing ? 0.6 : 1 }}
+            className="btn btn-soft"
             title="把分析失敗的筆記重新排回佇列"
           >
-            <Icon name={repairing ? "hourglass_top" : "autorenew"} size={15} />
+            <Icon name={repairing ? "hourglass_top" : "autorenew"} size={16} />
             {repairing ? "排入中⋯" : "重試失敗的"}
           </button>
         )}
@@ -512,20 +508,17 @@ function NotesPageContent() {
 
       {/* ── 自動生成：一條安靜的狀態列，有事才顯眼 ── */}
       <div
-        className="flex items-center gap-3 px-4 py-2.5 rounded-xl"
-        style={{
-          background: autoErrorLine ? "var(--ap-warning-bg)" : "var(--ap-surface)",
-          border: "1px solid var(--ap-sep-soft)",
-        }}
+        className="paper flex items-center gap-3 px-4 py-2"
+        style={autoErrorLine ? { background: "var(--ap-warning-bg)", borderColor: "var(--sj-warning-line)" } : undefined}
       >
         <Icon
           name={autoStatus?.running ? "progress_activity" : "auto_awesome"}
-          size={18}
+          size={16}
           className={autoStatus?.running ? "animate-spin" : ""}
           style={{ color: autoOn ? "var(--ap-accent-text)" : "var(--ap-text-3)" }}
         />
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <div className="text-sm" style={{ color: autoOn ? "var(--ap-text)" : "var(--ap-text-2)" }}>
+          <div className="text-base" style={{ color: autoOn ? "var(--ap-text)" : "var(--ap-text-2)" }}>
             <span className="font-medium">自動長出文章</span>
             <span style={{ color: "var(--ap-text-2)" }}>　{autoStatusLine}</span>
           </div>
@@ -537,10 +530,10 @@ function NotesPageContent() {
           )}
           {autoProgress && (
             <div className="mt-1 flex items-center gap-2">
-              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--ap-border)" }}>
+              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--ap-fill)" }}>
                 <div className="h-full rounded-full transition-all duration-700" style={{ width: `${autoProgress.pct}%`, background: "var(--ap-accent)", opacity: autoProgress.running ? 1 : 0.65 }} />
               </div>
-              <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ap-text-3)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
+              <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ap-text-2)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
                 {autoProgress.done}/{autoProgress.total}
               </span>
             </div>
@@ -551,7 +544,6 @@ function NotesPageContent() {
             onClick={() => checkNow()}
             disabled={checkingNow}
             className="btn btn-soft btn-sm shrink-0"
-            style={{ opacity: checkingNow ? 0.6 : 1 }}
             title="現在就掃一次成熟主題，不等排程"
           >
             <Icon name={checkingNow ? "hourglass_top" : "bolt"} size={14} />
@@ -565,18 +557,15 @@ function NotesPageContent() {
           aria-checked={autoOn}
           aria-label="自動長出文章"
           title={autoOn ? "關閉自動生成" : "開啟自動生成"}
-          className="shrink-0 relative rounded-full transition-colors"
-          style={{ width: 44, height: 24, background: autoOn ? "var(--ap-accent)" : "var(--ap-text-3)", opacity: togglingAuto ? 0.6 : 1 }}
-        >
-          <span className="absolute rounded-full transition-all" style={{ width: 18, height: 18, top: 3, left: autoOn ? 23 : 3, background: "#fff" }} />
-        </button>
+          className="switch"
+        />
       </div>
 
       {/* ── Selection action bar ── */}
       {selectMode && (
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl sticky z-10"
-          style={{ top: 12, background: "var(--ap-inverse-bg)", color: "var(--ap-text-on-color)" }}>
-          <span className="text-sm tabular-nums">已選 {selected.size} 則</span>
+        <div className="flex items-center gap-3 pl-4 pr-2 h-10 rounded-lg sticky z-10 shadow-float"
+          style={{ top: "calc(var(--shell-toolbar-h) + var(--sp-2))", background: "var(--ap-inverse-bg)", color: "var(--ap-text-on-color)" }}>
+          <span className="text-base font-medium tabular-nums">已選 {selected.size} 則</span>
           <button onClick={() => setSelected(new Set(pageNotes.map((n) => n.id)))}
             className="text-sm opacity-80 hover:opacity-100 underline underline-offset-2">
             全選本頁
@@ -588,16 +577,14 @@ function NotesPageContent() {
           <div className="flex-1" />
           <button disabled={selected.size === 0}
             onClick={() => reanalyzeBulk(Array.from(selected))}
-            className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-sm"
-            style={{ color: selected.size > 0 ? "var(--ap-text-on-color)" : "var(--sj-on-inverse-muted)" }}>
-            <Icon name="auto_awesome" size={15} />重新分析
+            className="toast-action inline-flex items-center gap-1.5 disabled:opacity-45">
+            <Icon name="auto_awesome" size={14} />重新分析
           </button>
-          <span aria-hidden="true" className="w-3" />
           <button disabled={selected.size === 0}
             onClick={() => deleteNotes(Array.from(selected))}
-            className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-sm"
-            style={{ color: selected.size > 0 ? "var(--sj-danger-on-inverse)" : "var(--sj-on-inverse-muted)" }}>
-            <Icon name="delete" size={15} />刪除
+            className="toast-action inline-flex items-center gap-1.5 disabled:opacity-45"
+            style={{ color: "var(--sj-danger-on-inverse)" }}>
+            <Icon name="delete" size={14} />刪除
           </button>
         </div>
       )}
@@ -606,27 +593,27 @@ function NotesPageContent() {
       {isFetching && pageNotes.length === 0 ? (
         <div className="flex flex-col gap-2">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="shimmer rounded-xl" style={{ height: 64, background: "var(--ap-surface)" }} />
+            <div key={i} className="paper shimmer" style={{ height: 52 }} />
           ))}
         </div>
       ) : pageNotes.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl" style={{ color: "var(--ap-text-2)", background: "var(--ap-surface)", border: "1px dashed var(--ap-border)" }}>
-          <div className="text-lg font-bold" style={{ color: "var(--ap-text)" }}>沒有符合的筆記</div>
-          <div className="text-sm mt-2">換個關鍵字，或把篩選切回「最近」。</div>
+        <div className="paper p-12 text-center" style={{ color: "var(--ap-text-2)", borderStyle: "dashed" }}>
+          <div className="text-lg font-semibold" style={{ color: "var(--ap-text)" }}>沒有符合的筆記</div>
+          <div className="text-base mt-1">換個關鍵字，或把篩選切回「最近」。</div>
         </div>
       ) : view === "grid" ? (
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
           {pageNotes.map((n) => (
             <NoteCard key={n.id} note={n} onOpen={openNoteById}
               selectable={selectMode} selected={selected.has(n.id)} onToggleSelect={toggleSel} />
           ))}
         </div>
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           {grouped.map((g) => (
-            <section key={g.label || "all"} className="flex flex-col gap-2">
-              {g.label && <h2 className="m-0 px-1 text-sm font-medium" style={{ color: "var(--ap-text-2)" }}>{g.label}</h2>}
-              <div className="rounded-2xl overflow-hidden" style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)" }}>
+            <section key={g.label || "all"} className="flex flex-col gap-1.5">
+              {g.label && <h2 className="panel-title px-1">{g.label}</h2>}
+              <div className="paper overflow-hidden">
                 {g.items.map((n, i) => {
                   const tags = n.tag_names ?? [];
                   const isSel = selected.has(n.id);
@@ -636,32 +623,32 @@ function NotesPageContent() {
                       type="button"
                       onClick={() => selectMode ? toggleSel(n.id) : openNoteById(n)}
                       aria-pressed={selectMode ? isSel : undefined}
-                      className="row w-full text-left flex items-center gap-4 px-4 mid:px-5 py-3.5"
+                      className="row w-full text-left flex items-center gap-3 px-4 py-2.5"
                       style={{
                         borderTop: i > 0 ? "1px solid var(--ap-sep-soft)" : "none",
                         backgroundColor: selectMode && isSel ? "var(--ap-accent-bg)" : undefined,
                       }}
                     >
                       {selectMode && (
-                        <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0"
-                          style={{ background: isSel ? "var(--ap-accent)" : "var(--ap-surface)", border: "1.5px solid " + (isSel ? "var(--ap-accent)" : "var(--ap-border)") }}>
-                          {isSel && <Icon name="check" size={13} style={{ color: "var(--ap-accent-on)" }} />}
+                        <span className="w-4 h-4 rounded-sm flex items-center justify-center shrink-0"
+                          style={{ background: isSel ? "var(--ap-accent)" : "var(--ap-surface)", boxShadow: isSel ? "none" : "inset 0 0 0 1px var(--ap-border-strong)" }}>
+                          {isSel && <Icon name="check" size={12} style={{ color: "var(--ap-accent-on)" }} />}
                         </span>
                       )}
                       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-base font-bold truncate" style={{ color: "var(--ap-text)" }}>{n.title ?? "（無標題）"}</span>
+                          <span className="text-base font-medium truncate" style={{ color: "var(--ap-text)" }}>{n.title ?? "（無標題）"}</span>
                           {n.status !== "ready" && <NoteStatusDot status={n.status} />}
                         </div>
-                        <div className="text-sm truncate" style={{ color: "var(--ap-text-body)" }}>{n.summary ?? ""}</div>
+                        <div className="text-sm truncate" style={{ color: "var(--ap-text-2)" }}>{n.summary ?? ""}</div>
                       </div>
                       <div className="hidden mid:flex items-center gap-1.5 shrink-0">
                         {tags.slice(0, 2).map((t) => (
-                          <span key={t} className="text-sm rounded-full px-2.5 py-0.5" style={{ background: "var(--ap-fill)", color: "var(--ap-text-body)" }}>{t}</span>
+                          <span key={t} className="chip">{t}</span>
                         ))}
-                        {tags.length > 2 && <span className="text-sm" style={{ color: "var(--ap-text-3)" }}>+{tags.length - 2}</span>}
+                        {tags.length > 2 && <span className="text-xs" style={{ color: "var(--ap-text-2)" }}>+{tags.length - 2}</span>}
                       </div>
-                      <span className="text-sm shrink-0 w-14 text-right tabular-nums" style={{ color: "var(--ap-text-3)" }}>
+                      <span className="text-xs shrink-0 w-14 text-right tabular-nums" style={{ color: "var(--ap-text-2)" }}>
                         {formatAgo(n.updated_at)}
                       </span>
                     </button>
@@ -675,14 +662,13 @@ function NotesPageContent() {
 
       {/* ── Pagination ── */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 mt-4">
+        <div className="flex items-center justify-center gap-2 mt-2">
           <button
             disabled={page <= 1}
             onClick={() => setPage((p) => p - 1)}
             className="btn btn-ghost"
-            style={{ opacity: page <= 1 ? 0.4 : 1 }}
           >
-            <Icon name="chevron_left" size={18} />
+            <Icon name="chevron_left" size={16} />
             上一頁
           </button>
           <span className="text-sm flex items-center gap-1.5 tabular-nums" style={{ color: "var(--ap-text-2)" }}>
@@ -703,8 +689,8 @@ function NotesPageContent() {
                 if (v !== page) setPage(v);
               }}
               title="輸入頁碼後按 Enter 跳頁"
-              className="w-14 text-center bg-transparent rounded-md"
-              style={{ border: "1px solid var(--ap-sep-soft)", padding: "3px 0", color: "var(--ap-text-body)" }}
+              className="input text-center tabular-nums"
+              style={{ width: 56, height: 26, padding: 0 }}
             />
             <span>/ {totalPages.toLocaleString()}</span>
           </span>
@@ -712,10 +698,9 @@ function NotesPageContent() {
             disabled={page >= totalPages}
             onClick={() => setPage((p) => p + 1)}
             className="btn btn-ghost"
-            style={{ opacity: page >= totalPages ? 0.4 : 1 }}
           >
             下一頁
-            <Icon name="chevron_right" size={18} />
+            <Icon name="chevron_right" size={16} />
           </button>
         </div>
       )}

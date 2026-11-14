@@ -145,7 +145,7 @@ export function StylePolishControl({
       {menuOpen && (
         <div
           className="absolute right-0 top-full mt-1 paper rounded-xl py-1"
-          style={{ zIndex: "var(--z-dropdown)", width: 240, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
+          style={{ zIndex: "var(--z-dropdown)", width: 240, boxShadow: "var(--ap-shadow-float)" }}
         >
           {usable.length === 0 ? (
             <div className="px-3 py-3 text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
@@ -157,7 +157,7 @@ export function StylePolishControl({
             </div>
           ) : (
             <>
-              <div className="px-3 py-1.5 text-xs" style={{ color: "var(--ap-text-3)" }}>
+              <div className="px-3 py-1.5 text-xs" style={{ color: "var(--ap-text-2)" }}>
                 用哪個風格改寫
               </div>
               {usable.map((s) => {
@@ -173,7 +173,7 @@ export function StylePolishControl({
                     <span className="flex-1 truncate" style={{ fontSize: "var(--fs-small)", color: "var(--ap-text)" }}>
                       {s.name}
                     </span>
-                    <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+                    <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                       {Math.round(s.readiness)}%
                     </span>
                   </button>

@@ -55,20 +55,20 @@ export function SetupBanner() {
 
   return (
     <div
-      className="paper rounded-2xl px-6 py-5 mb-6 flex items-center gap-4"
-      style={{ background: "var(--ap-warning-bg)", border: "1px solid var(--sj-warning-line)" }}
+      className="paper px-4 py-3 flex items-center gap-3"
+      style={{ background: "var(--ap-warning-bg)", borderColor: "var(--sj-warning-line)" }}
     >
-      <Icon name="key" className="shrink-0" style={{ fontSize: 26, color: "var(--ap-warning)" }} />
-      <div className="flex-1">
-        <p className="text-base font-medium mb-0.5" style={{ color: "var(--ap-warning)" }}>
+      <Icon name="key" className="shrink-0" size={16} style={{ color: "var(--ap-warning)" }} />
+      <div className="flex-1 min-w-0">
+        <p className="text-base font-semibold" style={{ color: "var(--ap-text)" }}>
           {copy.title}
         </p>
-        <p className="text-sm" style={{ color: "var(--ap-warning)" }}>
+        <p className="text-sm" style={{ color: "var(--ap-text-body)" }}>
           {copy.body}
         </p>
       </div>
       <Link href="/settings" className="btn btn-ink shrink-0">
-        <Icon name="settings" filled style={{ fontSize: 15 }} />
+        <Icon name="settings" size={16} />
         去設定
       </Link>
     </div>

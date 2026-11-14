@@ -91,7 +91,8 @@ export function Dialog({
         onKeyDown={trapTab}
         onClick={(e) => e.stopPropagation()}
         className={className}
-        style={{ outline: "none", ...style }}
+        // 所有對話框都用陰影最高一階（自帶細框）；個別面板可以用 style 蓋掉
+        style={{ outline: "none", boxShadow: "var(--ap-shadow-modal)", ...style }}
       >
         {children}
       </div>

@@ -35,10 +35,7 @@ const QUICK_ACTIONS: { label: string; icon: IconName; href: string; accent?: boo
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <span
-      className="tabular-nums text-xs px-1.5 py-0.5 rounded"
-      style={{ background: "var(--ap-fill)", color: "var(--ap-text-2)" }}
-    >
+    <span className="kbd">
       {children}
     </span>
   );
@@ -160,12 +157,12 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
       placement="top"
       initialFocusRef={inputRef}
       scrimStyle={{ paddingTop: "12vh" }}
-      className="paper flex flex-col overflow-hidden"
-      style={{ width: "min(640px, 100%)", maxHeight: "70vh", boxShadow: "0 40px 100px -20px rgba(0,0,0,.4)" }}
+      className="dialog pop-in overflow-hidden"
+      style={{ width: "min(640px, 100%)", maxHeight: "70vh" }}
     >
         {/* Input */}
-        <div className="flex items-center gap-3 px-5 py-3.5 hairline-b">
-          <Icon name="search" style={{ fontSize: 20, color: "var(--ap-text-2)" }} />
+        <div className="flex items-center gap-3 px-4 h-12 shrink-0 hairline-b">
+          <Icon name="search" size={16} style={{ color: "var(--ap-text-2)" }} />
           <input
             ref={inputRef}
             value={q}
@@ -177,7 +174,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             aria-activedescendant={total > 0 ? `gs-opt-${active}` : undefined}
             aria-label="搜尋筆記或文章"
             placeholder="輸入名稱，快速開啟筆記或文章⋯"
-            className="flex-1 bg-transparent text-base"
+            className="flex-1 bg-transparent text-lg"
           />
           <Kbd>ESC</Kbd>
         </div>
@@ -189,7 +186,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               {recent.length > 0 && (
                 <>
                   <div
-                    className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3"
+                    className="tabular-nums text-xs mb-3"
                     style={{ color: "var(--ap-text-2)" }}
                   >
                     最近搜尋
@@ -209,7 +206,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 </>
               )}
               <div
-                className={"tabular-nums text-xs uppercase tracking-[0.18em] mb-3" + (recent.length > 0 ? " mt-5" : "")}
+                className={"tabular-nums text-xs mb-3" + (recent.length > 0 ? " mt-5" : "")}
                 style={{ color: "var(--ap-text-2)" }}
               >
                 快速動作
@@ -247,7 +244,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {notes.length > 0 && (
             <div className="p-3">
               <div
-                className="tabular-nums text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
+                className="tabular-nums text-xs px-2 mb-1.5"
                 style={{ color: "var(--ap-text-2)" }}
               >
                 筆記 · {notes.length}
@@ -277,7 +274,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {drafts.length > 0 && (
             <div className="p-3 hairline-t">
               <div
-                className="tabular-nums text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
+                className="tabular-nums text-xs px-2 mb-1.5"
                 style={{ color: "var(--ap-text-2)" }}
               >
                 文章 · {drafts.length}
@@ -311,7 +308,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
         {/* Footer hints */}
         <div
           className="px-4 py-2.5 hairline-t flex items-center gap-3 tabular-nums text-xs"
-          style={{ color: "var(--ap-text-3)" }}
+          style={{ color: "var(--ap-text-2)" }}
         >
           <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 選擇</span>
           <span className="flex items-center gap-1"><Kbd>Enter</Kbd> 開啟</span>

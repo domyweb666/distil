@@ -26,7 +26,7 @@ export function AIInsightStrip() {
     <section className="mb-20">
       <div className="rule-h mb-8">
         <span
-          className="tabular-nums text-xs uppercase tracking-[0.2em]"
+          className="tabular-nums text-xs"
           style={{ color: "var(--ap-text-2)" }}
         >
           02

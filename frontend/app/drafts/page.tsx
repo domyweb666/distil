@@ -162,7 +162,7 @@ const DraftListRow = memo(function DraftListRow({
             疑似生成失敗
           </span>
         )}
-        <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>
+        <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-2)" }}>
           {formatAgo(d.updated_at)}
         </span>
       </div>
@@ -175,7 +175,7 @@ const DraftListRow = memo(function DraftListRow({
           {preview}
         </div>
       )}
-      <div className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
+      <div className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
         {d.draft_type === "compilation" ? `${d.note_count} 篇來源文章` : `${d.note_count} 則來源`}
       </div>
     </button>
@@ -195,7 +195,7 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
   if (related.length === 0) return null;
   return (
     <div className="px-4 pt-2 pb-3 shrink-0">
-      <p className="tabular-nums text-xs uppercase tracking-[0.18em] mb-2" style={{ color: "var(--ap-text-2)" }}>
+      <p className="tabular-nums text-xs mb-2" style={{ color: "var(--ap-text-2)" }}>
         相關文章
       </p>
       <div className="space-y-1.5">
@@ -211,7 +211,7 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
               <p className="text-sm font-medium leading-snug" style={{ color: "var(--ap-text-body)" }}>
                 {r.title ?? "(無標題)"}
               </p>
-              <p className="tabular-nums text-xs mt-0.5" style={{ color: "var(--ap-text-3)" }}>
+              <p className="tabular-nums text-xs mt-0.5" style={{ color: "var(--ap-text-2)" }}>
                 {r.cluster_label} · {Math.round(r.similarity * 100)}% 相似
               </p>
             </div>
@@ -358,9 +358,9 @@ function WritingPartner({
       <div className="px-5 py-3.5 hairline-b shrink-0" style={{ background: "var(--ap-bg)" }}>
         <div className="flex items-center gap-1.5 mb-0.5">
           <Icon name="auto_awesome" filled style={{ fontSize: 14, color: "var(--ap-accent-text)" }} />
-          <span className="tabular-nums text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ap-text-2)" }}>寫作夥伴</span>
+          <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>寫作夥伴</span>
         </div>
-        <p className="text-xs" style={{ color: "var(--ap-text-3)" }}>
+        <p className="text-xs" style={{ color: "var(--ap-text-2)" }}>
           基於你的 {draft.note_count} 則引用筆記
         </p>
       </div>
@@ -369,7 +369,7 @@ function WritingPartner({
       {draft.draft_type === "article" && (gapCount > 0 || contraCount > 0) && (
         <div className="mx-3 mt-3 mb-0 shrink-0 rounded-xl overflow-hidden" style={{ border: "1px solid var(--ap-sep-soft)" }}>
           <div className="px-3 py-2" style={{ background: "var(--ap-fill)" }}>
-            <p className="tabular-nums text-xs uppercase tracking-[0.18em] mb-2" style={{ color: "var(--ap-text-2)" }}>
+            <p className="tabular-nums text-xs mb-2" style={{ color: "var(--ap-text-2)" }}>
               AI 發現
             </p>
             <div className="space-y-1.5">
@@ -404,7 +404,7 @@ function WritingPartner({
       {chatHistory.length === 0 && (
         <>
           <div className="px-4 pt-4 pb-2 shrink-0">
-            <p className="tabular-nums text-xs uppercase tracking-[0.18em] mb-2.5" style={{ color: "var(--ap-text-2)" }}>
+            <p className="tabular-nums text-xs mb-2.5" style={{ color: "var(--ap-text-2)" }}>
               AI 建議
             </p>
             <div className="space-y-2">
@@ -422,10 +422,10 @@ function WritingPartner({
           </div>
 
           <div className="px-4 pt-2 pb-3 shrink-0">
-            <p className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ap-text-2)" }}>
+            <p className="tabular-nums text-xs mb-1" style={{ color: "var(--ap-text-2)" }}>
               快速動作
             </p>
-            <p className="text-xs mb-2.5 leading-relaxed" style={{ color: "var(--ap-text-3)" }}>
+            <p className="text-xs mb-2.5 leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
               先在文章裡選取一段文字，再按動作，AI 會直接改寫替換。
             </p>
             <div className="grid grid-cols-2 gap-1.5">
@@ -1490,7 +1490,7 @@ export default function DraftsPage() {
             ))
           ) : visibleDrafts.length === 0 ? (
             <div className="px-4 py-8 text-center">
-              <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-3)" }}>
+              <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
                 {domainIdx !== null
                   ? "這個領域還沒有這類文章。換個分類，或取消領域篩選。"
                   : <>還沒有文章。同一個主題的筆記種夠多，<br />文章會自己長在這裡。</>}
@@ -1585,7 +1585,7 @@ export default function DraftsPage() {
                 </span>
               )}
 
-              <span className="hidden mid:inline tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-3)" }}>
+              <span className="hidden mid:inline tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-2)" }}>
                 引用 {activeDraft.note_count} 則
               </span>
               <button
@@ -1654,8 +1654,8 @@ export default function DraftsPage() {
                 </button>
                 {moreOpen && (
                   <div className="absolute right-0 top-full pt-1" style={{ zIndex: 20 }}>
-                    <div className="paper rounded-xl py-1" style={{ width: 188, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}>
-                      <div className="px-3 pt-1.5 pb-1 text-xs" style={{ color: "var(--ap-text-3)" }}>匯出</div>
+                    <div className="paper rounded-xl py-1" style={{ width: 188, boxShadow: "var(--ap-shadow-float)" }}>
+                      <div className="px-3 pt-1.5 pb-1 text-xs" style={{ color: "var(--ap-text-2)" }}>匯出</div>
                       <ExportMenuItems
                         draftId={activeDraft.id}
                         itemClassName="flex items-center gap-2 px-3 py-2 text-sm ui-hover rounded-lg mx-1"
@@ -1720,7 +1720,7 @@ export default function DraftsPage() {
                   role="toolbar"
                   aria-label="改寫選取的文字"
                   className="absolute z-20 flex items-center gap-0.5 p-1 rounded-xl"
-                  style={{ top: Math.max(8, selRect.top - 48), left: selRect.left, background: "var(--ap-inverse-bg)", boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}
+                  style={{ top: Math.max(8, selRect.top - 48), left: selRect.left, background: "var(--ap-inverse-bg)", boxShadow: "var(--ap-shadow-float)" }}
                   onMouseDown={(e) => e.preventDefault()}
                 >
                   {QUICK_ACTIONS.map(({ k, l }) => {
@@ -1789,7 +1789,7 @@ export default function DraftsPage() {
                   />
 
                   {/* Meta row */}
-                  <div className="flex items-center gap-2 mb-8 tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+                  <div className="flex items-center gap-2 mb-8 tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                     <span>更新於 {formatAgo(activeDraft.updated_at)}</span>
                     {wordCount > 0 && <><span>·</span><span>{wordCount.toLocaleString()} 字</span></>}
                     {activeDraft.note_count > 0 && <><span>·</span><span>{activeDraft.note_count} 則來源</span></>}
@@ -1844,7 +1844,7 @@ export default function DraftsPage() {
                               style={{ borderRadius: "12px 12px 0 0", background: "var(--ap-fill)" }}
                             >
                               <Icon name="description" style={{ fontSize: 13, color: "var(--ap-text-3)" }} />
-                              <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>文字</span>
+                              <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>文字</span>
                               <div className="flex-1" />
                               {item.noteId && (
                                 <span className="chip text-xs" style={{

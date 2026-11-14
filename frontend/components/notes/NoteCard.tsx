@@ -60,9 +60,9 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       }}
       className="paper hover-lift flex flex-col cursor-pointer relative"
       style={{
-        padding: "22px",
-        minHeight: 200,
-        outline: selected ? "2px solid var(--ap-text)" : "none",
+        padding: "var(--sp-4)",
+        minHeight: 148,
+        outline: selected ? "2px solid var(--ap-accent)" : "none",
         outlineOffset: selected ? -2 : 0,
         opacity: isJunk || isDup ? 0.5 : isPending ? 0.82 : 1,
       }}
@@ -70,10 +70,10 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       {/* Checkbox overlay for selection mode */}
       {selectable && (
         <div
-          className="absolute top-3 left-3 w-5 h-5 rounded flex items-center justify-center"
+          className="absolute top-3 left-3 w-4 h-4 rounded-sm flex items-center justify-center"
           style={{
-            background: selected ? "var(--ap-inverse-bg)" : "var(--ap-surface)",
-            border: "1.5px solid " + (selected ? "var(--ap-text)" : "var(--ap-sep-soft)"),
+            background: selected ? "var(--ap-accent)" : "var(--ap-surface)",
+            border: "1px solid " + (selected ? "var(--ap-accent)" : "var(--ap-border-strong)"),
           }}
         >
           {selected && (
@@ -95,7 +95,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
             </span>
           )}
         </div>
-        <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+        <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
           {formatAgo(note.updated_at)}
         </span>
       </header>
@@ -189,7 +189,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3 tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+        <div className="flex items-center gap-3 tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
           {note.word_count > 0 && <span>{note.word_count} 字</span>}
           {note.connection_count > 0 && (
             <span className="flex items-center gap-0.5">

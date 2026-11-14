@@ -287,7 +287,7 @@ function NoteDetailView({
       {note.status === "ready" && (
         <div className="mt-10 pt-6 hairline-t">
           <div className="flex items-center justify-between mb-3">
-            <div className="tabular-nums text-xs uppercase tracking-[0.2em]" style={{ color: "var(--ap-text-2)" }}>
+            <div className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
               相關筆記{connections && connections.length > 0 ? ` · ${connections.length}` : ""}
             </div>
             <button
@@ -300,7 +300,7 @@ function NoteDetailView({
             </button>
           </div>
           {!note.has_embedding && !isRelinking && (
-            <p className="text-sm mb-3" style={{ color: "var(--ap-text-3)" }}>
+            <p className="text-sm mb-3" style={{ color: "var(--ap-text-2)" }}>
               尚未向量化。後台會自動排隊；久未更新可按上方「生成向量」重試。
             </p>
           )}
@@ -319,7 +319,7 @@ function NoteDetailView({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {connection_type && (
-                        <span className="tabular-nums text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ap-text-3)" }}>
+                        <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                           {connection_type}
                         </span>
                       )}
@@ -336,7 +336,7 @@ function NoteDetailView({
             </div>
           ) : (
             note.has_embedding && !isRelinking && (
-              <p className="text-sm" style={{ color: "var(--ap-text-3)" }}>
+              <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>
                 尚未發現相關筆記。
               </p>
             )
@@ -505,12 +505,12 @@ function NoteEditForm({
         <button onClick={onCancel} className="btn btn-ghost">取消</button>
         <div className="flex items-center gap-2">
           {autoSaved && (
-            <span className="flex items-center gap-1 text-xs" style={{ color: "var(--ap-text-3)" }}>
+            <span className="flex items-center gap-1 text-xs" style={{ color: "var(--ap-text-2)" }}>
               <Icon name="cloud_done" style={{ fontSize: 13 }} />
               已自動儲存
             </span>
           )}
-          <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+          <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
             {rawContent.length} 字
           </span>
           <button onClick={onSave} disabled={saving} className="btn btn-ink">
@@ -731,18 +731,18 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
       onClose={onClose}
       label={note.title || "筆記"}
       scrimStyle={{ padding: 24 }}
-      className="paper overflow-y-auto relative"
+      className="dialog pop-in overflow-y-auto relative"
       style={{
           width: expanded ? "min(1100px, 96vw)" : "min(720px, 94vw)",
           height: expanded ? "96vh" : undefined,
           maxHeight: expanded ? "96vh" : "92vh",
-          boxShadow: "0 40px 100px -20px rgba(0,0,0,.35)",
-          transition: "width 0.18s ease, height 0.18s ease",
+
+          transition: "width var(--dur-base) ease, height var(--dur-base) ease",
         }}
     >
         {/* Header */}
         <div
-          className="px-7 py-5 hairline-b flex items-center justify-between sticky top-0"
+          className="px-6 h-12 hairline-b flex items-center justify-between sticky top-0"
           style={{ background: "var(--ap-surface)", zIndex: 2 }}
         >
           <div className="flex items-center gap-2">
@@ -764,7 +764,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             ) : (
               <>
                 <NoteStatusDot status={displayNote.status} />
-                <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
+                <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
                   {formatAgo(displayNote.updated_at)}
                 </span>
               </>

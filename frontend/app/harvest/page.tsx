@@ -7,13 +7,13 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type DraftListItem } from "@/lib/api";
 import { Capture } from "@/components/home/Capture";
 import { SetupBanner } from "@/components/home/SetupBanner";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { parseUTC, formatAgo } from "@/lib/time";
 
 /**
  * 收成（首頁）：打開 app 先看「今天長出幾篇」。
- * 三段：種下（萬能輸入）→ 剛長出來（最近的文章）→ 快長好了（長出頁的子題裡，還沒寫進文章的筆記快夠寫一篇的）。
- * 設計稿：筍記 設計稿 / Harvest.dc.html、HarvestNarrow.dc.html。
+ * 主欄：種下（萬能輸入）→ 剛長出來（最近的文章）。
+ * 右欄（1008 以上；窄的時候排到主欄下面）：快長好了（還沒寫進文章的筆記快夠寫一篇的子題）、收成之後。
  */
 
 const WEEKDAY = ["日", "一", "二", "三", "四", "五", "六"];
@@ -49,26 +49,35 @@ function DraftCard({ d }: { d: DraftListItem }) {
   return (
     <Link
       href={`/drafts#${d.id}`}
-      className="flex flex-col gap-3 p-5 rounded-2xl transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
-      style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text)", textDecoration: "none" }}
+      className="paper hover-lift flex flex-col gap-2 p-4"
+      style={{ color: "var(--ap-text)", textDecoration: "none" }}
     >
-      <div className="flex items-center gap-2 text-sm" style={{ color: "var(--ap-text-2)" }}>
-        {fresh && (
-          <span className="text-sm font-bold rounded-full px-2.5 py-0.5" style={{ background: "var(--ap-accent-bg)", color: "var(--ap-accent-deep)" }}>
-            新
-          </span>
-        )}
+      <div className="flex items-center gap-2 text-xs" style={{ color: "var(--ap-text-2)" }}>
+        {fresh && <span className="chip chip-accent">新</span>}
         {domain && <span className="truncate">{domain}</span>}
         <span className="ml-auto shrink-0">{formatAgo(d.updated_at)}</span>
       </div>
-      <div className="text-lg font-bold leading-[1.45]">{d.title || "（還沒有標題）"}</div>
+      <div className="text-lg font-semibold leading-snug">{d.title || "（還沒有標題）"}</div>
       {d.preview && (
-        <div className="text-base leading-[1.7] line-clamp-2" style={{ color: "var(--ap-text-body)" }}>
+        <div className="text-base leading-relaxed line-clamp-2" style={{ color: "var(--ap-text-2)" }}>
           {d.preview}
         </div>
       )}
-      <div className="mt-auto text-sm" style={{ color: "var(--ap-text-2)" }}>
+      <div className="mt-auto pt-1 text-xs" style={{ color: "var(--ap-text-2)" }}>
         {d.note_count} 則筆記
+      </div>
+    </Link>
+  );
+}
+
+/** 右欄的一列捷徑：圖示、名字、一句說明 */
+function NextStep({ href, icon, title, hint }: { href: string; icon: IconName; title: string; hint: string }) {
+  return (
+    <Link href={href} className="row flex items-start gap-3 px-4 py-3" style={{ color: "var(--ap-text)", textDecoration: "none" }}>
+      <Icon name={icon} size={16} style={{ color: "var(--ap-accent-text)", marginTop: 2 }} />
+      <div className="flex flex-col gap-0.5 min-w-0">
+        <div className="text-base font-medium">{title}</div>
+        <div className="text-sm leading-normal" style={{ color: "var(--ap-text-2)" }}>{hint}</div>
       </div>
     </Link>
   );
@@ -134,128 +143,102 @@ export default function HarvestPage() {
           : "還沒長出文章";
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-5 mid:px-8 nav:px-12 py-7 nav:py-10 flex flex-col gap-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="text-base" style={{ color: "var(--ap-text-2)" }}>{todayLabel()}</div>
-          <h1 className="page-title">{headline}</h1>
-        </div>
+    <div className="page">
+      <header className="page-head">
+        <h1 className="page-title">{headline}</h1>
+        <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>{todayLabel()}</span>
+        <Link href="/drafts" className="btn btn-ghost ml-auto">
+          <Icon name="article" size={16} />
+          所有文章
+        </Link>
       </header>
 
-      <section aria-label="種下一則筆記" className="flex flex-col gap-3">
-        <SetupBanner />
-        <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
-      </section>
+      <div className="grid gap-6 items-start nav:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-6 min-w-0">
+          <section aria-label="種下一則筆記" className="flex flex-col gap-3">
+            <SetupBanner />
+            <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
+          </section>
 
-      <section className="flex flex-col gap-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="section-title">剛長出來</h2>
-          <Link href="/drafts" className="text-base" style={{ color: "var(--ap-accent-text)" }}>
-            所有文章
-          </Link>
-        </div>
-        {draftsLoading ? (
-          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="h-[180px] rounded-2xl shimmer" style={{ background: "var(--ap-surface)" }} />
-            ))}
-          </div>
-        ) : recent.length === 0 ? (
-          <div className="rounded-2xl p-8 text-center" style={{ background: "var(--ap-surface)", border: "1px dashed var(--ap-border)" }}>
-            <Icon name="sprout" size={28} style={{ color: "var(--ap-accent)" }} />
-            <div className="mt-3 text-base font-bold">還在土裡</div>
-            <div className="mt-1 text-base leading-[1.7]" style={{ color: "var(--ap-text-2)" }}>
-              丟幾則同一個主題的筆記進來，主題夠熟，文章就會自己冒出來。
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
-            {recent.map((d) => <DraftCard key={d.id} d={d} />)}
-          </div>
-        )}
-      </section>
-
-      {ripening.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="section-title">快長好了</h2>
-            <Link href="/map" className="text-base" style={{ color: "var(--ap-accent-text)" }}>
-              看全部主題
-            </Link>
-          </div>
-          <div className="rounded-2xl flex flex-col" style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)" }}>
-            {ripening.map((c, i) => (
-              <Link
-                key={c.key}
-                href="/map"
-                className="flex items-center gap-4 px-5 py-4"
-                style={{
-                  borderBottom: i < ripening.length - 1 ? "1px solid var(--ap-sep-soft)" : "none",
-                  color: "var(--ap-text)",
-                  textDecoration: "none",
-                }}
-              >
-                <div className="flex-1 min-w-0 flex flex-col gap-1">
-                  <div className="text-base font-bold truncate">{c.name}</div>
-                  <div className="text-sm truncate" style={{ color: "var(--ap-text-2)" }}>
-                    {ripenHint(c, minNotes)}
-                  </div>
-                </div>
-                <div
-                  className="w-[88px] mid:w-[160px] h-1.5 rounded-full overflow-hidden shrink-0 meter"
-                  style={{ background: "var(--ap-fill)" }}
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(Math.min(1, c.uncovered / minNotes) * 100)}
-                  aria-label={`離夠寫一篇 ${Math.round(Math.min(1, c.uncovered / minNotes) * 100)}%`}
-                >
-                  <div
-                    className="h-full rounded-full meter-fill"
-                    style={{
-                      width: `${Math.round(Math.min(1, c.uncovered / minNotes) * 100)}%`,
-                      background: c.uncovered >= minNotes ? "var(--ap-accent)" : "var(--ap-accent)",
-                    }}
-                  />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="flex flex-col gap-4" aria-label="收成之後">
-        <h2 className="section-title">收成之後</h2>
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
-          <Link
-            href="/books"
-            className="flex items-start gap-4 p-5 rounded-2xl transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
-            style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text)", textDecoration: "none" }}
-          >
-            <Icon name="menu_book" size={22} style={{ color: "var(--ap-accent-text)", marginTop: 2 }} />
-            <div className="flex flex-col gap-1 min-w-0">
-              <div className="text-lg font-bold">編成一本書</div>
-              <div className="text-base leading-[1.7]" style={{ color: "var(--ap-text-2)" }}>
-                挑一個長得夠多的領域，排目錄、逐章寫出來。
+          <section className="flex flex-col gap-3">
+            <h2 className="section-title">剛長出來</h2>
+            {draftsLoading ? (
+              <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="paper shimmer h-[132px]" />
+                ))}
               </div>
-            </div>
-          </Link>
-          <Link
-            href="/write"
-            className="flex items-start gap-4 p-5 rounded-2xl transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
-            style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text)", textDecoration: "none" }}
-          >
-            <Icon name="edit_square" size={22} style={{ color: "var(--ap-accent-text)", marginTop: 2 }} />
-            <div className="flex flex-col gap-1 min-w-0">
-              <div className="text-lg font-bold">出個題目寫一篇</div>
-              <div className="text-base leading-[1.7]" style={{ color: "var(--ap-text-2)" }}>
-                你給題目，從筆記裡找材料，馬上寫成一篇文章。
+            ) : recent.length === 0 ? (
+              <div className="paper p-8 text-center" style={{ borderStyle: "dashed" }}>
+                <Icon name="sprout" size={24} style={{ color: "var(--ap-accent-text)" }} />
+                <div className="mt-3 text-lg font-semibold">還在土裡</div>
+                <div className="mt-1 text-base leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
+                  丟幾則同一個主題的筆記進來，主題夠熟，文章就會自己冒出來。
+                </div>
               </div>
-            </div>
-          </Link>
+            ) : (
+              <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
+                {recent.map((d) => <DraftCard key={d.id} d={d} />)}
+              </div>
+            )}
+          </section>
         </div>
-      </section>
 
+        <aside className="flex flex-col gap-6 min-w-0">
+          {ripening.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="section-title">快長好了</h2>
+                <Link href="/map" className="btn-link text-sm">看全部主題</Link>
+              </div>
+              <div className="paper flex flex-col overflow-hidden">
+                {ripening.map((c, i) => {
+                  const pct = Math.round(Math.min(1, c.uncovered / minNotes) * 100);
+                  return (
+                    <Link
+                      key={c.key}
+                      href="/map"
+                      className="row flex flex-col gap-2 px-4 py-3"
+                      style={{
+                        borderBottom: i < ripening.length - 1 ? "1px solid var(--ap-sep-soft)" : "none",
+                        color: "var(--ap-text)",
+                        textDecoration: "none",
+                      }}
+                    >
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div className="text-base font-medium truncate">{c.name}</div>
+                        <div className="text-sm truncate" style={{ color: "var(--ap-text-2)" }}>
+                          {ripenHint(c, minNotes)}
+                        </div>
+                      </div>
+                      <div
+                        className="h-1 rounded-full overflow-hidden meter"
+                        style={{ background: "var(--ap-fill)" }}
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={pct}
+                        aria-label={`離夠寫一篇 ${pct}%`}
+                      >
+                        <div className="h-full rounded-full meter-fill" style={{ width: `${pct}%`, background: "var(--ap-accent)" }} />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className="flex flex-col gap-3" aria-label="收成之後">
+            <h2 className="section-title">收成之後</h2>
+            <div className="paper flex flex-col overflow-hidden">
+              <NextStep href="/books" icon="menu_book" title="編成一本書" hint="挑一個長得夠多的領域，排目錄、逐章寫出來。" />
+              <div style={{ height: 1, background: "var(--ap-sep-soft)" }} />
+              <NextStep href="/write" icon="edit_square" title="出個題目寫一篇" hint="你給題目，從筆記裡找材料，馬上寫成一篇文章。" />
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }
