@@ -47,6 +47,9 @@ async def lifespan(app: FastAPI):
     # 啟動背景佇列：重置卡住的筆記並開始處理 pending 佇列
     from app.workers.queue_manager import start as start_queue
     await start_queue()
+    # trigram 側表對齊 notes：背景跑，不擋啟動；跑完前關鍵字查詢走舊的逐列計算
+    from app.services.note_trigram_index import start_background_sync
+    start_background_sync()
     yield
 
 

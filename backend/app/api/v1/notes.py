@@ -7,6 +7,7 @@ from sqlalchemy import select, func
 from app.db.session import get_db
 from app.models.note import Note
 from app.models.tag import NoteTag, Tag
+from app.services.note_trigram_index import remove_note_trigrams
 from app.schemas.note import (
     NoteCreate,
     NoteBulkCreate,
@@ -536,6 +537,8 @@ async def delete_note(note_id: str, db: AsyncSession = Depends(get_db)):
     await db.execute(text(
         "UPDATE notes SET status = 'ready', duplicate_of = NULL WHERE duplicate_of = :nid"
     ), {"nid": note_id})
+    # sql_delete 繞過 ORM 事件，trigram 側表要自己清
+    await remove_note_trigrams(db, note_id)
     await db.execute(sql_delete(Note).where(Note.id == note_id))
     await db.commit()
 
@@ -592,6 +595,8 @@ async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_
     await db.execute(
         sql_update(Note).where(Note.duplicate_of.in_(note_ids)).values(status="ready", duplicate_of=None)
     )
+    # sql_delete 繞過 ORM 事件，trigram 側表要自己清
+    await remove_note_trigrams(db, note_ids)
     await db.execute(sql_delete(Note).where(Note.id.in_(note_ids)))
     await db.commit()
 
