@@ -41,8 +41,8 @@ export function ContextMenu({
     <div
       ref={ref}
       role="menu"
-      className="fixed rounded-xl shadow-2xl py-1.5"
-      style={{ ...pos, zIndex: "var(--z-menu)", background: "var(--paper)", border: "1px solid var(--line)", minWidth }}
+      className="menu pop-in fixed"
+      style={{ ...pos, zIndex: "var(--z-menu)", minWidth }}
       onClick={(e) => e.stopPropagation()}
     >
       {children}

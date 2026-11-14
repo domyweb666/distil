@@ -56,14 +56,14 @@ export function SetupBanner() {
   return (
     <div
       className="paper rounded-2xl px-6 py-5 mb-6 flex items-center gap-4"
-      style={{ background: "var(--caution-soft)", border: "1px solid var(--caution-line)" }}
+      style={{ background: "var(--ap-warning-bg)", border: "1px solid var(--sj-warning-line)" }}
     >
-      <Icon name="key" className="shrink-0" style={{ fontSize: 26, color: "var(--caution-ink)" }} />
+      <Icon name="key" className="shrink-0" style={{ fontSize: 26, color: "var(--ap-warning)" }} />
       <div className="flex-1">
-        <p className="text-base font-medium mb-0.5" style={{ color: "var(--caution-ink)" }}>
+        <p className="text-base font-medium mb-0.5" style={{ color: "var(--ap-warning)" }}>
           {copy.title}
         </p>
-        <p className="text-sm" style={{ color: "var(--caution-ink)" }}>
+        <p className="text-sm" style={{ color: "var(--ap-warning)" }}>
           {copy.body}
         </p>
       </div>

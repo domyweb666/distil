@@ -60,7 +60,7 @@ export function InlineEdit({
         }}
         onBlur={() => finish(true)}
         className={`${className ?? ""} w-full rounded-md px-1 -mx-1`}
-        style={{ ...style, background: "var(--paper)", outline: "2px solid var(--accent)", outlineOffset: 0 }}
+        style={{ ...style, background: "var(--ap-surface)", outline: "2px solid var(--ap-accent)", outlineOffset: 0 }}
       />
     );
   }

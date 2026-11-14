@@ -60,25 +60,25 @@ export function StyleRefineDialog({
       label="風格改寫"
       dismissible={!applying}
       className="rounded-2xl w-full max-w-md flex flex-col"
-      style={{ background: "var(--paper)", border: "1px solid var(--line)", maxHeight: "80vh" }}
+      style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-border)", maxHeight: "80vh" }}
     >
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
-          <Icon name="brush" style={{ fontSize: 20, color: "var(--accent)" }} />
-          <div className="font-medium" style={{ fontSize: "var(--fs-base)", color: "var(--ink)" }}>風格改寫</div>
-          <div className="text-xs ml-auto" style={{ color: "var(--ink-4)" }}>
+          <Icon name="brush" style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
+          <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>風格改寫</div>
+          <div className="text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>
             用你的風格把整篇改寫一遍
           </div>
         </div>
 
         <div className="px-5 py-4 overflow-y-auto flex-1">
           {isLoading ? (
-            <div className="text-sm py-8 text-center" style={{ color: "var(--ink-4)" }}>載入風格中⋯</div>
+            <div className="text-sm py-8 text-center" style={{ color: "var(--ap-text-3)" }}>載入風格中⋯</div>
           ) : usable.length === 0 ? (
-            <div className="text-sm py-6 text-center leading-relaxed" style={{ color: "var(--ink-3)" }}>
+            <div className="text-sm py-6 text-center leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
               還沒有可用的風格。
               <br />
               先到{" "}
-              <Link href="/writing-styles" className="underline" style={{ color: "var(--accent)" }}>
+              <Link href="/writing-styles" className="underline" style={{ color: "var(--ap-accent-text)" }}>
                 寫作風格
               </Link>{" "}
               貼上你的文稿並完成訓練與命名。
@@ -93,18 +93,18 @@ export function StyleRefineDialog({
                     onClick={() => setSelected(s.id)}
                     className="w-full text-left px-3 py-2.5 rounded-xl transition-colors"
                     style={{
-                      background: on ? "var(--accent-soft)" : "var(--canvas-dim)",
-                      border: `1px solid ${on ? "var(--accent)" : "transparent"}`,
+                      background: on ? "var(--ap-accent-bg)" : "var(--ap-fill)",
+                      border: `1px solid ${on ? "var(--ap-accent)" : "transparent"}`,
                     }}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="font-medium" style={{ fontSize: "var(--fs-sm)", color: "var(--ink)" }}>{s.name}</span>
-                      <span className="font-mono text-xs ml-auto" style={{ color: "var(--ink-4)" }}>
+                      <span className="font-medium" style={{ fontSize: "var(--fs-small)", color: "var(--ap-text)" }}>{s.name}</span>
+                      <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>
                         抓到 {Math.round(s.readiness)}%
                       </span>
                     </div>
                     {s.style_profile?.tone && (
-                      <div className="text-xs mt-1 leading-relaxed" style={{ color: "var(--ink-3)",
+                      <div className="text-xs mt-1 leading-relaxed" style={{ color: "var(--ap-text-2)",
                         display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                         {s.style_profile.tone}
                       </div>
@@ -113,7 +113,7 @@ export function StyleRefineDialog({
                 );
               })}
               {untrained.length > 0 && (
-                <div className="text-xs mt-1" style={{ color: "var(--ink-4)" }}>
+                <div className="text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
                   {untrained.map((s) => s.name).join("、")} 尚未訓練，無法使用。
                 </div>
               )}
@@ -124,13 +124,13 @@ export function StyleRefineDialog({
         {applying && (
           <div className="px-5 pt-3">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs" style={{ color: "var(--ink-3)" }}>AI 正在用你的風格改寫整篇⋯</span>
-              <span className="font-mono text-xs" style={{ color: "var(--accent)" }}>{Math.round(progress)}%</span>
+              <span className="text-xs" style={{ color: "var(--ap-text-2)" }}>AI 正在用你的風格改寫整篇⋯</span>
+              <span className="tabular-nums text-xs" style={{ color: "var(--ap-accent-text)" }}>{Math.round(progress)}%</span>
             </div>
-            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--canvas-dim)" }}>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--ap-fill)" }}>
               <div
                 className="h-full rounded-full"
-                style={{ width: `${progress}%`, background: "var(--accent)", transition: "width 0.3s linear" }}
+                style={{ width: `${progress}%`, background: "var(--ap-accent)", transition: "width 0.3s linear" }}
               />
             </div>
           </div>
@@ -140,7 +140,7 @@ export function StyleRefineDialog({
           <Link
             href="/writing-styles"
             className="text-sm"
-            style={{ color: "var(--ink-3)" }}
+            style={{ color: "var(--ap-text-2)" }}
           >
             管理風格
           </Link>

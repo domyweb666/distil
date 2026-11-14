@@ -1,0 +1,19 @@
+/* 由 domy-design/scripts/build-css.mjs 從 tokens/desktop.json 產生,不要手改。
+   Domy Design System 1.4.0 桌面版:產品色「筍尖綠」 */
+:root {
+  --cb-accent: #4a7a1f;
+  --cb-accent-hover: #36591a;
+  --cb-accent-text: #44711c;
+  --cb-accent-deep: #36591a;
+  --cb-accent-bg: rgba(74, 122, 31, 0.12);
+  --cb-accent-bg-hover: rgba(74, 122, 31, 0.16);
+}
+
+:root[data-theme='dark'] {
+  --cb-accent: #4d7d21;
+  --cb-accent-hover: #3f681b;
+  --cb-accent-text: #a3cc63;
+  --cb-accent-deep: #c9e0a6;
+  --cb-accent-bg: rgba(77, 125, 33, 0.24);
+  --cb-accent-bg-hover: rgba(77, 125, 33, 0.32);
+}

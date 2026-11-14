@@ -80,7 +80,7 @@ export function Dialog({
     <div
       onClick={dismissible ? onClose : undefined}
       className={`fixed inset-0 flex ${PLACEMENT[placement]}`}
-      style={{ background: "var(--scrim)", zIndex: "var(--z-modal)", ...scrimStyle }}
+      style={{ background: "var(--sj-scrim)", zIndex: "var(--z-modal)", ...scrimStyle }}
     >
       <div
         ref={panelRef}

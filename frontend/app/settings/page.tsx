@@ -98,7 +98,7 @@ function SettingSection({ title, children }: { title: string; children: React.Re
   return (
     <section className="mb-10">
       {title && (
-        <div className="text-lg font-bold mb-4" style={{ color: "var(--ink)" }}>
+        <div className="text-lg font-bold mb-4" style={{ color: "var(--ap-text)" }}>
           {title}
         </div>
       )}
@@ -128,8 +128,8 @@ function PaperInput({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full paper rounded-xl px-4 py-2.5 font-mono text-sm pr-10"
-        style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+        className="w-full paper rounded-xl px-4 py-2.5 tabular-nums text-sm pr-10"
+        style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)" }}
       />
       {suffix && (
         <div className="absolute right-3 top-1/2 -translate-y-1/2">{suffix}</div>
@@ -157,39 +157,39 @@ function ClipperCard() {
   };
 
   return (
-    <div className="paper rounded-2xl px-5 py-4 mb-10" style={{ border: "1px solid var(--line-2)" }}>
+    <div className="paper rounded-2xl px-5 py-4 mb-10" style={{ border: "1px solid var(--ap-sep-soft)" }}>
       {/* header：與「新手教學」同結構（用 div 不用 button，避免圖示 ligature 失效） */}
       <div onClick={() => setOpen((v) => !v)} className="flex items-center gap-4 cursor-pointer">
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{ background: "var(--accent-soft)" }}
+          style={{ background: "var(--ap-accent-bg)" }}
         >
-          <Icon name="extension" filled style={{ fontSize: 20, color: "var(--accent)" }} />
+          <Icon name="extension" filled style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
         </div>
         <div className="flex-1">
-          <div className="text-base font-medium" style={{ color: "var(--ink)" }}>Chrome 剪藏外掛</div>
-          <div className="text-sm mt-0.5" style={{ color: "var(--ink-3)" }}>
+          <div className="text-base font-medium" style={{ color: "var(--ap-text)" }}>Chrome 剪藏外掛</div>
+          <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>
             在網頁上劃線右鍵就存進筆記庫。筍記沒開也能先存，開了自動補匯入。
           </div>
         </div>
         <Icon name="chevron_right" className="shrink-0"
-          style={{ fontSize: 20, color: "var(--ink-4)", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
+          style={{ fontSize: 20, color: "var(--ap-text-3)", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
       </div>
 
       {open && (
-        <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--line-2)" }}>
-          <div className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+        <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--ap-sep-soft)" }}>
+          <div className="text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
             這個外掛沒有上架商店，用開發人員模式手動載入即可：
           </div>
-          <ol className="mt-3 space-y-2 text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
-            <li>1. 網址列輸入 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome://extensions</code>（不能從這裡自動跳，請自己貼上）</li>
+          <ol className="mt-3 space-y-2 text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
+            <li>1. 網址列輸入 <code className="tabular-nums px-1 rounded" style={{ background: "var(--ap-accent-bg)" }}>chrome://extensions</code>（不能從這裡自動跳，請自己貼上）</li>
             <li>2. 打開右上角「開發人員模式」</li>
-            <li>3. 點「載入未封裝項目」，選你存放筍記專案資料夾裡的 <code className="font-mono px-1 rounded" style={{ background: "var(--accent-soft)" }}>chrome-extension</code> 子資料夾</li>
+            <li>3. 點「載入未封裝項目」，選你存放筍記專案資料夾裡的 <code className="tabular-nums px-1 rounded" style={{ background: "var(--ap-accent-bg)" }}>chrome-extension</code> 子資料夾</li>
           </ol>
           <div className="mt-3 flex items-center gap-2">
             <code
-              className="flex-1 font-mono text-sm px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
-              style={{ background: "var(--paper-2, var(--accent-soft))", color: "var(--ink-3)" }}
+              className="flex-1 tabular-nums text-sm px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
+              style={{ background: "var(--paper-2, var(--ap-accent-bg))", color: "var(--ap-text-2)" }}
             >
               {CLIPPER_EXAMPLE}
             </code>
@@ -200,9 +200,9 @@ function ClipperCard() {
               {copied ? "已複製" : "複製資料夾名稱"}
             </button>
           </div>
-          <div className="text-xs mt-3" style={{ color: "var(--ink-3)" }}>
+          <div className="text-xs mt-3" style={{ color: "var(--ap-text-2)" }}>
             載入後在任何網頁選一段文字 → 右鍵「存到筍記」。第一次會自動把後端設成
-            <code className="font-mono mx-1">http://127.0.0.1:8000</code>，要改點外掛圖示。
+            <code className="tabular-nums mx-1">http://127.0.0.1:8000</code>，要改點外掛圖示。
           </div>
         </div>
       )}
@@ -266,7 +266,7 @@ function BackupCard() {
 
   return (
     <div className="paper rounded-2xl px-5 py-4">
-      <p className="text-sm mb-4" style={{ color: "var(--ink-2)" }}>
+      <p className="text-sm mb-4" style={{ color: "var(--ap-text-body)" }}>
         把筆記、分類、文章和 AI 分析結果打包成一個 zip 檔。換電腦時在新機器上匯入這個檔，內容就跟現在一模一樣，不用重跑分析。
       </p>
       <div className="flex gap-2 flex-wrap">
@@ -274,14 +274,14 @@ function BackupCard() {
           onClick={doExport}
           disabled={exporting || importing}
           className="btn btn-ghost inline-flex items-center gap-1.5"
-          style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: exporting ? 0.6 : 1 }}
+          style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)", opacity: exporting ? 0.6 : 1 }}
         >
           <Icon name={exporting ? "hourglass_top" : "download"} filled style={{ fontSize: 16 }} />
           {exporting ? "打包中⋯" : "匯出完整備份"}
         </button>
         <label
           className="btn btn-ghost inline-flex items-center gap-1.5 cursor-pointer"
-          style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: importing ? 0.6 : 1 }}
+          style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)", opacity: importing ? 0.6 : 1 }}
         >
           <Icon name={importing ? "hourglass_top" : "upload"} filled style={{ fontSize: 16 }} />
           {importing ? "匯入中⋯" : "匯入備份檔"}
@@ -298,9 +298,9 @@ function BackupCard() {
           />
         </label>
       </div>
-      {msg && <p className="text-sm mt-3" style={{ color: "var(--ink-2)" }}>{msg}</p>}
-      {err && <p className="text-sm mt-3" style={{ color: "var(--danger-ink)" }}>{err}</p>}
-      <p className="text-xs mt-3" style={{ color: "var(--ink-3)" }}>
+      {msg && <p className="text-sm mt-3" style={{ color: "var(--ap-text-body)" }}>{msg}</p>}
+      {err && <p className="text-sm mt-3" style={{ color: "var(--ap-danger)" }}>{err}</p>}
+      <p className="text-xs mt-3" style={{ color: "var(--ap-text-2)" }}>
         資料庫幾百 MB 的話，打包和匯入各要幾十秒，別關視窗。備份檔含你的全部筆記內容，放雲端請放在自己帳號的私人資料夾。
       </p>
     </div>
@@ -657,7 +657,7 @@ export default function SettingsPage() {
     <div className="px-10 py-8 max-w-2xl">
       {/* Header */}
       <div className="mb-8">
-        <div className="font-mono text-xs uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ink-3)" }}>
+        <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1" style={{ color: "var(--ap-text-2)" }}>
           偏好設定
         </div>
         <h1 className="page-title">設定</h1>
@@ -667,19 +667,19 @@ export default function SettingsPage() {
       <Link
         href="/guide"
         className="paper rounded-2xl px-5 py-4 mb-10 flex items-center gap-4 hover-lift"
-        style={{ border: "1px solid var(--line-2)", textDecoration: "none" }}
+        style={{ border: "1px solid var(--ap-sep-soft)", textDecoration: "none" }}
       >
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{ background: "var(--accent-soft)" }}
+          style={{ background: "var(--ap-accent-bg)" }}
         >
-          <Icon name="school" filled style={{ fontSize: 20, color: "var(--accent)" }} />
+          <Icon name="school" filled style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
         </div>
         <div className="flex-1">
-          <div className="text-base font-medium" style={{ color: "var(--ink)" }}>新手教學</div>
-          <div className="text-sm mt-0.5" style={{ color: "var(--ink-3)" }}>第一次用？一頁看懂每個地方在幹嘛。</div>
+          <div className="text-base font-medium" style={{ color: "var(--ap-text)" }}>新手教學</div>
+          <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>第一次用？一頁看懂每個地方在幹嘛。</div>
         </div>
-        <Icon name="chevron_right" className="shrink-0" style={{ fontSize: 20, color: "var(--ink-4)" }} />
+        <Icon name="chevron_right" className="shrink-0" style={{ fontSize: 20, color: "var(--ap-text-3)" }} />
       </Link>
 
       {/* ── Chrome 剪藏外掛 ── */}
@@ -697,31 +697,31 @@ export default function SettingsPage() {
               className="flex-1 rounded-xl p-4 text-left transition-all hover-lift"
               style={{
                 background: bg, color: ink,
-                outline: theme === k ? "2px solid var(--ink)" : "1px solid var(--line-2)",
+                outline: theme === k ? "2px solid var(--ap-text)" : "1px solid var(--ap-sep-soft)",
                 outlineOffset: theme === k ? -2 : 0,
               }}
             >
-              <div className="font-mono text-xs font-medium mb-1" style={k === "system" ? { background: "var(--paper)", color: "var(--ink)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : undefined}>{label}</div>
-              <div style={k === "system" ? { fontSize: "var(--fs-xs)", background: "var(--paper)", color: "var(--ink-2)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : { fontSize: "var(--fs-xs)", opacity: 0.7 }}>{desc}</div>
+              <div className="tabular-nums text-xs font-medium mb-1" style={k === "system" ? { background: "var(--ap-surface)", color: "var(--ap-text)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : undefined}>{label}</div>
+              <div style={k === "system" ? { fontSize: "var(--fs-caption)", background: "var(--ap-surface)", color: "var(--ap-text-body)", display: "inline-block", padding: "0 6px", borderRadius: 6 } : { fontSize: "var(--fs-caption)", opacity: 0.7 }}>{desc}</div>
               {theme === k && (
-                <Icon name="check_circle" className="mt-2 block" filled style={{ fontSize: 16, color: k === "system" ? "var(--ink)" : undefined }} />
+                <Icon name="check_circle" className="mt-2 block" filled style={{ fontSize: 16, color: k === "system" ? "var(--ap-text)" : undefined }} />
               )}
             </button>
           ))}
         </div>
-        {themeError && <p className="text-sm mt-3" style={{ color: "var(--danger-ink)" }}>{themeError}</p>}
+        {themeError && <p className="text-sm mt-3" style={{ color: "var(--ap-danger)" }}>{themeError}</p>}
       </SettingSection>
 
       {/* ── API 設定 ── */}
       <SettingSection title="API 金鑰">
         {/* AI Engine toggle */}
         <div className="paper rounded-2xl px-5 py-4 mb-5">
-          <div className="font-mono text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ink-3)" }}>
+          <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ap-text-2)" }}>
             AI 引擎
           </div>
           <div
             className="flex rounded-xl overflow-hidden"
-            style={{ border: "1px solid var(--line-2)", background: "var(--canvas-dim)" }}
+            style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-fill)" }}
           >
             {(
               [
@@ -735,8 +735,8 @@ export default function SettingsPage() {
                 onClick={() => setAiMode(k)}
                 className="flex-1 px-4 py-3 text-left transition-all cursor-pointer"
                 style={{
-                  background: aiMode === k ? "var(--canvas)" : "transparent",
-                  outline: aiMode === k ? "2px solid var(--ink)" : "none",
+                  background: aiMode === k ? "var(--ap-bg)" : "transparent",
+                  outline: aiMode === k ? "2px solid var(--ap-text)" : "none",
                   outlineOffset: -2,
                   borderRadius: "inherit",
                 }}
@@ -745,41 +745,41 @@ export default function SettingsPage() {
                   <span
                     className="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0"
                     style={{
-                      borderColor: aiMode === k ? "var(--ink)" : "var(--ink-4)",
-                      background: aiMode === k ? "var(--ink)" : "transparent",
+                      borderColor: aiMode === k ? "var(--ap-text)" : "var(--ap-text-3)",
+                      background: aiMode === k ? "var(--ap-inverse-bg)" : "transparent",
                     }}
                   >
                     {aiMode === k && (
-                      <span className="block w-1.5 h-1.5 rounded-full" style={{ background: "var(--canvas)" }} />
+                      <span className="block w-1.5 h-1.5 rounded-full" style={{ background: "var(--ap-bg)" }} />
                     )}
                   </span>
-                  <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}</span>
+                  <span className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>{label}</span>
                 </div>
-                <p className="text-xs pl-[22px]" style={{ color: "var(--ink-3)" }}>{desc}</p>
+                <p className="text-xs pl-[22px]" style={{ color: "var(--ap-text-2)" }}>{desc}</p>
               </button>
             ))}
           </div>
           {aiMode === "claude_code" && (
             <div className="mt-3">
-              <p className="text-sm" style={{ color: "var(--ink-3)" }}>
-                呼叫這台電腦上的 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>claude</code> 指令，用 Claude Code 的登入身分，不用另外填 API key。
+              <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>
+                呼叫這台電腦上的 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>claude</code> 指令，用 Claude Code 的登入身分，不用另外填 API key。
               </p>
 
-              <div className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>
+              <div className="mt-3 text-sm font-medium" style={{ color: "var(--ap-text)" }}>
                 第一次用要先在這台電腦把 claude 準備好：
               </div>
-              <ol className="mt-2 space-y-2.5 text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+              <ol className="mt-2 space-y-2.5 text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
                 <li>
                   1. 裝 Node.js（
-                  <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)", textDecoration: "underline" }}>nodejs.org</a>
+                  <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" style={{ color: "var(--ap-accent-text)", textDecoration: "underline" }}>nodejs.org</a>
                   ）
                 </li>
                 <li>
                   2. 開終端機，貼上這行安裝：
                   <span className="mt-1.5 flex items-center gap-2">
                     <code
-                      className="flex-1 font-mono text-sm px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
-                      style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
+                      className="flex-1 tabular-nums text-sm px-3 py-2 rounded-lg overflow-x-auto whitespace-nowrap"
+                      style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text)" }}
                     >
                       npm i -g @anthropic-ai/claude-code
                     </code>
@@ -799,7 +799,7 @@ export default function SettingsPage() {
                   </span>
                 </li>
                 <li>
-                  3. 打 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>claude</code>，照指示登入你的 Anthropic 帳號（Pro / Max 訂閱或 API 額度）
+                  3. 打 <code className="tabular-nums px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>claude</code>，照指示登入你的 Anthropic 帳號（Pro / Max 訂閱或 API 額度）
                 </li>
                 <li>
                   4. 回來按下面「測試連線」確認
@@ -809,12 +809,12 @@ export default function SettingsPage() {
           )}
           {aiMode === "codex_cli" && (
             <div className="mt-3">
-              <p className="text-sm" style={{ color: "var(--ink-3)" }}>
-                呼叫這台電腦上的 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>codex</code> 指令，使用 ChatGPT 帳號內含的 Codex 額度，不會改走 API 計費。
+              <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>
+                呼叫這台電腦上的 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>codex</code> 指令，使用 ChatGPT 帳號內含的 Codex 額度，不會改走 API 計費。
               </p>
-              <ol className="mt-3 space-y-2.5 text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
-                <li>1. 開終端機，執行 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>npm install -g @openai/codex</code></li>
-                <li>2. 執行 <code className="font-mono px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>codex login</code>，在瀏覽器登入 ChatGPT</li>
+              <ol className="mt-3 space-y-2.5 text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
+                <li>1. 開終端機，執行 <code className="tabular-nums px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>npm install -g @openai/codex</code></li>
+                <li>2. 執行 <code className="tabular-nums px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>codex login</code>，在瀏覽器登入 ChatGPT</li>
                 <li>3. 回來儲存設定，再按「測試連線」</li>
               </ol>
               <div className="mt-4 space-y-2.5">
@@ -824,15 +824,15 @@ export default function SettingsPage() {
                   { label: "Opus 同級", note: "最高品質任務", value: codexModelHigh, set: setCodexModelHigh },
                 ] as const).map((item) => (
                   <label key={item.label} className="grid grid-cols-[92px_1fr] items-center gap-3">
-                    <span className="text-xs" style={{ color: "var(--ink-2)" }}>
-                      <strong className="block" style={{ color: "var(--ink)" }}>{item.label}</strong>
+                    <span className="text-xs" style={{ color: "var(--ap-text-body)" }}>
+                      <strong className="block" style={{ color: "var(--ap-text)" }}>{item.label}</strong>
                       {item.note}
                     </span>
                     <input
                       value={item.value}
                       onChange={(e) => item.set(e.target.value)}
-                      className="w-full rounded-lg px-3 py-2 text-sm font-mono"
-                      style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)", color: "var(--ink)" }}
+                      className="w-full rounded-lg px-3 py-2 text-sm tabular-nums"
+                      style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text)" }}
                     />
                   </label>
                 ))}
@@ -840,19 +840,19 @@ export default function SettingsPage() {
             </div>
           )}
           {aiMode === "api" && (
-            <p className="mt-3 text-sm" style={{ color: "var(--ink-3)" }}>
+            <p className="mt-3 text-sm" style={{ color: "var(--ap-text-2)" }}>
               直接呼叫你自訂的 API 端點，按該服務的用量計費。請在下方選協定並填入 Base URL、Model、API Key。
             </p>
           )}
 
           {/* 測試連線：跑一次極短 prompt，確認 AI 真的打得通 */}
-          <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--line-2)" }}>
+          <div className="mt-4 pt-4" style={{ borderTop: "1px solid var(--ap-sep-soft)" }}>
             <div className="flex items-center gap-3 flex-wrap">
               <button
                 onClick={testConnection}
                 disabled={testing}
                 className="btn btn-ghost inline-flex items-center gap-1.5"
-                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: testing ? 0.6 : 1 }}
+                style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)", opacity: testing ? 0.6 : 1 }}
               >
                 <Icon name={testing ? "hourglass_top" : "wifi_tethering"} filled style={{ fontSize: 16 }} />
                 {testing ? "測試中⋯" : "測試連線"}
@@ -861,12 +861,12 @@ export default function SettingsPage() {
                 onClick={detectModels}
                 disabled={detecting}
                 className="btn btn-ghost inline-flex items-center gap-1.5"
-                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", opacity: detecting ? 0.6 : 1 }}
+                style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)", opacity: detecting ? 0.6 : 1 }}
               >
                 <Icon name={detecting ? "hourglass_top" : "travel_explore"} filled style={{ fontSize: 16 }} />
                 {detecting ? "偵測中⋯" : "偵測最新模型"}
               </button>
-              <span className="text-xs" style={{ color: "var(--ink-4)" }}>
+              <span className="text-xs" style={{ color: "var(--ap-text-3)" }}>
                 會先儲存目前選擇的 AI 引擎，再跑一句極短測試。
               </span>
             </div>
@@ -876,8 +876,8 @@ export default function SettingsPage() {
                 className="mt-3 rounded-xl px-4 py-3 flex items-start gap-2 text-sm"
                 style={
                   testResult.ok
-                    ? { background: "var(--ok-soft)", border: "1px solid var(--ok-line)", color: "var(--ok-ink)" }
-                    : { background: "var(--danger-soft)", border: "1px solid var(--danger-line)", color: "var(--danger-ink)" }
+                    ? { background: "var(--sj-success-bg)", border: "1px solid var(--sj-success-line)", color: "var(--sj-success-text)" }
+                    : { background: "var(--ap-danger-bg)", border: "1px solid var(--sj-danger-line)", color: "var(--ap-danger)" }
                 }
               >
                 <Icon name={testResult.ok ? "check_circle" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
@@ -893,8 +893,8 @@ export default function SettingsPage() {
                 className="mt-3 rounded-xl px-4 py-3 text-sm"
                 style={
                   detectResult.ok
-                    ? { background: "var(--paper-2)", border: "1px solid var(--line-2)", color: "var(--ink-2)" }
-                    : { background: "var(--danger-soft)", border: "1px solid var(--danger-line)", color: "var(--danger-ink)" }
+                    ? { background: "var(--ap-surface-2)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)" }
+                    : { background: "var(--ap-danger-bg)", border: "1px solid var(--sj-danger-line)", color: "var(--ap-danger)" }
                 }
               >
                 <div className="flex items-start gap-2">
@@ -907,7 +907,7 @@ export default function SettingsPage() {
                       <span
                         key={m}
                         className="rounded-md px-1.5 py-0.5 text-xs"
-                        style={{ background: "var(--paper-1)", border: "1px solid var(--line-2)", color: "var(--ink-3)" }}
+                        style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-2)" }}
                       >
                         {m}
                       </span>
@@ -918,7 +918,7 @@ export default function SettingsPage() {
             )}
 
             {aiMode !== "api" && (
-              <p className="mt-2.5 text-xs" style={{ color: "var(--ink-4)" }}>
+              <p className="mt-2.5 text-xs" style={{ color: "var(--ap-text-3)" }}>
                 測到失敗？先確認 CLI 已登入；如果剛安裝完，請把筍記關掉重開，讓後端重新讀取 PATH。
               </p>
             )}
@@ -927,7 +927,7 @@ export default function SettingsPage() {
 
         {fetchError && (
           <div className="paper rounded-xl px-4 py-3 mb-5 flex items-start gap-2 text-sm"
-            style={{ border: "1px solid var(--danger-line)", background: "var(--danger-soft)", color: "var(--danger-ink)" }}>
+            style={{ border: "1px solid var(--sj-danger-line)", background: "var(--ap-danger-bg)", color: "var(--ap-danger)" }}>
             <Icon name="error" className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
             <span>{fetchError}</span>
           </div>
@@ -939,8 +939,8 @@ export default function SettingsPage() {
             className="paper rounded-xl px-4 py-3 mb-5 flex items-center gap-2 text-sm"
             style={
               isReady
-                ? { background: "var(--ok-soft)", border: "1px solid var(--ok-line)", color: "var(--ok-ink)" }
-                : { background: "var(--caution-soft)", border: "1px solid var(--caution-line)", color: "var(--caution-ink)" }
+                ? { background: "var(--sj-success-bg)", border: "1px solid var(--sj-success-line)", color: "var(--sj-success-text)" }
+                : { background: "var(--ap-warning-bg)", border: "1px solid var(--sj-warning-line)", color: "var(--ap-warning)" }
             }
           >
             <Icon name={isReady ? "check_circle" : "warning"} filled style={{ fontSize: 16 }} />
@@ -957,7 +957,7 @@ export default function SettingsPage() {
         {/* Deprecated model warning */}
         {hasDeprecated && (
           <div className="paper rounded-xl px-4 py-3 mb-5 text-sm"
-            style={{ background: "var(--danger-soft)", border: "1px solid var(--danger-line)", color: "var(--danger-ink)" }}>
+            style={{ background: "var(--ap-danger-bg)", border: "1px solid var(--sj-danger-line)", color: "var(--ap-danger)" }}>
             <p className="font-semibold mb-1">偵測到可能已下架的模型 ID</p>
             <p>
               若筆記大量顯示「分析失敗」且錯誤為 404，請編輯設定檔{" "}
@@ -969,17 +969,17 @@ export default function SettingsPage() {
 
         {/* Cost info */}
         <div className="paper rounded-2xl px-5 py-4 mb-5 text-sm">
-          <div className="font-mono text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ink-3)" }}>
+          <div className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3" style={{ color: "var(--ap-text-2)" }}>
             API 費用說明
           </div>
-          <ul className="space-y-2" style={{ color: "var(--ink-2)" }}>
-            <li><strong style={{ color: "var(--ink)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫目前選擇的 AI 產生標題、摘要與標籤。</li>
-            <li><strong style={{ color: "var(--ink)" }}>Stage 2 連結（每筆完成）</strong>：向量化後驗證候選筆記；提高相似度門檻或降低 N 可以省額度。</li>
-            <li><strong style={{ color: "var(--ink)" }}>長篇文章</strong>：合併多篇筆記後交給目前選擇的 AI 生成。</li>
+          <ul className="space-y-2" style={{ color: "var(--ap-text-body)" }}>
+            <li><strong style={{ color: "var(--ap-text)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫目前選擇的 AI 產生標題、摘要與標籤。</li>
+            <li><strong style={{ color: "var(--ap-text)" }}>Stage 2 連結（每筆完成）</strong>：向量化後驗證候選筆記；提高相似度門檻或降低 N 可以省額度。</li>
+            <li><strong style={{ color: "var(--ap-text)" }}>長篇文章</strong>：合併多篇筆記後交給目前選擇的 AI 生成。</li>
           </ul>
           <div
             className="mt-3 rounded-xl px-3 py-2.5 text-sm"
-            style={{ background: "var(--accent-soft)", border: "1px solid var(--accent)", color: "var(--accent)" }}
+            style={{ background: "var(--ap-accent-bg)", border: "1px solid var(--ap-accent)", color: "var(--ap-accent-text)" }}
           >
             <strong>省錢提示：</strong>已預設開啟省錢模式（連結以向量相似度判斷、跳過逐對 Claude 驗證）。進階調整請直接編輯 <code>~/.ainote/config.json</code>。
           </div>
@@ -990,15 +990,15 @@ export default function SettingsPage() {
           <div className="paper rounded-2xl px-5 py-4 mb-4 space-y-4">
             {/* Protocol */}
             <div>
-              <label className="text-sm font-medium block mb-1" style={{ color: "var(--ink)" }}>協定</label>
-              <p className="text-sm mb-2" style={{ color: "var(--ink-3)" }}>
+              <label className="text-sm font-medium block mb-1" style={{ color: "var(--ap-text)" }}>協定</label>
+              <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
                 Google Gemini、DeepSeek、OpenRouter、Groq、Ollama、LM Studio 等選 <strong>OpenAI 相容</strong>；Anthropic 相容中轉站選 <strong>Anthropic 相容</strong>。
               </p>
               <select
                 value={apiProtocol}
                 onChange={(e) => setApiProtocol(e.target.value as "openai" | "anthropic")}
                 className="w-full paper rounded-xl px-3 py-2 text-sm"
-                style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)" }}
+                style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)" }}
               >
                 <option value="openai">OpenAI 相容（/v1/chat/completions，含 DeepSeek）</option>
                 <option value="anthropic">Anthropic 相容（/v1/messages）</option>
@@ -1007,10 +1007,10 @@ export default function SettingsPage() {
 
             {/* Base URL */}
             <div>
-              <label className="text-sm font-medium block mb-1" style={{ color: "var(--ink)" }}>Base URL</label>
-              <p className="text-sm mb-2" style={{ color: "var(--ink-3)" }}>
-                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://api.deepseek.com</code>；
-                Gemini 填 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>https://generativelanguage.googleapis.com</code>（金鑰 AIza 開頭，路徑後端會自動補）。留空則用該協定官方端點。
+              <label className="text-sm font-medium block mb-1" style={{ color: "var(--ap-text)" }}>Base URL</label>
+              <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
+                端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>https://api.deepseek.com</code>；
+                Gemini 填 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>https://generativelanguage.googleapis.com</code>（金鑰 AIza 開頭，路徑後端會自動補）。留空則用該協定官方端點。
               </p>
               <PaperInput
                 type="text"
@@ -1023,14 +1023,14 @@ export default function SettingsPage() {
             {/* Model name（單一或進階分層）*/}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-sm font-medium" style={{ color: "var(--ink)" }}>
+                <label className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>
                   {apiAdvanced ? "分層模型（低 / 中 / 高）" : "Model name（必填）"}
                 </label>
                 <button
                   type="button"
                   onClick={() => setApiAdvanced((v) => !v)}
                   className="flex items-center gap-1 text-sm"
-                  style={{ color: apiAdvanced ? "var(--accent)" : "var(--ink-3)" }}
+                  style={{ color: apiAdvanced ? "var(--ap-accent-text)" : "var(--ap-text-2)" }}
                 >
                   <Icon name={apiAdvanced ? "toggle_on" : "toggle_off"} style={{ fontSize: 17 }} />
                   進階模式
@@ -1039,8 +1039,8 @@ export default function SettingsPage() {
 
               {!apiAdvanced ? (
                 <>
-                  <p className="text-sm mb-2" style={{ color: "var(--ink-3)" }}>
-                    此模型會用於所有 AI 工作（分析、連結、文章、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>gemini-flash-latest</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
+                  <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
+                    此模型會用於所有 AI 工作（分析、連結、文章、對話）。例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>deepseek-chat</code>、<code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>gemini-flash-latest</code>。開啟「進階模式」可依工作難度分低/中/高三檔各配一個模型省錢。
                   </p>
                   <PaperInput
                     type="text"
@@ -1051,27 +1051,27 @@ export default function SettingsPage() {
                 </>
               ) : (
                 <>
-                  <p className="text-sm mb-3" style={{ color: "var(--ink-3)" }}>
+                  <p className="text-sm mb-3" style={{ color: "var(--ap-text-2)" }}>
                     軟體很多工作用便宜模型就夠，只有長篇文章才值得動用最強的。依難度分三檔，各填一個模型名稱。<strong>任一檔留空會自動退回其他已填的檔</strong>，不會出錯。
                   </p>
 
                   {/* 低 */}
                   <div className="mb-3">
-                    <label className="text-sm font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
+                    <label className="text-sm font-medium block mb-0.5" style={{ color: "var(--ap-text)" }}>
                       低階 · 高頻雜活
                     </label>
-                    <p className="text-xs mb-1.5" style={{ color: "var(--ink-3)" }}>
-                      筆記分析、連結驗證、叢集命名——量最大、最該省。填最便宜的模型（Haiku 級），例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-chat</code>。
+                    <p className="text-xs mb-1.5" style={{ color: "var(--ap-text-2)" }}>
+                      筆記分析、連結驗證、叢集命名——量最大、最該省。填最便宜的模型（Haiku 級），例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>deepseek-chat</code>。
                     </p>
                     <PaperInput type="text" placeholder="低階模型（最便宜）" value={apiModelLow} onChange={setApiModelLow} />
                   </div>
 
                   {/* 中 */}
                   <div className="mb-3">
-                    <label className="text-sm font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
+                    <label className="text-sm font-medium block mb-0.5" style={{ color: "var(--ap-text)" }}>
                       中階 · 對話
                     </label>
-                    <p className="text-xs mb-1.5" style={{ color: "var(--ink-3)" }}>
+                    <p className="text-xs mb-1.5" style={{ color: "var(--ap-text-2)" }}>
                       寫作夥伴對話——要通順但不必最貴。填中等模型（Sonnet 級）。
                     </p>
                     <PaperInput type="text" placeholder="中階模型（留空退回其他檔）" value={apiModelMid} onChange={setApiModelMid} />
@@ -1079,11 +1079,11 @@ export default function SettingsPage() {
 
                   {/* 高 */}
                   <div>
-                    <label className="text-sm font-medium block mb-0.5" style={{ color: "var(--ink)" }}>
+                    <label className="text-sm font-medium block mb-0.5" style={{ color: "var(--ap-text)" }}>
                       高階 · 長篇文章與分析
                     </label>
-                    <p className="text-xs mb-1.5" style={{ color: "var(--ink-3)" }}>
-                      長篇文章、缺漏／矛盾／連結分析——最吃品質的地方。填最強的模型（Opus 級），例如 <code className="px-1 rounded" style={{ background: "var(--canvas-dim)", border: "1px solid var(--line-2)" }}>deepseek-reasoner</code>。
+                    <p className="text-xs mb-1.5" style={{ color: "var(--ap-text-2)" }}>
+                      長篇文章、缺漏／矛盾／連結分析——最吃品質的地方。填最強的模型（Opus 級），例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>deepseek-reasoner</code>。
                     </p>
                     <PaperInput type="text" placeholder="高階模型（最強）" value={apiModelHigh} onChange={setApiModelHigh} />
                   </div>
@@ -1094,9 +1094,9 @@ export default function SettingsPage() {
             {/* API Key */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-sm font-medium" style={{ color: "var(--ink)" }}>API Key（必填）</label>
+                <label className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>API Key（必填）</label>
                 {settings?.anthropic_api_key_set && (
-                  <span className="flex items-center gap-1 text-sm" style={{ color: "var(--accent)" }}>
+                  <span className="flex items-center gap-1 text-sm" style={{ color: "var(--ap-accent-text)" }}>
                     <Icon name="check" filled style={{ fontSize: 13 }} />
                     {settings.anthropic_key_preview}
                   </span>
@@ -1121,20 +1121,20 @@ export default function SettingsPage() {
             Note → Cluster → Draft 資料流都不會動，不能再標成「選填」 */}
         <div
           className="paper rounded-2xl px-5 py-4"
-          style={openaiMissing ? { borderColor: "var(--caution-line)", background: "var(--caution-soft)" } : undefined}
+          style={openaiMissing ? { borderColor: "var(--sj-warning-line)", background: "var(--ap-warning-bg)" } : undefined}
         >
           <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium" style={{ color: "var(--ink)" }}>
+            <label className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>
               OpenAI API Key（必填）
             </label>
             {settings?.openai_api_key_set && (
-              <span className="flex items-center gap-1 text-sm" style={{ color: "var(--accent)" }}>
+              <span className="flex items-center gap-1 text-sm" style={{ color: "var(--ap-accent-text)" }}>
                 <Icon name="check" filled style={{ fontSize: 13 }} />
                 {settings.openai_key_preview}
               </span>
             )}
           </div>
-          <p className="text-sm mb-2" style={{ color: "var(--ink-3)" }}>
+          <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
             筆記連結、主題叢集、文章生成與語意搜尋都靠它產生語意向量。
             這把金鑰要到 platform.openai.com 申請，跟 ChatGPT 或 Codex 的訂閱是兩回事——
             訂閱不含這項功能，上面選了哪個 AI 引擎都一樣要填。
@@ -1142,7 +1142,7 @@ export default function SettingsPage() {
           {openaiMissing && (
             <p
               className="text-sm mb-2 flex items-start gap-1.5"
-              style={{ color: "var(--caution-ink)" }}
+              style={{ color: "var(--ap-warning)" }}
             >
               <Icon name="warning" className="shrink-0" filled style={{ fontSize: 14, marginTop: 1 }} />
               <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或文章。</span>
@@ -1165,7 +1165,7 @@ export default function SettingsPage() {
       {/* ── 文章長度 ── */}
       <SettingSection title="文章長度">
         <div className="paper rounded-2xl px-5 py-4">
-          <p className="text-sm mb-3" style={{ color: "var(--ink-2)" }}>
+          <p className="text-sm mb-3" style={{ color: "var(--ap-text-body)" }}>
             挑一個你喜歡的閱讀長度。系統會在這個範圍內，依每個主題的素材多寡自動決定篇幅：料多靠上限、料少靠下限，不灌水。
           </p>
           <div className="flex gap-2 flex-wrap">
@@ -1177,18 +1177,18 @@ export default function SettingsPage() {
                   onClick={() => { setWordMin(p.min); setWordMax(p.max); }}
                   className="rounded-xl px-3.5 py-2 text-left transition-all hover-lift"
                   style={{
-                    background: active ? "var(--canvas)" : "var(--canvas-dim)",
-                    outline: active ? "2px solid var(--ink)" : "1px solid var(--line-2)",
+                    background: active ? "var(--ap-bg)" : "var(--ap-fill)",
+                    outline: active ? "2px solid var(--ap-text)" : "1px solid var(--ap-sep-soft)",
                     outlineOffset: -2,
                   }}
                 >
-                  <div className="text-sm font-medium" style={{ color: "var(--ink)" }}>{p.label}</div>
-                  <div className="font-mono text-xs" style={{ color: "var(--ink-3)" }}>{p.desc}</div>
+                  <div className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>{p.label}</div>
+                  <div className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>{p.desc}</div>
                 </button>
               );
             })}
           </div>
-          <p className="text-sm mt-3" style={{ color: "var(--ink-4)" }}>
+          <p className="text-sm mt-3" style={{ color: "var(--ap-text-3)" }}>
             長文更花時間、也更容易在額度見底時整篇報廢重生。改完按底下冒出來的「儲存設定」，下次生成就生效。
           </p>
         </div>
@@ -1197,13 +1197,13 @@ export default function SettingsPage() {
       {/* ── 寫作風格 ── */}
       <SettingSection title="寫作風格">
         <div className="paper rounded-2xl px-5 py-4">
-          <p className="text-sm mb-4" style={{ color: "var(--ink-2)" }}>
+          <p className="text-sm mb-4" style={{ color: "var(--ap-text-body)" }}>
             訓練 AI 學你的文風，之後在文章頁按「改寫成我的風格」套用。
           </p>
           <Link
             href="/writing-styles"
             className="btn btn-ghost inline-flex items-center gap-1.5"
-            style={{ border: "1px solid var(--line-2)", color: "var(--ink-2)", textDecoration: "none" }}
+            style={{ border: "1px solid var(--ap-sep-soft)", color: "var(--ap-text-body)", textDecoration: "none" }}
           >
             <Icon name="brush" style={{ fontSize: 16 }} />
             開啟寫作風格訓練 →
@@ -1229,10 +1229,10 @@ export default function SettingsPage() {
           style={{ textDecoration: "none" }}
         >
           <div>
-            <div className="font-serif font-medium text-base mb-0.5">第三方服務連接</div>
-            <div className="text-sm" style={{ color: "var(--ink-3)" }}>Readwise · Notion</div>
+            <div className="font-medium text-base mb-0.5">第三方服務連接</div>
+            <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>Readwise · Notion</div>
           </div>
-          <Icon name="chevron_right" style={{ fontSize: 20, color: "var(--ink-4)" }} />
+          <Icon name="chevron_right" style={{ fontSize: 20, color: "var(--ap-text-3)" }} />
         </Link>
       </SettingSection>
 
@@ -1245,8 +1245,8 @@ export default function SettingsPage() {
             ["儲存", "本機 · 不上傳雲端"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between items-center text-sm">
-              <span style={{ color: "var(--ink-3)" }}>{k}</span>
-              <span className="font-mono text-sm">{v}</span>
+              <span style={{ color: "var(--ap-text-2)" }}>{k}</span>
+              <span className="tabular-nums text-sm">{v}</span>
             </div>
           ))}
 
@@ -1254,56 +1254,56 @@ export default function SettingsPage() {
           {settings && (settings.analyzer_model || settings.draft_model) && (
             <>
               <div className="hairline-b" />
-              <div className="font-mono text-xs uppercase tracking-[0.18em] pt-1" style={{ color: "var(--ink-3)" }}>
+              <div className="tabular-nums text-xs uppercase tracking-[0.18em] pt-1" style={{ color: "var(--ap-text-2)" }}>
                 目前使用的 AI 模型
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ink-3)" }}>筆記分析 Stage 1</span>
-                <code className="font-mono text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                <span style={{ color: "var(--ap-text-2)" }}>筆記分析 Stage 1</span>
+                <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.analyzer_model || "—"}
                 </code>
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ink-3)" }}>連結驗證 Stage 2</span>
-                <code className="font-mono text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                <span style={{ color: "var(--ap-text-2)" }}>連結驗證 Stage 2</span>
+                <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.connector_model || "—"}
                 </code>
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ink-3)" }}>
+                <span style={{ color: "var(--ap-text-2)" }}>
                   長篇文章
                   {settings.draft_small_cluster_threshold ? (
-                    <span className="text-xs ml-1" style={{ color: "var(--ink-4)" }}>
+                    <span className="text-xs ml-1" style={{ color: "var(--ap-text-3)" }}>
                       （叢集 ≥ {settings.draft_small_cluster_threshold} 篇）
                     </span>
                   ) : null}
                 </span>
-                <code className="font-mono text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.draft_model || "—"}
                 </code>
               </div>
               {settings.draft_small_cluster_threshold ? (
                 <div className="flex items-start justify-between gap-4 text-sm">
-                  <span style={{ color: "var(--ink-3)" }}>
+                  <span style={{ color: "var(--ap-text-2)" }}>
                     小叢集文章
-                    <span className="text-xs ml-1" style={{ color: "var(--ink-4)" }}>
+                    <span className="text-xs ml-1" style={{ color: "var(--ap-text-3)" }}>
                       （&lt; {settings.draft_small_cluster_threshold} 篇）
                     </span>
                   </span>
-                  <code className="font-mono text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                  <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                     {settings.draft_small_cluster_model || "—"}
                   </code>
                 </div>
               ) : null}
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ink-3)" }}>Chat 對話</span>
-                <code className="font-mono text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                <span style={{ color: "var(--ap-text-2)" }}>Chat 對話</span>
+                <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.chat_model || "—"}
                 </code>
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ink-3)" }}>語意向量</span>
-                <code className="font-mono text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--canvas-dim)", color: "var(--ink)" }}>
+                <span style={{ color: "var(--ap-text-2)" }}>語意向量</span>
+                <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.embedding_model || "text-embedding-3-small"}
                 </code>
               </div>
@@ -1323,10 +1323,10 @@ export default function SettingsPage() {
             style={{ textDecoration: "none" }}
           >
             <div>
-              <div className="font-serif font-medium text-base mb-0.5">聯絡作者多米</div>
-              <div className="text-sm" style={{ color: "var(--ink-3)" }}>筍記是多米做的。有問題或想回報，來這裡找我。</div>
+              <div className="font-medium text-base mb-0.5">聯絡作者多米</div>
+              <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>筍記是多米做的。有問題或想回報，來這裡找我。</div>
             </div>
-            <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ink-4)" }} />
+            <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ap-text-3)" }} />
           </a>
           <a
             href="https://portaly.cc/domyweb/support"
@@ -1336,10 +1336,10 @@ export default function SettingsPage() {
             style={{ textDecoration: "none" }}
           >
             <div>
-              <div className="font-serif font-medium text-base mb-0.5">請多米喝杯咖啡 ☕</div>
-              <div className="text-sm" style={{ color: "var(--ink-3)" }}>覺得筍記好用？請多米喝杯咖啡，支持它繼續做下去。</div>
+              <div className="font-medium text-base mb-0.5">請多米喝杯咖啡 ☕</div>
+              <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>覺得筍記好用？請多米喝杯咖啡，支持它繼續做下去。</div>
             </div>
-            <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ink-4)" }} />
+            <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ap-text-3)" }} />
           </a>
         </div>
       </SettingSection>
@@ -1352,7 +1352,7 @@ export default function SettingsPage() {
           style={{ boxShadow: "0 8px 32px -8px rgba(0,0,0,.18)", zIndex: "var(--z-dropdown)" }}
           role="status"
         >
-          <span className="flex-1 text-sm" style={{ color: saveError ? "var(--warn)" : "var(--ink-2)" }}>
+          <span className="flex-1 text-sm" style={{ color: saveError ? "var(--ap-warning)" : "var(--ap-text-body)" }}>
             {saveError || (saving ? "儲存中⋯" : saved && !dirty ? "已儲存" : "有沒存的變更")}
           </span>
           <button

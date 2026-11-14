@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
-// 字型走 npm 的 fontsource 可變字體，打包時從 node_modules 帶進來，不連 Google。
-// 原本 next/font/google 在 GitHub 的 mac runner 上抓 Noto TC 會拿到沒副檔名的網址、建置直接掛（v1.1.8）
-import "@fontsource-variable/inter";
-import "@fontsource-variable/noto-sans-tc";
+// 介面字用系統字（設計系統的 --ap-font）。這兩套只給「內容」用：文章標題的襯線、程式碼的等寬。
+// 走 npm 的 fontsource 可變字體，打包時從 node_modules 帶進來，不連 Google。
 import "@fontsource-variable/noto-serif-tc";
 import "@fontsource-variable/jetbrains-mono";
 
+// Domy 桌面設計系統的代號（從 E:\domy-design 複製來的，不准手改；scripts/sync-design.mjs）。
+// 要排在 app 自己的 CSS 前面。
+import "../design/domy-desktop.css";
+import "../design/domy-desktop-sunji.css";
 import "./globals.css";
 import { Providers } from "./providers";
 import { AppShell } from "@/components/layout/AppShell";
@@ -23,21 +25,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    // data-palette 不再寫死：下面的 inline script 在首繪前依設定（快取）與系統深淺色決定，
-    // 夜筍使用者不會先看到一片筍肉色再切過去。suppressHydrationWarning 是因為這個屬性
+    // data-theme 不寫死：下面的 inline script 在首繪前依設定（快取）與系統深淺色決定，
+    // 深色使用者不會先看到一片白再切過去。suppressHydrationWarning 是因為這個屬性
     // 由 script 在 client 加上，server 端的 HTML 沒有它。
     <html lang="zh-Hant" suppressHydrationWarning>
       <head>
-        {/* 字型由 fontsource 打包自帶（--font-* 變數在 globals.css），離線桌面版不連 googleapis */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body
-        className="grain"
-      >
+      <body>
         <Providers>
-          <div id="root" className="relative z-10 flex min-h-screen">
-            <AppShell>{children}</AppShell>
-          </div>
+          <AppShell>{children}</AppShell>
         </Providers>
       </body>
     </html>

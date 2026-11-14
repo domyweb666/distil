@@ -25,10 +25,10 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const CH_STATUS: Record<string, { label: string; color: string }> = {
-  pending: { label: "未生成", color: "var(--ink-4)" },
-  generating: { label: "生成中⋯", color: "var(--accent)" },
-  ready: { label: "已完成", color: "var(--ok)" },
-  error: { label: "失敗", color: "var(--warn)" },
+  pending: { label: "未生成", color: "var(--ap-text-3)" },
+  generating: { label: "生成中⋯", color: "var(--ap-accent-text)" },
+  ready: { label: "已完成", color: "var(--ap-success)" },
+  error: { label: "失敗", color: "var(--ap-warning)" },
 };
 
 export default function BooksPage() {
@@ -157,7 +157,7 @@ export default function BooksPage() {
         </div>
 
         {(books ?? []).filter((b) => !hiddenBookIds.has(b.id)).length === 0 && (
-          <div className="px-2 py-8 text-sm leading-relaxed" style={{ color: "var(--ink-3)" }}>
+          <div className="px-2 py-8 text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
             還沒有書。按「新書」選一個領域，AI 會把該領域的文章編排成一本書的目錄，
             你調整後再逐章生成。
           </div>
@@ -170,14 +170,14 @@ export default function BooksPage() {
               onClick={() => setActiveId(b.id)}
               className="row text-left rounded-xl px-3 py-2.5"
               style={{
-                border: `1px solid ${activeId === b.id ? "var(--accent)" : "var(--line)"}`,
-                backgroundColor: "var(--canvas-dim)",
+                border: `1px solid ${activeId === b.id ? "var(--ap-accent)" : "var(--ap-border)"}`,
+                backgroundColor: "var(--ap-fill)",
               }}
             >
-              <div className="font-serif font-medium text-sm truncate" style={{ color: "var(--ink)" }}>
+              <div className="font-medium text-sm truncate" style={{ color: "var(--ap-text)" }}>
                 {b.title || "（未命名書）"}
               </div>
-              <div className="flex items-center gap-2 mt-1 text-xs" style={{ color: "var(--ink-4)" }}>
+              <div className="flex items-center gap-2 mt-1 text-xs" style={{ color: "var(--ap-text-3)" }}>
                 <span>{STATUS_LABEL[b.status] ?? b.status}</span>
                 {b.chapter_count > 0 && <span>{b.ready_count}/{b.chapter_count} 章完成</span>}
                 <span className="ml-auto">{formatAgo(b.updated_at)}</span>
@@ -190,7 +190,7 @@ export default function BooksPage() {
       {/* 書詳情 */}
       <div className="flex-1 min-w-0 h-full overflow-y-auto">
         {!book || hiddenBookIds.has(book.id) ? (
-          <div className="h-full flex items-center justify-center text-sm" style={{ color: "var(--ink-4)" }}>
+          <div className="h-full flex items-center justify-center text-sm" style={{ color: "var(--ap-text-3)" }}>
             選一本書，或按「新書」開始
           </div>
         ) : (
@@ -231,16 +231,16 @@ export default function BooksPage() {
       {pickerOpen && (
         <Dialog onClose={() => setPickerOpen(false)} label="把哪個領域編成書" className="paper rounded-2xl w-full max-w-md max-h-[70vh] flex flex-col">
             <div className="px-5 py-4 hairline-b">
-              <div className="font-medium" style={{ fontSize: "var(--fs-base)", color: "var(--ink)" }}>把哪個領域編成書？</div>
-              <div className="text-xs mt-1" style={{ color: "var(--ink-3)" }}>
+              <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>把哪個領域編成書？</div>
+              <div className="text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
                 AI 會讀完該領域的所有文章，按讀者的學習順序編出章節目錄
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1.5">
               {!domains ? (
-                <div className="text-sm py-6 text-center" style={{ color: "var(--ink-4)" }}>載入領域中⋯</div>
+                <div className="text-sm py-6 text-center" style={{ color: "var(--ap-text-3)" }}>載入領域中⋯</div>
               ) : domains.length === 0 ? (
-                <div className="text-sm py-6 text-center leading-relaxed" style={{ color: "var(--ink-3)" }}>
+                <div className="text-sm py-6 text-center leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
                   還沒有能編成書的領域。某個領域長出夠多文章，就會出現在這裡。
                 </div>
               ) : (
@@ -262,14 +262,14 @@ export default function BooksPage() {
                       style={{ opacity: booked ? 0.55 : 1 }}
                       title={booked ? `已編過：《${d.book_title || "未命名書"}》` : undefined}
                     >
-                      <Icon name={booked ? "check_circle" : "menu_book"} style={{ fontSize: 16, color: booked ? "var(--ink-4)" : "var(--accent)" }} />
-                      <span className="flex-1 truncate text-sm" style={{ color: "var(--ink)" }}>{d.name}</span>
+                      <Icon name={booked ? "check_circle" : "menu_book"} style={{ fontSize: 16, color: booked ? "var(--ap-text-3)" : "var(--ap-accent-text)" }} />
+                      <span className="flex-1 truncate text-sm" style={{ color: "var(--ap-text)" }}>{d.name}</span>
                       {booked && (
-                        <span className="chip shrink-0" style={{ fontSize: "var(--fs-xs)", background: "var(--canvas-dim)", color: "var(--ink-4)" }}>
+                        <span className="chip shrink-0" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-fill)", color: "var(--ap-text-3)" }}>
                           已編過
                         </span>
                       )}
-                      <span className="font-mono text-xs shrink-0" style={{ color: "var(--ink-4)" }}>{d.article_count} 篇</span>
+                      <span className="tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-3)" }}>{d.article_count} 篇</span>
                     </button>
                   );
                 })
@@ -352,11 +352,11 @@ function BookDetail({
   if (book.status === "outline_generating") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <Icon name="progress_activity" className="animate-spin" style={{ fontSize: 28, color: "var(--accent)" }} />
-        <div className="text-base" style={{ color: "var(--ink-2)" }}>
+        <Icon name="progress_activity" className="animate-spin" style={{ fontSize: 28, color: "var(--ap-accent-text)" }} />
+        <div className="text-base" style={{ color: "var(--ap-text-body)" }}>
           架構師正在讀「{book.domain_name}」的所有文章、編排目錄⋯
         </div>
-        <div className="text-sm" style={{ color: "var(--ink-4)" }}>大約 3–6 分鐘，編好會通知，可先去做別的事</div>
+        <div className="text-sm" style={{ color: "var(--ap-text-3)" }}>大約 3–6 分鐘，編好會通知，可先去做別的事</div>
       </div>
     );
   }
@@ -364,8 +364,8 @@ function BookDetail({
   if (book.status === "error") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <Icon name="error" style={{ fontSize: 28, color: "var(--warn)" }} />
-        <div className="text-sm leading-relaxed max-w-md" style={{ color: "var(--ink-2)" }}>
+        <Icon name="error" style={{ fontSize: 28, color: "var(--ap-warning)" }} />
+        <div className="text-sm leading-relaxed max-w-md" style={{ color: "var(--ap-text-body)" }}>
           {book.last_error || "目錄生成失敗"}
         </div>
         <button onClick={onDelete} className="btn btn-soft" >刪除這本書重來</button>
@@ -378,13 +378,13 @@ function BookDetail({
       {/* 書頭：窄視窗時按鈕列換到下一行，標題不被擠成一條 */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-[240px]">
-          <h2 className="font-semibold m-0" style={{ fontSize: "var(--fs-xl)", color: "var(--ink)" }}>
+          <h2 className="font-semibold m-0" style={{ fontSize: "var(--fs-title)", color: "var(--ap-text)" }}>
             <InlineEdit value={book.title ?? ""} placeholder="（未命名書）" label="書名" onSave={renameBook} />
           </h2>
           {book.thesis && (
-            <div className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>{book.thesis}</div>
+            <div className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>{book.thesis}</div>
           )}
-          <div className="mt-1 text-xs" style={{ color: "var(--ink-4)" }}>
+          <div className="mt-1 text-xs" style={{ color: "var(--ap-text-3)" }}>
             {book.reader && <>寫給：{book.reader}　·　</>}來源領域：{book.domain_name}
           </div>
         </div>
@@ -411,7 +411,7 @@ function BookDetail({
         <a
           href={api.books.exportUrl(book.id)}
           className="btn shrink-0 flex items-center gap-1"
-          style={{ fontSize: "var(--fs-sm)", background: "var(--canvas-dim)", color: "var(--ink-3)", border: "1px solid var(--line-2)" }}
+          style={{ fontSize: "var(--fs-small)", background: "var(--ap-fill)", color: "var(--ap-text-2)", border: "1px solid var(--ap-sep-soft)" }}
           title="整本書匯出成 Markdown（未生成的章會標註）"
         >
           <Icon name="download" style={{ fontSize: 14 }} />
@@ -428,16 +428,16 @@ function BookDetail({
       {/* 書名候選 */}
       {(book.meta?.titles?.length ?? 0) > 1 && (
         <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-          <span className="text-xs" style={{ color: "var(--ink-4)" }}>書名候選：</span>
+          <span className="text-xs" style={{ color: "var(--ap-text-3)" }}>書名候選：</span>
           {book.meta!.titles!.map((t) => (
             <button
               key={t}
               onClick={() => pickTitle(t)}
               className="chip hover:opacity-70"
               style={{
-                fontSize: "var(--fs-xs)",
-                background: t === book.title ? "var(--accent-soft)" : "var(--canvas-dim)",
-                color: t === book.title ? "var(--accent)" : "var(--ink-3)",
+                fontSize: "var(--fs-caption)",
+                background: t === book.title ? "var(--ap-accent-bg)" : "var(--ap-fill)",
+                color: t === book.title ? "var(--ap-accent-text)" : "var(--ap-text-2)",
               }}
             >
               {t}
@@ -455,9 +455,9 @@ function BookDetail({
           const readyOthers = chapters.filter((c) => c.id !== ch.id && c.content).length;
           const canGen = isSynthesis ? readyOthers >= 2 : ch.article_ids.length > 0;
           return (
-            <div key={ch.id} className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--line)", background: "var(--canvas-dim)" }}>
+            <div key={ch.id} className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--ap-border)", background: "var(--ap-fill)" }}>
               <div className="flex items-center gap-2 px-3.5 py-3">
-                <span className="font-mono text-xs shrink-0 w-10" style={{ color: "var(--ink-4)" }}>
+                <span className="tabular-nums text-xs shrink-0 w-10" style={{ color: "var(--ap-text-3)" }}>
                   第 {ch.position} 章
                 </span>
                 <div className="flex-1 min-w-0">
@@ -467,13 +467,13 @@ function BookDetail({
                     label="章名"
                     onSave={(t) => renameChapter(ch, t)}
                     className="font-medium text-sm block"
-                    style={{ color: "var(--ink)" }}
+                    style={{ color: "var(--ap-text)" }}
                   />
                   {ch.goal && (
-                    <div className="text-xs mt-0.5 truncate" style={{ color: "var(--ink-3)" }}>{ch.goal}</div>
+                    <div className="text-xs mt-0.5 truncate" style={{ color: "var(--ap-text-2)" }}>{ch.goal}</div>
                   )}
                 </div>
-                <span className="chip shrink-0" style={{ fontSize: "var(--fs-xs)", color: st.color, background: "var(--paper)" }}>
+                <span className="chip shrink-0" style={{ fontSize: "var(--fs-caption)", color: st.color, background: "var(--ap-surface)" }}>
                   {st.label}
                 </span>
               </div>
@@ -481,18 +481,18 @@ function BookDetail({
               <div className="flex items-center gap-1 px-3.5 pb-2.5 flex-wrap">
                 {/* 配的文章／統整章標記 */}
                 {isSynthesis ? (
-                  <span className="chip" style={{ fontSize: "var(--fs-xs)", background: "var(--accent-soft)", color: "var(--accent)" }} title="吃其他章的骨架，把全書串成主題地圖；要等至少 2 章寫好">
+                  <span className="chip" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-accent-bg)", color: "var(--ap-accent-text)" }} title="吃其他章的骨架，把全書串成主題地圖；要等至少 2 章寫好">
                     統整章 · 素材是其他章
                   </span>
                 ) : (
                   ch.articles.map((a) => (
-                    <span key={a.id} className="chip" style={{ fontSize: "var(--fs-xs)", background: "var(--paper)", color: "var(--ink-4)" }} title={a.title}>
+                    <span key={a.id} className="chip" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-surface)", color: "var(--ap-text-3)" }} title={a.title}>
                       {a.title.length > 14 ? a.title.slice(0, 14) + "⋯" : a.title}
                     </span>
                   ))
                 )}
                 {ch.gap && !isSynthesis && (
-                  <span className="chip" style={{ fontSize: "var(--fs-xs)", background: "var(--paper)", color: "var(--warn)" }} title={ch.gap}>
+                  <span className="chip" style={{ fontSize: "var(--fs-caption)", background: "var(--ap-surface)", color: "var(--ap-warning)" }} title={ch.gap}>
                     ⚠ 素材缺口
                   </span>
                 )}
@@ -531,15 +531,15 @@ function BookDetail({
               </div>
 
               {ch.status === "error" && ch.last_error && (
-                <div className="px-3.5 pb-2.5 text-xs" style={{ color: "var(--warn)" }}>
+                <div className="px-3.5 pb-2.5 text-xs" style={{ color: "var(--ap-warning)" }}>
                   {ch.last_error}
                 </div>
               )}
 
               {opened && ch.content && (
                 <div
-                  className="px-4 py-3.5 hairline-t text-sm leading-relaxed whitespace-pre-wrap font-serif"
-                  style={{ color: "var(--ink-2)", background: "var(--paper)", maxHeight: 480, overflow: "auto" }}
+                  className="px-4 py-3.5 hairline-t text-sm leading-relaxed whitespace-pre-wrap "
+                  style={{ color: "var(--ap-text-body)", background: "var(--ap-surface)", maxHeight: 480, overflow: "auto" }}
                 >
                   {ch.content}
                 </div>
@@ -570,9 +570,9 @@ function BookDetail({
       {/* 沒編進書的文章 */}
       {(book.meta?.unused?.length ?? 0) > 0 && (
         <div className="mt-6">
-          <div className="text-xs mb-1.5" style={{ color: "var(--ink-4)" }}>架構師沒編進書的文章</div>
+          <div className="text-xs mb-1.5" style={{ color: "var(--ap-text-3)" }}>架構師沒編進書的文章</div>
           {book.meta!.unused!.map((u) => (
-            <div key={u.draft_id} className="text-sm py-0.5" style={{ color: "var(--ink-3)" }}>
+            <div key={u.draft_id} className="text-sm py-0.5" style={{ color: "var(--ap-text-2)" }}>
               《{u.title}》—{u.why}
             </div>
           ))}

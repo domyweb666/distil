@@ -178,11 +178,11 @@ function NoteDetailView({
       {/* Status strip */}
       <div
         className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-4 px-3 py-2 rounded-lg text-sm"
-        style={{ background: "var(--canvas-dim)", color: "var(--ink-3)" }}
+        style={{ background: "var(--ap-fill)", color: "var(--ap-text-2)" }}
       >
         {/* 只說使用者在意的：連了幾則、幾個字。清理、向量是工程狀態，只在卡住時用人話冒出來（審查 #40） */}
         {note.status === "ready" && note.has_embedding && (
-          <span>連結 <span className="font-mono tabular-nums">{note.connection_count}</span> 則</span>
+          <span>連結 <span className="tabular-nums tabular-nums">{note.connection_count}</span> 則</span>
         )}
         {(note.status === "linking_pending" || (note.status === "ready" && !note.has_embedding)) && (
           <span>還在接連結</span>
@@ -204,23 +204,23 @@ function NoteDetailView({
         )}
         {note.word_count > 0 && (
           <>
-            {note.status !== "error" && note.status !== "junk" && <span style={{ color: "var(--line-2)" }}>·</span>}
-            <span><span className="font-mono tabular-nums">{note.word_count}</span> 字</span>
+            {note.status !== "error" && note.status !== "junk" && <span style={{ color: "var(--ap-sep-soft)" }}>·</span>}
+            <span><span className="tabular-nums tabular-nums">{note.word_count}</span> 字</span>
           </>
         )}
       </div>
 
       {/* Title */}
       <h2
-        className="font-serif font-medium mb-3"
-        style={{ fontSize: "var(--fs-display)", lineHeight: 1.25, letterSpacing: "-0.01em" }}
+        className="font-medium mb-3"
+        style={{ fontSize: "var(--fs-title)", lineHeight: 1.25, letterSpacing: "-0.01em" }}
       >
         {note.title ?? "(無標題)"}
       </h2>
 
       {/* Summary */}
       {note.summary && (
-        <p className="font-serif italic mb-5" style={{ fontSize: "var(--fs-base)", color: "var(--ink-3)" }}>
+        <p className="italic mb-5" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text-2)" }}>
           {note.summary}
         </p>
       )}
@@ -238,7 +238,7 @@ function NoteDetailView({
       {note.status === "pending" && note.error_message && (
         <div
           className="mb-4 rounded-lg px-3 py-2.5 text-sm leading-relaxed"
-          style={{ background: "var(--caution-soft)", color: "var(--caution-ink)", border: "1px solid var(--caution-line)" }}
+          style={{ background: "var(--ap-warning-bg)", color: "var(--ap-warning)", border: "1px solid var(--sj-warning-line)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
             <Icon name="info" style={{ fontSize: 13 }} />
@@ -253,7 +253,7 @@ function NoteDetailView({
       {note.status === "error" && note.error_message && (
         <div
           className="mb-4 rounded-lg px-3 py-2.5 text-sm leading-relaxed"
-          style={{ background: "var(--danger-soft)", color: "var(--danger-ink)", border: "1px solid var(--danger-line)" }}
+          style={{ background: "var(--ap-danger-bg)", color: "var(--ap-danger)", border: "1px solid var(--sj-danger-line)" }}
         >
           <div className="flex items-center gap-1.5 mb-1 font-semibold">
             <Icon name="error" style={{ fontSize: 13 }} />
@@ -287,7 +287,7 @@ function NoteDetailView({
       {note.status === "ready" && (
         <div className="mt-10 pt-6 hairline-t">
           <div className="flex items-center justify-between mb-3">
-            <div className="font-mono text-xs uppercase tracking-[0.2em]" style={{ color: "var(--ink-3)" }}>
+            <div className="tabular-nums text-xs uppercase tracking-[0.2em]" style={{ color: "var(--ap-text-2)" }}>
               相關筆記{connections && connections.length > 0 ? ` · ${connections.length}` : ""}
             </div>
             <button
@@ -300,7 +300,7 @@ function NoteDetailView({
             </button>
           </div>
           {!note.has_embedding && !isRelinking && (
-            <p className="text-sm mb-3" style={{ color: "var(--ink-4)" }}>
+            <p className="text-sm mb-3" style={{ color: "var(--ap-text-3)" }}>
               尚未向量化。後台會自動排隊；久未更新可按上方「生成向量」重試。
             </p>
           )}
@@ -314,21 +314,21 @@ function NoteDetailView({
                   className="paper hover-lift w-full text-left px-4 py-3 disabled:cursor-default"
                 >
                   <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <div className="font-serif text-base font-medium truncate flex-1">
+                    <div className="text-base font-medium truncate flex-1">
                       {rel.title ?? "(無標題)"}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {connection_type && (
-                        <span className="font-mono text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ink-4)" }}>
+                        <span className="tabular-nums text-xs uppercase tracking-[0.14em]" style={{ color: "var(--ap-text-3)" }}>
                           {connection_type}
                         </span>
                       )}
-                      <span className="font-mono text-xs tabular-nums" style={{ color: "var(--ink-3)" }}>
+                      <span className="tabular-nums text-xs tabular-nums" style={{ color: "var(--ap-text-2)" }}>
                         {Math.round(strength * 100)}%
                       </span>
                     </div>
                   </div>
-                  <div className="text-sm truncate" style={{ color: "var(--ink-3)" }}>
+                  <div className="text-sm truncate" style={{ color: "var(--ap-text-2)" }}>
                     {rel.summary ?? ""}
                   </div>
                 </button>
@@ -336,7 +336,7 @@ function NoteDetailView({
             </div>
           ) : (
             note.has_embedding && !isRelinking && (
-              <p className="text-sm" style={{ color: "var(--ink-4)" }}>
+              <p className="text-sm" style={{ color: "var(--ap-text-3)" }}>
                 尚未發現相關筆記。
               </p>
             )
@@ -376,7 +376,7 @@ function NoteDetailView({
           <button
             onClick={() => onSetShowDeleteConfirm(true)}
             className="btn btn-ghost"
-            style={{ color: "var(--danger)" }}
+            style={{ color: "var(--ap-danger)" }}
           >
             <Icon name="delete" filled style={{ fontSize: 15 }} />
             刪除
@@ -388,9 +388,9 @@ function NoteDetailView({
       {showDeleteConfirm && (
         <div
           className="mt-8 px-4 py-3 rounded-lg flex flex-wrap items-center gap-2"
-          style={{ background: "var(--danger-soft)", border: "1px solid var(--danger-line)" }}
+          style={{ background: "var(--ap-danger-bg)", border: "1px solid var(--sj-danger-line)" }}
         >
-          <span className="text-sm font-semibold" style={{ color: "var(--danger-ink)" }}>
+          <span className="text-sm font-semibold" style={{ color: "var(--ap-danger)" }}>
             確定刪除此筆記？此動作無法復原。
           </span>
           <div className="flex items-center gap-2 ml-auto">
@@ -466,7 +466,7 @@ function NoteEditForm({
           <button
             onClick={() => tagInputRef.current?.focus()}
             className="chip flex items-center gap-1"
-            style={{ background: "transparent", border: "1px dashed var(--line)", color: "var(--ink-3)" }}
+            style={{ background: "transparent", border: "1px dashed var(--ap-border)", color: "var(--ap-text-2)" }}
           >
             <Icon name="add" style={{ fontSize: 12 }} />
             新增標籤
@@ -476,9 +476,9 @@ function NoteEditForm({
         {/* Tag input */}
         <div
           className="field flex items-center gap-2 mb-5 px-3 py-2 rounded-lg"
-          style={{ background: "var(--canvas-dim)" }}
+          style={{ background: "var(--ap-fill)" }}
         >
-          <Icon name="label" style={{ fontSize: 16, color: "var(--ink-4)" }} />
+          <Icon name="label" style={{ fontSize: 16, color: "var(--ap-text-3)" }} />
           <input
             ref={tagInputRef}
             value={tagInput}
@@ -500,17 +500,17 @@ function NoteEditForm({
       {/* Footer */}
       <div
         className="absolute left-0 right-0 bottom-0 px-7 py-3.5 hairline-t flex items-center justify-between"
-        style={{ background: "var(--paper)" }}
+        style={{ background: "var(--ap-surface)" }}
       >
         <button onClick={onCancel} className="btn btn-ghost">取消</button>
         <div className="flex items-center gap-2">
           {autoSaved && (
-            <span className="flex items-center gap-1 text-xs" style={{ color: "var(--ink-4)" }}>
+            <span className="flex items-center gap-1 text-xs" style={{ color: "var(--ap-text-3)" }}>
               <Icon name="cloud_done" style={{ fontSize: 13 }} />
               已自動儲存
             </span>
           )}
-          <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+          <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
             {rawContent.length} 字
           </span>
           <button onClick={onSave} disabled={saving} className="btn btn-ink">
@@ -743,7 +743,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
         {/* Header */}
         <div
           className="px-7 py-5 hairline-b flex items-center justify-between sticky top-0"
-          style={{ background: "var(--paper)", zIndex: 2 }}
+          style={{ background: "var(--ap-surface)", zIndex: 2 }}
         >
           <div className="flex items-center gap-2">
             {editMode ? (
@@ -764,7 +764,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             ) : (
               <>
                 <NoteStatusDot status={displayNote.status} />
-                <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+                <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
                   {formatAgo(displayNote.updated_at)}
                 </span>
               </>

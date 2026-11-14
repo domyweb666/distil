@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_PUBLIC_BASE } from "@/lib/api";
 import { useEscape } from "@/lib/escapeStack";
 
-/** Sidebar 系統狀態燈：綠=正常消化中、黃=有東西暫停了（可一鍵恢復）、紅=後端沒回應。 */
+/** 工具列右邊的系統狀態燈：綠=正常消化中、黃=有東西暫停了（可一鍵恢復）、紅=後端沒回應。 */
 
 type StatusReason = { code: string; message: string; recoverable: boolean };
 type SystemStatus = {
@@ -18,10 +18,10 @@ type LightLevel = "ok" | "warn" | "down" | "loading";
 const POLL_MS = 15_000;
 
 const DOT_COLOR: Record<LightLevel, string> = {
-  ok: "var(--ok)",
-  warn: "var(--caution)",
-  down: "var(--danger)",
-  loading: "var(--ink-3)",
+  ok: "var(--ap-success)",
+  warn: "var(--ap-warning)",
+  down: "var(--ap-danger)",
+  loading: "var(--ap-text-2)",
 };
 
 const LEVEL_LABEL: Record<LightLevel, string> = {
@@ -99,14 +99,14 @@ export function SystemStatusLight() {
         title={LEVEL_LABEL[level]}
         aria-label={`系統狀態：${LEVEL_LABEL[level]}`}
         onClick={() => { setOpen((v) => !v); refresh(); }}
-        className="w-11 h-11 rounded-xl flex items-center justify-center transition-colors"
-        style={{ background: open ? "var(--canvas-dim)" : "transparent" }}
+        aria-expanded={open}
+        className="btn-icon"
       >
         <span
           className={level === "warn" || level === "down" ? "animate-pulse" : ""}
           style={{
-            width: 10,
-            height: 10,
+            width: 8,
+            height: 8,
             borderRadius: "50%",
             background: DOT_COLOR[level],
             boxShadow: `0 0 0 3px color-mix(in srgb, ${DOT_COLOR[level]} 20%, transparent)`,
@@ -116,19 +116,19 @@ export function SystemStatusLight() {
 
       {open && (
         <div
-          // 錨在側欄右緣外 8 px（側欄 56／220 兩種寬），以前固定 left 56，帶字側欄時壓在字上（審查 #36）
-          className="fixed left-[64px] nav:left-[228px] bottom-4 w-[300px] rounded-2xl p-4 paper"
-          style={{ zIndex: "var(--z-dropdown)", border: "1px solid var(--line-2)", background: "var(--paper)", boxShadow: "0 8px 32px rgba(0,0,0,0.12)" }}
+          // 錨在燈的正下方、靠右對齊
+          className="popover pop-in absolute right-0 top-[40px] w-[300px] p-4"
+          style={{ zIndex: "var(--z-dropdown)", transformOrigin: "top right" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <span style={{ width: 8, height: 8, borderRadius: "50%", background: DOT_COLOR[level] }} />
-            <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>
+            <span className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>
               {LEVEL_LABEL[level]}
             </span>
           </div>
 
           {level === "down" && (
-            <p className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
               連不上後端 API。請確認 start-ai-note.bat 有跑起來；筆記資料都在資料庫裡，不會因此不見。
             </p>
           )}
@@ -137,7 +137,7 @@ export function SystemStatusLight() {
             <>
               <ul className="mb-3 space-y-2">
                 {status.reasons.map((r) => (
-                  <li key={r.code} className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+                  <li key={r.code} className="text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
                     {r.message}
                   </li>
                 ))}
@@ -154,7 +154,7 @@ export function SystemStatusLight() {
           )}
 
           {level === "ok" && q && (
-            <p className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
               {q.pending + q.processing + q.linking_pending > 0
                 ? `佇列消化中：待分析 ${q.pending}、分析中 ${q.processing}、待連結 ${q.linking_pending}`
                 : `佇列已清空，${q.ready} 篇筆記完成`}

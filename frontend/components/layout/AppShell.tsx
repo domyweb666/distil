@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar, NAV_ALL } from "./Sidebar";
+import { Toolbar } from "./Toolbar";
 import { GlobalSearch } from "@/components/ui/GlobalSearch";
 import { useSSE } from "@/lib/hooks/useSSE";
 import { useNotifications } from "@/lib/hooks/useNotifications";
@@ -17,6 +18,8 @@ import { isDesktopShell, rememberPath } from "@/lib/shell";
 /** 右鍵落在這些地方就放行 WebView2 預設選單（剪下、複製、貼上要用）。 */
 const EDITABLE_SELECTOR = 'input, textarea, [contenteditable="true"], [contenteditable=""], [data-native-context-menu]';
 
+const SIDEBAR_KEY = "sunji-sidebar-collapsed";
+
 /**
  * 全 app 快捷鍵（寫在側欄的慢路旁邊）：Ctrl+K 搜尋、Ctrl+1–4 切頁、Ctrl+N 種下一則。
  * 殼層行為（.uiux-win/04-互動/技術選型決定.md 多米勾「補」的）也掛這裡：
@@ -24,6 +27,17 @@ const EDITABLE_SELECTOR = 'input, textarea, [contenteditable="true"], [contented
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  // 側欄收成圖示欄：記在這台電腦上。首繪先當展開的，掛上後再讀，避免 hydration 對不上
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem(SIDEBAR_KEY) === "1"); } catch { /* 讀不到就維持展開 */ }
+  }, []);
+  const toggleSidebar = useCallback(() => {
+    setCollapsed((v) => {
+      try { localStorage.setItem(SIDEBAR_KEY, v ? "0" : "1"); } catch { /* 記不住就下次再收一次 */ }
+      return !v;
+    });
+  }, []);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -64,6 +78,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     rememberPath(window.location.pathname + window.location.search);
   }, [pathname]);
 
+  // 新筆記（Ctrl+N、工具列最右那顆）：已經在收成頁就叫格子把游標收回去；
+  // 在別頁就切過去，格子掛上時自己聚焦（不用計時器賽跑）
+  const capture = useCallback(() => {
+    if (window.location.pathname === "/harvest" || window.location.pathname === "/") {
+      window.dispatchEvent(new CustomEvent("sunji:capture"));
+    } else {
+      router.push("/harvest");
+    }
+  }, [router]);
+
   // ── 鍵盤 ──
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -84,22 +108,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (k === "p") { e.preventDefault(); return; }
       // Ctrl+F／Ctrl+K：開 app 自己的搜尋，不要瀏覽器的「在頁面中尋找」
       if (k === "f" || k === "k") { e.preventDefault(); setSearchOpen(true); return; }
-      if (k === "n") {
-        e.preventDefault();
-        // 已經在收成頁：叫格子把游標收回去；在別頁：切過去，格子掛上時自己聚焦（不用計時器賽跑）
-        if (window.location.pathname === "/harvest" || window.location.pathname === "/") {
-          window.dispatchEvent(new CustomEvent("sunji:capture"));
-        } else {
-          router.push("/harvest");
-        }
-        return;
-      }
+      if (k === "n") { e.preventDefault(); capture(); return; }
       const nav = NAV_ALL.find((n) => n.key === k);
       if (nav) { e.preventDefault(); router.push(nav.href); }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [router]);
+  }, [router, capture]);
 
   // ── 右鍵：桌面版攔掉 WebView2 預設選單（上一頁、重新載入、檢查），
   //    可編輯區、選了字的地方、app 自己畫的選單（已 preventDefault）放行 ──
@@ -118,9 +133,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <Sidebar onSearch={() => setSearchOpen(true)} />
+      <Toolbar
+        collapsed={collapsed}
+        onToggleSidebar={toggleSidebar}
+        onSearch={() => setSearchOpen(true)}
+        onCapture={capture}
+      />
+      <Sidebar collapsed={collapsed} />
 
-      <main className="ml-[56px] nav:ml-[220px] min-h-screen w-[calc(100%-56px)] nav:w-[calc(100%-220px)] relative">
+      <main className={`app-main${collapsed ? " is-rail" : ""}`}>
         {children}
       </main>
 

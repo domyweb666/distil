@@ -1,12 +1,10 @@
 import type { Config } from "tailwindcss";
 
 /**
- * Distil Editorial tokens.
- * Colours/borders are CSS variables defined in app/globals.css (:root & [data-theme]).
- * Kept intentionally small vs. the legacy frontend's Material 3 bridge — this build
- * uses the design handoff's token set (ink / paper / canvas / accent / warn / gap).
+ * 筍記的 Tailwind 只是把 class 名接到 Domy 桌面設計系統的代號（design/domy-desktop*.css）。
+ * 字級五階、圓角五階、陰影四階都在那裡；這裡不放任何數值。
  */
-const ink = (name: string) => `var(--${name})`;
+const v = (name: string) => `var(--${name})`;
 
 const config: Config = {
   content: [
@@ -14,7 +12,7 @@ const config: Config = {
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
-  darkMode: ["class", '[data-palette="nocturne"]'],
+  darkMode: ["class", '[data-theme="dark"]'],
   theme: {
     extend: {
       screens: {
@@ -24,68 +22,65 @@ const config: Config = {
         mid: "641px",
       },
       colors: {
-        canvas: ink("canvas"),
-        "canvas-dim": ink("canvas-dim"),
-        paper: ink("paper"),
-        ink: ink("ink"),
-        "ink-2": ink("ink-2"),
-        "ink-3": ink("ink-3"),
-        "ink-4": ink("ink-4"),
-        accent: ink("accent"),
-        "accent-ink": ink("accent-ink"),
-        "accent-soft": ink("accent-soft"),
-        "accent-mid": ink("accent-mid"),
-        shell: ink("shell"),
-        warn: ink("warn"),
-        "warn-soft": ink("warn-soft"),
-        gap: ink("gap"),
-        "gap-soft": ink("gap-soft"),
-        line: ink("line"),
-        "line-2": ink("line-2"),
+        bg: v("ap-bg"),
+        surface: v("ap-surface"),
+        "surface-2": v("ap-surface-2"),
+        fill: v("ap-fill"),
+        "fill-hover": v("ap-fill-hover"),
+        ink: v("ap-text"),
+        "ink-2": v("ap-text-body"),
+        "ink-3": v("ap-text-2"),
+        "ink-4": v("ap-text-3"),
+        accent: v("ap-accent"),
+        "accent-text": v("ap-accent-text"),
+        "accent-ink": v("ap-accent-deep"),
+        "accent-bg": v("ap-accent-bg"),
+        danger: v("ap-danger"),
+        line: v("ap-border"),
+        sep: v("ap-sep-soft"),
       },
-      // 字級只有這幾級（一致性審查 C2）；值在 globals.css 的 --fs-*。只給字級、不帶行高
+      // 介面字級五階。舊 class 名留著接到同一組：xs=caption、sm=small、base=body、lg=heading、xl 以上=title
       fontSize: {
-        xs: "var(--fs-xs)",
-        sm: "var(--fs-sm)",
-        base: "var(--fs-base)",
-        lg: "var(--fs-lg)",
-        xl: "var(--fs-xl)",
-        "2xl": "var(--fs-2xl)",
-        display: "var(--fs-display)",
+        caption: v("fs-caption"),
+        small: v("fs-small"),
+        body: v("fs-body"),
+        heading: v("fs-heading"),
+        title: v("fs-title"),
+        xs: v("fs-caption"),
+        sm: v("fs-small"),
+        base: v("fs-body"),
+        lg: v("fs-heading"),
+        xl: v("fs-title"),
+        "2xl": v("fs-title"),
+        display: v("fs-title"),
       },
       fontFamily: {
-        serif: [
-          "var(--font-noto-serif-tc)",
-          "Noto Serif TC",
-          "Georgia",
-          "serif",
-        ],
-        sans: [
-          "var(--font-noto-sans-tc)",
-          "var(--font-inter)",
-          "Noto Sans TC",
-          "Inter",
-          "ui-sans-serif",
-          "system-ui",
-          "-apple-system",
-          "sans-serif",
-        ],
-        mono: [
-          "var(--font-jetbrains-mono)",
-          "JetBrains Mono",
-          "ui-monospace",
-          "monospace",
-        ],
+        sans: [v("ap-font")],
+        mono: [v("ap-font-mono")],
       },
+      // 圓角五階。舊 class 名收到最近一階（一樣近往大的收）
       borderRadius: {
-        DEFAULT: "0.375rem",
-        sm: "0.25rem",
-        md: "0.5rem",
-        lg: "0.625rem",
-        xl: "0.875rem",
-        "2xl": "1.25rem",
-        "3xl": "1.5rem",
-        full: "9999px",
+        none: "0",
+        xs: v("r-xs"),
+        sm: v("r-xs"),
+        DEFAULT: v("r-sm"),
+        md: v("r-md"),
+        lg: v("r-lg"),
+        xl: v("r-lg"),
+        "2xl": v("r-lg"),
+        "3xl": v("r-lg"),
+        full: v("r-full"),
+      },
+      boxShadow: {
+        card: v("ap-shadow-card"),
+        float: v("ap-shadow-float"),
+        menu: v("ap-shadow-menu"),
+        modal: v("ap-shadow-modal"),
+      },
+      transitionDuration: {
+        fast: v("dur-fast"),
+        base: v("dur-base"),
+        slow: v("dur-slow"),
       },
     },
   },

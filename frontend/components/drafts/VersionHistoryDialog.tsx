@@ -83,12 +83,12 @@ export function VersionHistoryDialog({
       label="版本歷史"
       placement="right"
       className="h-full w-full max-w-md flex flex-col"
-      style={{ background: "var(--paper)", borderLeft: "1px solid var(--line)" }}
+      style={{ background: "var(--ap-surface)", borderLeft: "1px solid var(--ap-border)" }}
     >
         <div className="px-5 py-4 hairline-b flex items-center gap-2">
-          <Icon name="history" style={{ fontSize: 20, color: "var(--accent)" }} />
-          <div className="font-medium" style={{ fontSize: "var(--fs-base)", color: "var(--ink)" }}>版本歷史</div>
-          <div className="text-xs ml-auto" style={{ color: "var(--ink-4)" }}>還原前會自動備份，可放心試</div>
+          <Icon name="history" style={{ fontSize: 20, color: "var(--ap-accent-text)" }} />
+          <div className="font-medium" style={{ fontSize: "var(--fs-body)", color: "var(--ap-text)" }}>版本歷史</div>
+          <div className="text-xs ml-auto" style={{ color: "var(--ap-text-3)" }}>還原前會自動備份，可放心試</div>
           <button
             onClick={onClose}
             className="btn-icon ml-1" title="關閉"
@@ -98,16 +98,16 @@ export function VersionHistoryDialog({
         </div>
 
         {error && (
-          <div className="mx-5 mt-3 rounded-lg px-3 py-2 text-xs" style={{ background: "var(--danger-soft)", color: "var(--danger-ink)" }}>
+          <div className="mx-5 mt-3 rounded-lg px-3 py-2 text-xs" style={{ background: "var(--ap-danger-bg)", color: "var(--ap-danger)" }}>
             {error}
           </div>
         )}
 
         <div className="flex-1 overflow-y-auto px-3 py-3">
           {isLoading ? (
-            <div className="text-sm py-8 text-center" style={{ color: "var(--ink-4)" }}>載入版本中⋯</div>
+            <div className="text-sm py-8 text-center" style={{ color: "var(--ap-text-3)" }}>載入版本中⋯</div>
           ) : !versions || versions.length === 0 ? (
-            <div className="text-sm py-8 text-center leading-relaxed" style={{ color: "var(--ink-3)" }}>
+            <div className="text-sm py-8 text-center leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
               還沒有版本。
               <br />
               AI 生成、你編輯、改寫或還原時，都會自動存一版。
@@ -120,12 +120,12 @@ export function VersionHistoryDialog({
                   <div
                     key={v.id}
                     className="rounded-xl overflow-hidden"
-                    style={{ border: `1px solid ${opened ? "var(--accent)" : "var(--line)"}`, background: "var(--canvas-dim)" }}
+                    style={{ border: `1px solid ${opened ? "var(--ap-accent)" : "var(--ap-border)"}`, background: "var(--ap-fill)" }}
                   >
                     <div className="flex items-center gap-2 px-3 py-2.5">
                       <span
                         className="chip shrink-0"
-                        style={{ fontSize: "var(--fs-xs)", background: "var(--accent-soft)", color: "var(--accent)" }}
+                        style={{ fontSize: "var(--fs-caption)", background: "var(--ap-accent-bg)", color: "var(--ap-accent-text)" }}
                         title={
                           v.version_type === "style_polished" && v.label
                             ? `用「${v.label}」改寫後的成品`
@@ -136,10 +136,10 @@ export function VersionHistoryDialog({
                       >
                         {badgeLabel(v)}
                       </span>
-                      <span className="text-xs truncate" style={{ color: "var(--ink-3)" }}>
+                      <span className="text-xs truncate" style={{ color: "var(--ap-text-2)" }}>
                         {v.title || "（無標題）"}
                       </span>
-                      <span className="text-xs ml-auto shrink-0" style={{ color: "var(--ink-4)" }}>
+                      <span className="text-xs ml-auto shrink-0" style={{ color: "var(--ap-text-3)" }}>
                         {formatAgo(v.created_at)}
                       </span>
                     </div>
@@ -162,7 +162,7 @@ export function VersionHistoryDialog({
                     {opened && (
                       <div
                         className="px-3 py-2.5 hairline-t text-xs leading-relaxed whitespace-pre-wrap"
-                        style={{ color: "var(--ink-2)", maxHeight: 260, overflow: "auto", background: "var(--paper)" }}
+                        style={{ color: "var(--ap-text-body)", maxHeight: 260, overflow: "auto", background: "var(--ap-surface)" }}
                       >
                         {preview?.content ? preview.content.slice(0, 2000) : "載入內容中⋯"}
                         {preview?.content && preview.content.length > 2000 && "\n\n⋯（僅顯示前段）"}

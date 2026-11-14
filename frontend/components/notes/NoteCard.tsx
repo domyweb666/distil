@@ -62,7 +62,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       style={{
         padding: "22px",
         minHeight: 200,
-        outline: selected ? "2px solid var(--ink)" : "none",
+        outline: selected ? "2px solid var(--ap-text)" : "none",
         outlineOffset: selected ? -2 : 0,
         opacity: isJunk || isDup ? 0.5 : isPending ? 0.82 : 1,
       }}
@@ -72,12 +72,12 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         <div
           className="absolute top-3 left-3 w-5 h-5 rounded flex items-center justify-center"
           style={{
-            background: selected ? "var(--ink)" : "var(--paper)",
-            border: "1.5px solid " + (selected ? "var(--ink)" : "var(--line-2)"),
+            background: selected ? "var(--ap-inverse-bg)" : "var(--ap-surface)",
+            border: "1.5px solid " + (selected ? "var(--ap-text)" : "var(--ap-sep-soft)"),
           }}
         >
           {selected && (
-            <Icon name="check" style={{ fontSize: 14, color: "var(--paper)" }} />
+            <Icon name="check" style={{ fontSize: 14, color: "var(--ap-text-on-color)" }} />
           )}
         </div>
       )}
@@ -88,25 +88,25 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         style={{ paddingLeft: selectable ? 22 : 0 }}
       >
         <div className="flex items-center gap-2">
-          <Icon name={icon} style={{ fontSize: 15, color: "var(--ink-3)" }} />
+          <Icon name={icon} style={{ fontSize: 15, color: "var(--ap-text-2)" }} />
           {firstTag && (
-            <span className="chip chip-accent" style={{ fontSize: "var(--fs-xs)" }}>
+            <span className="chip chip-accent" style={{ fontSize: "var(--fs-caption)" }}>
               {firstTag}
             </span>
           )}
         </div>
-        <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+        <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
           {formatAgo(note.updated_at)}
         </span>
       </header>
 
       {/* ── Title ── */}
       <h3
-        className="font-serif font-medium leading-tight mb-2"
+        className="font-medium leading-tight mb-2"
         style={{
-          fontSize: "var(--fs-lg)",
+          fontSize: "var(--fs-heading)",
           textDecoration: isJunk ? "line-through" : "none",
-          color: "var(--ink)",
+          color: "var(--ap-text)",
         }}
       >
         {note.title ?? "(無標題)"}
@@ -115,7 +115,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       {/* ── Summary ── */}
       <p
         className="text-sm leading-relaxed flex-1"
-        style={{ color: isJunk ? "var(--ink-4)" : "var(--ink-2)" }}
+        style={{ color: isJunk ? "var(--ap-text-3)" : "var(--ap-text-body)" }}
       >
         {note.summary ?? (isPending ? "尚未分析⋯" : "")}
       </p>
@@ -126,13 +126,13 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         {note.status === "ready" && (
           note.has_embedding
             ? (note.connection_count > 0 && (
-              <span className="chip chip-accent" style={{ fontSize: "var(--fs-xs)" }}>
+              <span className="chip chip-accent" style={{ fontSize: "var(--fs-caption)" }}>
                 <Icon name="hub" style={{ fontSize: 11 }} />
                 {`連結 ${note.connection_count}`}
               </span>
             ))
             : (
-              <span className="chip" style={{ fontSize: "var(--fs-xs)", color: "var(--ink-3)" }}>
+              <span className="chip" style={{ fontSize: "var(--fs-caption)", color: "var(--ap-text-2)" }}>
                 <Icon name="schedule" style={{ fontSize: 11 }} />
                 連結準備中
               </span>
@@ -142,12 +142,12 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         {/* Text-cleaning needed */}
         {(note.status === "pending" || note.status === "processing" || note.status === "error") &&
           note.text_cleaned === false && (
-          <span className="chip chip-warn" style={{ fontSize: "var(--fs-xs)" }}>待清理文字</span>
+          <span className="chip chip-warn" style={{ fontSize: "var(--fs-caption)" }}>待清理文字</span>
         )}
 
         {/* Queued for analysis */}
         {note.status === "pending" && note.text_cleaned === true && (
-          <span className="chip chip-accent" style={{ fontSize: "var(--fs-xs)" }}>
+          <span className="chip chip-accent" style={{ fontSize: "var(--fs-caption)" }}>
             <Icon name="schedule" style={{ fontSize: 11 }} />
             排隊分析中
           </span>
@@ -158,7 +158,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       {isPending && note.error_message && (
         <div
           className="mt-2 text-xs leading-snug px-2.5 py-1.5 rounded"
-          style={{ background: "var(--caution-soft)", color: "var(--caution-ink)", border: "1px solid var(--caution-line)" }}
+          style={{ background: "var(--ap-warning-bg)", color: "var(--ap-warning)", border: "1px solid var(--sj-warning-line)" }}
         >
           {(() => { const m = friendlyErrorMessage(note.error_message); return m.length > 140 ? m.slice(0, 140) + "⋯" : m; })()}
         </div>
@@ -168,7 +168,7 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
       {isFailed && (
         <div
           className="mt-2 text-xs leading-snug px-2.5 py-1.5 rounded flex items-center gap-1.5"
-          style={{ background: "var(--danger-soft)", color: "var(--danger-ink)", border: "1px solid var(--danger-line)" }}
+          style={{ background: "var(--ap-danger-bg)", color: "var(--ap-danger)", border: "1px solid var(--sj-danger-line)" }}
         >
           <Icon name="error" className="shrink-0" style={{ fontSize: 12 }} />
           <span>分析失敗 · 點擊重試</span>
@@ -180,16 +180,16 @@ export function NoteCard({ note, onOpen, selectable, selected, onToggleSelect }:
         <div className="flex items-center gap-1.5 flex-wrap">
           <NoteStatusDot status={note.status} />
           {restTags.slice(0, 4).map((t) => (
-            <span key={t} className="chip" style={{ fontSize: "var(--fs-xs)" }}>{t}</span>
+            <span key={t} className="chip" style={{ fontSize: "var(--fs-caption)" }}>{t}</span>
           ))}
           {restTags.length > 4 && (
-            <span className="chip" style={{ fontSize: "var(--fs-xs)", color: "var(--ink-3)" }}
+            <span className="chip" style={{ fontSize: "var(--fs-caption)", color: "var(--ap-text-2)" }}
               title={restTags.slice(4).join("、")}>
               +{restTags.length - 4}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3 font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+        <div className="flex items-center gap-3 tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
           {note.word_count > 0 && <span>{note.word_count} 字</span>}
           {note.connection_count > 0 && (
             <span className="flex items-center gap-0.5">

@@ -17,17 +17,16 @@ export function ConfirmHost() {
       label={pending.title}
       // 會蓋掉東西的，焦點先放「取消」：手滑按 Enter 不會出事
       initialFocusRef={pending.danger ? cancelRef : okRef}
-      className="paper rounded-2xl w-full max-w-sm px-5 py-4"
-      style={{ boxShadow: "0 24px 64px -16px rgba(0,0,0,.3)" }}
+      className="dialog pop-in w-full max-w-[400px] gap-2.5 px-6 pt-5 pb-4"
     >
-      <div className="text-base font-semibold" style={{ color: "var(--ink)" }}>{pending.title}</div>
+      <div className="dialog-title">{pending.title}</div>
       {pending.body && (
-        <p className="mt-2 text-sm leading-relaxed whitespace-pre-line" style={{ color: "var(--ink-2)" }}>
+        <p className="leading-normal whitespace-pre-line">
           {pending.body}
         </p>
       )}
-      <div className="mt-5 flex justify-end gap-2">
-        <button ref={cancelRef} onClick={() => settleAsk(false)} className="btn btn-ghost" >
+      <div className="dialog-actions mt-1">
+        <button ref={cancelRef} onClick={() => settleAsk(false)} className="btn btn-soft">
           {pending.cancelLabel ?? "取消"}
         </button>
         <button

@@ -99,22 +99,22 @@ export function StylePolishControl({
 
       <div
         className="flex items-center rounded-md overflow-hidden"
-        style={{ border: "1px solid var(--line-2)", background: "var(--canvas-dim)" }}
+        style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-fill)" }}
       >
         {/* 當前風格 + 下拉 */}
         <button
           onClick={() => setMenuOpen((v) => !v)}
           disabled={applying}
           className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 transition-colors ui-hover"
-          style={{ fontSize: "var(--fs-sm)", color: "var(--ink-3)", maxWidth: 150 }}
+          style={{ fontSize: "var(--fs-small)", color: "var(--ap-text-2)", maxWidth: 150 }}
           title="切換要用的寫作風格"
         >
-          <Icon name="brush" filled style={{ fontSize: 14, color: "var(--accent)" }} />
+          <Icon name="brush" filled style={{ fontSize: 14, color: "var(--ap-accent-text)" }} />
           <span className="truncate">{current ? current.name : "選風格"}</span>
           <Icon name="expand_more" style={{ fontSize: 14 }} />
         </button>
 
-        <div className="w-px self-stretch my-1" style={{ background: "var(--line-2)" }} />
+        <div className="w-px self-stretch my-1" style={{ background: "var(--ap-sep-soft)" }} />
 
         {/* 直接用當前風格重寫 */}
         <button
@@ -122,7 +122,7 @@ export function StylePolishControl({
           disabled={!canRun}
           className="px-2.5 py-1.5 font-medium transition-colors ui-hover whitespace-nowrap"
           title={current ? `用「${current.name}」大幅改寫＋聲音校對，原稿與成品都會存進版本歷史` : "先選一個風格"}
-          style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", opacity: canRun ? 1 : 0.5 }}
+          style={{ fontSize: "var(--fs-small)", color: "var(--ap-text-body)", opacity: canRun ? 1 : 0.5 }}
         >
           {applying ? `改寫中⋯約 ${remainSec}s` : "改寫成我的風格"}
         </button>
@@ -132,11 +132,11 @@ export function StylePolishControl({
       {applying && (
         <div
           className="absolute left-0 right-0 -bottom-1.5 h-1 rounded-full overflow-hidden"
-          style={{ background: "var(--canvas-dim)" }}
+          style={{ background: "var(--ap-fill)" }}
         >
           <div
             className="h-full rounded-full"
-            style={{ width: `${progress}%`, background: "var(--accent)", transition: "width 0.3s linear" }}
+            style={{ width: `${progress}%`, background: "var(--ap-accent)", transition: "width 0.3s linear" }}
           />
         </div>
       )}
@@ -148,16 +148,16 @@ export function StylePolishControl({
           style={{ zIndex: "var(--z-dropdown)", width: 240, boxShadow: "0 8px 24px -4px rgba(0,0,0,.15)" }}
         >
           {usable.length === 0 ? (
-            <div className="px-3 py-3 text-sm leading-relaxed" style={{ color: "var(--ink-3)" }}>
+            <div className="px-3 py-3 text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
               還沒有可用的風格。先到{" "}
-              <Link href="/writing-styles" className="underline" style={{ color: "var(--accent)" }}>
+              <Link href="/writing-styles" className="underline" style={{ color: "var(--ap-accent-text)" }}>
                 寫作風格
               </Link>{" "}
               貼上文稿，完成訓練與命名。
             </div>
           ) : (
             <>
-              <div className="px-3 py-1.5 text-xs" style={{ color: "var(--ink-4)" }}>
+              <div className="px-3 py-1.5 text-xs" style={{ color: "var(--ap-text-3)" }}>
                 用哪個風格改寫
               </div>
               {usable.map((s) => {
@@ -169,11 +169,11 @@ export function StylePolishControl({
                     className="w-full flex items-center gap-2 px-3 py-2 text-left ui-hover"
                   >
                     <Icon name="check"
-                      style={{ fontSize: 16, color: on ? "var(--accent)" : "transparent" }} />
-                    <span className="flex-1 truncate" style={{ fontSize: "var(--fs-sm)", color: "var(--ink)" }}>
+                      style={{ fontSize: 16, color: on ? "var(--ap-accent-text)" : "transparent" }} />
+                    <span className="flex-1 truncate" style={{ fontSize: "var(--fs-small)", color: "var(--ap-text)" }}>
                       {s.name}
                     </span>
-                    <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+                    <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
                       {Math.round(s.readiness)}%
                     </span>
                   </button>
@@ -183,7 +183,7 @@ export function StylePolishControl({
                 <Link
                   href="/writing-styles"
                   className="block px-3 py-2 text-sm ui-hover"
-                  style={{ color: "var(--ink-3)" }}
+                  style={{ color: "var(--ap-text-2)" }}
                 >
                   管理風格⋯
                 </Link>

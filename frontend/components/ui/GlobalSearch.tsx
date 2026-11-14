@@ -36,8 +36,8 @@ const QUICK_ACTIONS: { label: string; icon: IconName; href: string; accent?: boo
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <span
-      className="font-mono text-xs px-1.5 py-0.5 rounded"
-      style={{ background: "var(--canvas-dim)", color: "var(--ink-3)" }}
+      className="tabular-nums text-xs px-1.5 py-0.5 rounded"
+      style={{ background: "var(--ap-fill)", color: "var(--ap-text-2)" }}
     >
       {children}
     </span>
@@ -165,7 +165,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     >
         {/* Input */}
         <div className="flex items-center gap-3 px-5 py-3.5 hairline-b">
-          <Icon name="search" style={{ fontSize: 20, color: "var(--ink-3)" }} />
+          <Icon name="search" style={{ fontSize: 20, color: "var(--ap-text-2)" }} />
           <input
             ref={inputRef}
             value={q}
@@ -189,8 +189,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
               {recent.length > 0 && (
                 <>
                   <div
-                    className="font-mono text-xs uppercase tracking-[0.18em] mb-3"
-                    style={{ color: "var(--ink-3)" }}
+                    className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3"
+                    style={{ color: "var(--ap-text-2)" }}
                   >
                     最近搜尋
                   </div>
@@ -201,7 +201,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                         onClick={() => setQ(s)}
                         className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5"
                       >
-                        <Icon name="history" style={{ fontSize: 15, color: "var(--ink-4)" }} />
+                        <Icon name="history" style={{ fontSize: 15, color: "var(--ap-text-3)" }} />
                         <span className="text-sm">{s}</span>
                       </button>
                     ))}
@@ -209,8 +209,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 </>
               )}
               <div
-                className={"font-mono text-xs uppercase tracking-[0.18em] mb-3" + (recent.length > 0 ? " mt-5" : "")}
-                style={{ color: "var(--ink-3)" }}
+                className={"tabular-nums text-xs uppercase tracking-[0.18em] mb-3" + (recent.length > 0 ? " mt-5" : "")}
+                style={{ color: "var(--ap-text-2)" }}
               >
                 快速動作
               </div>
@@ -222,7 +222,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                     className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5 text-sm"
                   >
                     <Icon name={icon} className={"" + (accent ? "" : "")} filled
-                      style={{ fontSize: 15, color: accent ? "var(--accent)" : "var(--ink-3)" }} />
+                      style={{ fontSize: 15, color: accent ? "var(--ap-accent-text)" : "var(--ap-text-2)" }} />
                     {label}
                   </button>
                 ))}
@@ -233,7 +233,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {/* No results */}
           {query && total === 0 && (
             <div className="p-10 text-center">
-              <div className="text-sm mb-2" style={{ color: "var(--ink-3)" }}>
+              <div className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
                 沒有找到「{q}」的結果
               </div>
               <button onClick={() => go("/chat")} className="btn btn-ink mt-2 mx-auto">
@@ -247,8 +247,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {notes.length > 0 && (
             <div className="p-3">
               <div
-                className="font-mono text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
-                style={{ color: "var(--ink-3)" }}
+                className="tabular-nums text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
+                style={{ color: "var(--ap-text-2)" }}
               >
                 筆記 · {notes.length}
               </div>
@@ -262,12 +262,12 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   onClick={() => goResult(`/notes?id=${n.id}`)}
                   onMouseMove={() => setActiveIdx(i)}
                   className="w-full text-left px-3 py-2.5 rounded-lg block"
-                  style={{ background: i === active ? "var(--hover)" : undefined }}
+                  style={{ background: i === active ? "var(--ap-fill)" : undefined }}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-serif font-medium text-base truncate">{n.title ?? "(無標題)"}</span>
+                    <span className="font-medium text-base truncate">{n.title ?? "(無標題)"}</span>
                   </div>
-                  <div className="text-sm truncate" style={{ color: "var(--ink-3)" }}>{n.summary ?? ""}</div>
+                  <div className="text-sm truncate" style={{ color: "var(--ap-text-2)" }}>{n.summary ?? ""}</div>
                 </button>
               ))}
             </div>
@@ -277,8 +277,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           {drafts.length > 0 && (
             <div className="p-3 hairline-t">
               <div
-                className="font-mono text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
-                style={{ color: "var(--ink-3)" }}
+                className="tabular-nums text-xs uppercase tracking-[0.18em] px-2 mb-1.5"
+                style={{ color: "var(--ap-text-2)" }}
               >
                 文章 · {drafts.length}
               </div>
@@ -294,11 +294,11 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   onClick={() => goResult(`/drafts#${d.id}`)}
                   onMouseMove={() => setActiveIdx(i)}
                   className="w-full text-left px-3 py-2.5 rounded-lg block"
-                  style={{ background: i === active ? "var(--hover)" : undefined }}
+                  style={{ background: i === active ? "var(--ap-fill)" : undefined }}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ink-4)" }} />
-                    <span className="font-serif font-medium text-base truncate">{d.title ?? "(無標題)"}</span>
+                    <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ap-text-3)" }} />
+                    <span className="font-medium text-base truncate">{d.title ?? "(無標題)"}</span>
                     <span className="chip ml-auto shrink-0">{d.status}</span>
                   </div>
                 </button>
@@ -310,8 +310,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
 
         {/* Footer hints */}
         <div
-          className="px-4 py-2.5 hairline-t flex items-center gap-3 font-mono text-xs"
-          style={{ color: "var(--ink-4)" }}
+          className="px-4 py-2.5 hairline-t flex items-center gap-3 tabular-nums text-xs"
+          style={{ color: "var(--ap-text-3)" }}
         >
           <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 選擇</span>
           <span className="flex items-center gap-1"><Kbd>Enter</Kbd> 開啟</span>

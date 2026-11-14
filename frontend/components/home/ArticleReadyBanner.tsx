@@ -19,27 +19,27 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
       <div
         className="paper flex items-start gap-3 px-4 py-4"
         style={{
-          background: "var(--ink)",
-          color: "var(--paper)",
+          background: "var(--ap-inverse-bg)",
+          color: "var(--ap-text-on-color)",
           border: "none",
           boxShadow: "0 24px 48px -12px rgba(0,0,0,.40)",
         }}
       >
         <div
           className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center"
-          style={{ background: "var(--accent)" }}
+          style={{ background: "var(--ap-accent)" }}
         >
-          <Icon name="auto_awesome" filled style={{ fontSize: 18, color: "var(--paper)" }} />
+          <Icon name="auto_awesome" filled style={{ fontSize: 18, color: "var(--ap-text-on-color)" }} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-serif text-base font-medium">文章長出來了</p>
+          <p className="text-base font-medium">文章長出來了</p>
           <p className="text-sm truncate mt-0.5" style={{ opacity: 0.72 }}>
             {draft.title}
           </p>
           <button
             onClick={() => { router.push(`/drafts#${draft.draft_id}`); onDismiss(); }}
             className="flex items-center gap-1 mt-2 text-sm"
-            style={{ color: "var(--accent)" }}
+            style={{ color: "var(--ap-accent-text)" }}
           >
             打開文章
             <Icon name="arrow_forward" style={{ fontSize: 14 }} />

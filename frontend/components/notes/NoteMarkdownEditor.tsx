@@ -22,16 +22,16 @@ type Mode = "edit" | "preview";
 
 const cmTheme = EditorView.theme({
   // 字體、字級、行高跟文章同一套（文章頁字體規格）
-  "&": { backgroundColor: "transparent", color: "var(--ink-2)", fontSize: "var(--fs-body)" },
+  "&": { backgroundColor: "transparent", color: "var(--ap-text-body)", fontSize: "var(--rd-body)" },
   ".cm-content": {
-    fontFamily: "var(--font-read)",
+    fontFamily: "var(--ap-font)",
     padding: "14px 16px",
-    lineHeight: "var(--lh-body)",
+    lineHeight: "var(--rd-lh)",
   },
   "&.cm-focused": { outline: "none" },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--ap-accent)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-    backgroundColor: "var(--accent-soft)",
+    backgroundColor: "var(--ap-accent-bg)",
   },
   ".cm-gutters": { display: "none" },
   ".cm-activeLine": { backgroundColor: "transparent" },
@@ -108,7 +108,7 @@ export function NoteMarkdownEditor({
   };
 
   return (
-    <div className="rounded-[10px] overflow-hidden" style={{ background: "var(--canvas-dim)" }}>
+    <div className="rounded-[10px] overflow-hidden" style={{ background: "var(--ap-fill)" }}>
       {/* Toolbar */}
       <div
         className="flex items-center gap-0.5 px-2 hairline-b"
@@ -117,7 +117,7 @@ export function NoteMarkdownEditor({
         <ToolBtn label="粗體" icon="format_bold" onClick={act((v) => wrapSelection(v, "**"))} />
         <ToolBtn label="斜體" icon="format_italic" onClick={act((v) => wrapSelection(v, "*"))} />
         <ToolBtn label="行內碼" icon="code" onClick={act((v) => wrapSelection(v, "`"))} />
-        <span className="w-px h-4 mx-1" style={{ background: "var(--line)" }} />
+        <span className="w-px h-4 mx-1" style={{ background: "var(--ap-border)" }} />
         <ToolBtn label="標題" icon="title" onClick={act((v) => prefixLine(v, "## "))} />
         <ToolBtn label="項目清單" icon="format_list_bulleted" onClick={act((v) => prefixLine(v, "- "))} />
         <ToolBtn label="引用" icon="format_quote" onClick={act((v) => prefixLine(v, "> "))} />

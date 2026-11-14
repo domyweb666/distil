@@ -33,7 +33,7 @@ const TABS: {
     label: "缺漏",
     icon: "target",
     chipClass: "chip-gap",
-    colorVar: "var(--gap)",
+    colorVar: "var(--sj-blue)",
     kicker: (n) => `AI 找到的缺漏 · ${n} 則待補`,
     emptyTitle: "還沒找到知識缺漏",
     emptyDesc: "繼續種筆記，AI 會定期找出哪個領域還缺一塊。",
@@ -45,7 +45,7 @@ const TABS: {
     label: "矛盾",
     icon: "compare_arrows",
     chipClass: "chip-warn",
-    colorVar: "var(--warn)",
+    colorVar: "var(--ap-warning)",
     kicker: (n) => `AI 偵測 · ${n} 個矛盾觀點`,
     emptyTitle: "還沒找到觀點矛盾",
     emptyDesc: "同一個主題種了說法相反的筆記，這裡就會出現。",
@@ -57,7 +57,7 @@ const TABS: {
     label: "抽象連結",
     icon: "lightbulb",
     chipClass: "chip-accent",
-    colorVar: "var(--accent)",
+    colorVar: "var(--ap-accent)",
     kicker: (n) => `AI 推演 · ${n} 組底層共鳴`,
     emptyTitle: "還沒找到跨領域連結",
     emptyDesc: "不同領域的筆記多了，AI 會找出它們底層相通的地方。",
@@ -67,9 +67,9 @@ const TABS: {
 ];
 
 function confidenceColor(score: number) {
-  if (score >= 0.75) return "var(--orange)";
-  if (score >= 0.5) return "var(--ok)";
-  return "var(--ink-3)";
+  if (score >= 0.75) return "var(--sj-orange)";
+  if (score >= 0.5) return "var(--ap-success)";
+  return "var(--ap-text-2)";
 }
 
 /** 矛盾 body：抓「AI 推薦的直覺」段（建議/推薦/直覺/調和 標題之後） */
@@ -129,35 +129,35 @@ function DiscoveryCard({
       onClick={onClick}
       className="w-full text-left px-4 py-3.5 rounded-xl transition-all hover-lift"
       style={{
-        background: active ? "var(--canvas-dim)" : "transparent",
+        background: active ? "var(--ap-fill)" : "transparent",
         outline: active ? `1.5px solid ${tab.colorVar}` : "1.5px solid transparent",
         outlineOffset: -1.5,
       }}
     >
       <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
-        <span className={`chip ${tab.chipClass} flex items-center gap-1`} style={{ fontSize: "var(--fs-xs)" }}>
+        <span className={`chip ${tab.chipClass} flex items-center gap-1`} style={{ fontSize: "var(--fs-caption)" }}>
           <Icon name={tab.icon} style={{ fontSize: 11 }} />
           {tab.label}
         </span>
         {isCrossDomain ? (
-          <span className="chip flex items-center gap-1" style={{ fontSize: "var(--fs-xs)" }}>
+          <span className="chip flex items-center gap-1" style={{ fontSize: "var(--fs-caption)" }}>
             <Icon name="hub" style={{ fontSize: 11 }} />
             跨 {crossDomainCount} 領域
           </span>
         ) : draft.cluster_id ? (
-          <span className="chip" style={{ fontSize: "var(--fs-xs)" }}>{draft.cluster_id}</span>
+          <span className="chip" style={{ fontSize: "var(--fs-caption)" }}>{draft.cluster_id}</span>
         ) : null}
         <span
-          className="ml-auto font-mono text-xs font-semibold"
+          className="ml-auto tabular-nums text-xs font-semibold"
           style={{ color: confidenceColor(draft.threshold_progress ?? 0) }}
         >
           {pct}%
         </span>
       </div>
-      <p className="font-serif font-medium text-base leading-snug text-left line-clamp-2">
+      <p className="font-medium text-base leading-snug text-left line-clamp-2">
         {draft.title ?? tab.untitled}
       </p>
-      <p className="font-mono text-xs mt-1" style={{ color: "var(--ink-4)" }}>
+      <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
         {draft.note_count > 0 ? `筆記 ${draft.note_count} 則 · ` : ""}{formatAgo(draft.updated_at)}
       </p>
     </button>
@@ -242,12 +242,12 @@ function DiscoveriesInner() {
   const pct = Math.round((active?.threshold_progress ?? 0) * 100);
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--canvas)" }}>
+    <div className="min-h-screen" style={{ background: "var(--ap-bg)" }}>
       {/* Header */}
       <div className="px-10 pt-8 pb-5">
         <div
-          className="font-mono text-xs uppercase tracking-[0.18em] mb-1.5"
-          style={{ color: "var(--ink-3)" }}
+          className="tabular-nums text-xs uppercase tracking-[0.18em] mb-1.5"
+          style={{ color: "var(--ap-text-2)" }}
         >
           {tab.kicker(list.length)}
         </div>
@@ -278,7 +278,7 @@ function DiscoveriesInner() {
           ))}
         </div>
       ) : list.length === 0 ? (
-        <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ink-3)" }}>
+        <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ap-text-2)" }}>
           <Icon name={tab.icon} className="mb-4 block"
             style={{ fontSize: 40, color: tab.colorVar }} />
           <div className="section-title">{tab.emptyTitle}</div>
@@ -324,7 +324,7 @@ function DiscoveriesInner() {
                         跨 {active.linked_clusters.length} 領域
                       </span>
                       {active.linked_clusters.map((lc) => (
-                        <span key={lc.id} className="chip" style={{ fontSize: "var(--fs-xs)" }}>
+                        <span key={lc.id} className="chip" style={{ fontSize: "var(--fs-caption)" }}>
                           {lc.name || lc.id.slice(0, 8)}
                         </span>
                       ))}
@@ -333,14 +333,14 @@ function DiscoveriesInner() {
                     <span className="chip">{active.cluster_id}</span>
                   ) : null}
                   <span
-                    className="font-mono text-xs font-semibold"
+                    className="tabular-nums text-xs font-semibold"
                     style={{ color: confidenceColor(active.threshold_progress ?? 0) }}
                   >
                     可信度 {pct}%
                   </span>
                   <div
                     className="flex-1 rounded-full"
-                    style={{ height: 4, background: "var(--canvas-dim)", minWidth: 60 }}
+                    style={{ height: 4, background: "var(--ap-fill)", minWidth: 60 }}
                   >
                     <div
                       className="rounded-full h-full transition-all"
@@ -350,13 +350,13 @@ function DiscoveriesInner() {
                       }}
                     />
                   </div>
-                  <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+                  <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
                     {formatAgo(active.updated_at)}
                   </span>
                 </div>
 
                 {/* Title */}
-                <h2 className="font-medium mb-5" style={{ fontSize: "var(--fs-xl)", lineHeight: 1.3 }}>
+                <h2 className="font-medium mb-5" style={{ fontSize: "var(--fs-title)", lineHeight: 1.3 }}>
                   {active.title ?? tab.untitled}
                 </h2>
 
@@ -365,33 +365,33 @@ function DiscoveriesInner() {
                   <div className="grid grid-cols-2 gap-4 mb-5">
                     <div
                       className="rounded-xl px-4 py-3"
-                      style={{ background: "var(--orange-soft)", border: "1px solid var(--orange-line)" }}
+                      style={{ background: "var(--sj-orange-bg)", border: "1px solid var(--sj-orange-line)" }}
                     >
                       <div
-                        className="font-mono text-xs uppercase tracking-widest mb-2"
-                        style={{ color: "var(--orange)" }}
+                        className="tabular-nums text-xs uppercase tracking-widest mb-2"
+                        style={{ color: "var(--sj-orange)" }}
                       >
                         觀點 A
                       </div>
                       <article
-                        className="font-serif text-sm leading-relaxed"
-                        style={{ color: "var(--ink-2)" }}
+                        className="text-sm leading-relaxed"
+                        style={{ color: "var(--ap-text-body)" }}
                         dangerouslySetInnerHTML={{ __html: viewA }}
                       />
                     </div>
                     <div
                       className="rounded-xl px-4 py-3"
-                      style={{ background: "var(--violet-soft)", border: "1px solid var(--violet-line)" }}
+                      style={{ background: "var(--sj-violet-bg)", border: "1px solid var(--sj-violet-line)" }}
                     >
                       <div
-                        className="font-mono text-xs uppercase tracking-widest mb-2"
-                        style={{ color: "var(--violet)" }}
+                        className="tabular-nums text-xs uppercase tracking-widest mb-2"
+                        style={{ color: "var(--sj-violet)" }}
                       >
                         觀點 B
                       </div>
                       <article
-                        className="font-serif text-sm leading-relaxed"
-                        style={{ color: "var(--ink-2)" }}
+                        className="text-sm leading-relaxed"
+                        style={{ color: "var(--ap-text-body)" }}
                         dangerouslySetInnerHTML={{ __html: viewB }}
                       />
                     </div>
@@ -406,21 +406,21 @@ function DiscoveriesInner() {
                 {tabKey === "contradiction" && insightHtml && (
                   <div
                     className="rounded-xl px-5 py-4 mb-5"
-                    style={{ background: "var(--ok-soft)", border: "1px solid var(--ok-line)" }}
+                    style={{ background: "var(--sj-success-bg)", border: "1px solid var(--sj-success-line)" }}
                   >
                     <div className="flex items-center gap-1.5 mb-2">
                       <Icon name="auto_awesome" filled
-                        style={{ fontSize: 14, color: "var(--ok-ink)" }} />
+                        style={{ fontSize: 14, color: "var(--sj-success-text)" }} />
                       <span
-                        className="font-mono text-xs uppercase tracking-widest font-semibold"
-                        style={{ color: "var(--ok-ink)" }}
+                        className="tabular-nums text-xs uppercase tracking-widest font-semibold"
+                        style={{ color: "var(--sj-success-text)" }}
                       >
                         AI 推薦的直覺
                       </span>
                     </div>
                     <article
-                      className="font-serif text-sm leading-relaxed"
-                      style={{ color: "var(--ok-ink)" }}
+                      className="text-sm leading-relaxed"
+                      style={{ color: "var(--sj-success-text)" }}
                       dangerouslySetInnerHTML={{ __html: insightHtml }}
                     />
                   </div>
@@ -450,7 +450,7 @@ function DiscoveriesInner() {
                         onClick={() => archiveDraft(active.id)}
                         disabled={isArchiving}
                         className="btn btn-ghost w-full justify-center"
-                        style={{ color: "var(--ink-3)" }}
+                        style={{ color: "var(--ap-text-2)" }}
                       >
                         <Icon name="visibility_off" style={{ fontSize: 15 }} />
                         {isArchiving ? "忽略中⋯" : "忽略"}
@@ -482,7 +482,7 @@ function DiscoveriesInner() {
                           `請幫我釐清以下矛盾觀點，給出深入分析與可能的調和方式：\n\n${active.title ?? ""}`
                         )}`}
                         className="btn btn-ghost w-full justify-center"
-                        style={{ color: "var(--ink-3)" }}
+                        style={{ color: "var(--ap-text-2)" }}
                       >
                         <Icon name="auto_awesome" filled style={{ fontSize: 15 }} />
                         問 AI 釐清
@@ -514,7 +514,7 @@ function DiscoveriesInner() {
                           `請針對以下抽象連結給我更多的思辨與反例：\n\n${active.title ?? ""}`
                         )}`}
                         className="btn btn-ghost w-full justify-center"
-                        style={{ color: "var(--ink-3)" }}
+                        style={{ color: "var(--ap-text-2)" }}
                       >
                         <Icon name="psychology" filled style={{ fontSize: 15 }} />
                         問 AI 深挖
@@ -526,9 +526,9 @@ function DiscoveriesInner() {
                   {showDeleteConfirm ? (
                     <div
                       className="rounded-xl px-4 py-3 flex items-center gap-3"
-                      style={{ background: "var(--danger-soft)" }}
+                      style={{ background: "var(--ap-danger-bg)" }}
                     >
-                      <span className="text-sm flex-1" style={{ color: "var(--danger-ink)" }}>
+                      <span className="text-sm flex-1" style={{ color: "var(--ap-danger)" }}>
                         確定刪除？
                       </span>
                       <button
@@ -546,8 +546,8 @@ function DiscoveriesInner() {
                   ) : (
                     <button
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="w-full text-xs font-mono mt-1 py-1 rounded-lg ui-hover transition-colors"
-                      style={{ color: "var(--ink-4)" }}
+                      className="w-full text-xs tabular-nums mt-1 py-1 rounded-lg ui-hover transition-colors"
+                      style={{ color: "var(--ap-text-3)" }}
                     >
                       {tab.deleteLabel}
                     </button>
@@ -564,7 +564,7 @@ function DiscoveriesInner() {
 
 export default function DiscoveriesPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen" style={{ background: "var(--canvas)" }} />}>
+    <Suspense fallback={<div className="min-h-screen" style={{ background: "var(--ap-bg)" }} />}>
       <DiscoveriesInner />
     </Suspense>
   );

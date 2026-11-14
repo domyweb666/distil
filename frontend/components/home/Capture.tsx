@@ -183,7 +183,7 @@ export function Capture({ onToast }: CaptureProps) {
       style={{
         padding: "24px 28px",
         // 拖檔時換虛線框；平常不寫 outline，讓 .field:focus-within 畫鍵盤／點擊焦點框
-        ...(dragging ? { outline: "2px dashed var(--accent)", outlineOffset: -6 } : {}),
+        ...(dragging ? { outline: "2px dashed var(--ap-accent)", outlineOffset: -6 } : {}),
       }}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       // 游標滑過框裡的子元素也會觸發 dragleave；只有真的離開整個框才收虛線（審查 #50）
@@ -204,11 +204,11 @@ export function Capture({ onToast }: CaptureProps) {
             style={{ minHeight: 88 }}
           />
           <div className="flex items-center justify-between mt-4 pt-4 hairline-t">
-            <span className="text-sm font-mono" style={{ color: "var(--ink-4)" }}>
+            <span className="text-sm tabular-nums" style={{ color: "var(--ap-text-3)" }}>
               {importing ? "檔案匯入中⋯" : "文字、網址、PDF、Markdown、ZIP 都吃"}
             </span>
             <div className="flex items-center gap-3">
-              <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+              <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
                 {mod}+Enter 送出
               </span>
               <button

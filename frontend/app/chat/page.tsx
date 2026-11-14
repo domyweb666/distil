@@ -356,26 +356,26 @@ function ChatPageInner() {
   return (
     <>
     {/* 撐滿視窗：以前扣 80 px，768 高的視窗底下空一條、輸入列懸在半空（審查 #33） */}
-    <div className="flex" style={{ height: "100vh", background: "var(--canvas)" }}>
+    <div className="flex" style={{ height: "calc(100vh - var(--shell-toolbar-h))", background: "var(--ap-bg)" }}>
 
       {/* ── Left sidebar ── */}
       <div
         className="shrink-0 flex flex-col hairline-r"
-        style={{ width: 220, background: "var(--canvas)" }}
+        style={{ width: 220, background: "var(--ap-bg)" }}
       >
         {/* New conversation button */}
         <div className="px-3 pt-4 pb-3 shrink-0">
           <button
             onClick={createNew}
             className="btn btn-soft w-full" >
-            <Icon name="add" style={{ fontSize: 16, color: "var(--accent)" }} />
+            <Icon name="add" style={{ fontSize: 16, color: "var(--ap-accent-text)" }} />
             新對話
           </button>
         </div>
 
         {/* History label */}
         <div className="px-4 pb-1 shrink-0">
-          <span className="font-mono text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ink-4)" }}>
+          <span className="tabular-nums text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ap-text-3)" }}>
             歷史
           </span>
         </div>
@@ -391,8 +391,8 @@ function ChatPageInner() {
                 role="listitem"
                 className="row relative rounded-xl mb-0.5"
                 style={{
-                  backgroundColor: isActive ? "var(--canvas-dim)" : "transparent",
-                  outline: isActive ? "1.5px solid var(--line)" : "none",
+                  backgroundColor: isActive ? "var(--ap-fill)" : "transparent",
+                  outline: isActive ? "1.5px solid var(--ap-border)" : "none",
                 }}
               >
                 <button
@@ -402,11 +402,11 @@ function ChatPageInner() {
                 >
                   <span
                     className="block text-sm font-medium truncate"
-                    style={{ color: isActive ? "var(--ink)" : "var(--ink-2)" }}
+                    style={{ color: isActive ? "var(--ap-text)" : "var(--ap-text-body)" }}
                   >
                     {c.title}
                   </span>
-                  <span className="font-mono text-xs mt-0.5 flex items-center gap-1.5" style={{ color: "var(--ink-4)" }}>
+                  <span className="tabular-nums text-xs mt-0.5 flex items-center gap-1.5" style={{ color: "var(--ap-text-3)" }}>
                     <span>{formatAgo(c.updatedAt)}</span>
                     {c.messages.length > 0 && (
                       <><span>·</span><span>{Math.ceil(c.messages.length / 2)} 輪</span></>
@@ -431,7 +431,7 @@ function ChatPageInner() {
                         api.chat.deleteConversation(c.id).catch(() => { /* 後端沒醒：下次列表還會看到，再刪一次 */ });
                       }}
                       aria-label={`刪除對話「${c.title}」`} className="ui-hit ui-hover opacity-80 hover:opacity-100 focus-visible:opacity-100"
-                      style={{ color: "var(--ink-4)" }}
+                      style={{ color: "var(--ap-text-3)" }}
                     >
                       <Icon name="close" style={{ fontSize: 13 }} />
                     </button>
@@ -444,29 +444,29 @@ function ChatPageInner() {
       </div>
 
       {/* ── Main panel ── */}
-      <div className="flex-1 flex flex-col overflow-hidden" style={{ background: "var(--paper)" }}>
+      <div className="flex-1 flex flex-col overflow-hidden" style={{ background: "var(--ap-surface)" }}>
 
         {/* Top stats bar */}
         <div
           className="shrink-0 px-6 py-2.5 hairline-b flex items-center gap-2"
-          style={{ background: "var(--paper)" }}
+          style={{ background: "var(--ap-surface)" }}
         >
-          <Icon name="hub" filled style={{ fontSize: 14, color: "var(--accent)" }} />
+          <Icon name="hub" filled style={{ fontSize: 14, color: "var(--ap-accent-text)" }} />
           {/* 問問是滿版對話介面，跟文章頁、書頁一樣用側面板那級的標題，不佔一整列 */}
           <h1 className="panel-title">問問</h1>
-          <span className="text-sm" style={{ color: "var(--ink-3)" }}>
+          <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>
             與你的知識庫對話
           </span>
           {indexedCount > 0 && (
             <>
-              <span style={{ color: "var(--line)" }}>·</span>
-              <span className="font-mono text-xs" style={{ color: "var(--accent)" }}>
+              <span style={{ color: "var(--ap-border)" }}>·</span>
+              <span className="tabular-nums text-xs" style={{ color: "var(--ap-accent-text)" }}>
                 {indexedCount.toLocaleString()} 則已索引
               </span>
             </>
           )}
           <div className="flex-1" />
-          <span className="font-mono text-xs" style={{ color: "var(--ink-4)" }}>問知識庫</span>
+          <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>問知識庫</span>
         </div>
 
         {/* Messages area */}
@@ -485,16 +485,16 @@ function ChatPageInner() {
               <div className="flex items-start gap-3 mb-8">
                 <div
                   className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
-                  style={{ background: "var(--accent-soft)" }}
+                  style={{ background: "var(--ap-accent-bg)" }}
                 >
-                  <Icon name="auto_awesome" filled style={{ fontSize: 16, color: "var(--accent)" }} />
+                  <Icon name="auto_awesome" filled style={{ fontSize: 16, color: "var(--ap-accent-text)" }} />
                 </div>
                 <div
                   className="rounded-2xl rounded-tl-sm px-4 py-3 text-base"
-                  style={{ background: "var(--canvas-dim)", color: "var(--ink-2)", lineHeight: 1.75 }}
+                  style={{ background: "var(--ap-fill)", color: "var(--ap-text-body)", lineHeight: 1.75 }}
                 >
                   你好，我是你的知識庫助手。你的{" "}
-                  <span style={{ color: "var(--accent)", fontWeight: 600 }}>
+                  <span style={{ color: "var(--ap-accent-text)", fontWeight: 600 }}>
                     {indexedCount > 0 ? indexedCount.toLocaleString() : ""}
                   </span>{" "}
                   則筆記都在我的索引裡。問我任何問題，我會從裡面找出最相關的幾則來回答。
@@ -503,8 +503,8 @@ function ChatPageInner() {
 
               {/* Prompt suggestions */}
               <div
-                className="font-mono text-xs uppercase tracking-[0.18em] mb-3"
-                style={{ color: "var(--ink-4)" }}
+                className="tabular-nums text-xs uppercase tracking-[0.18em] mb-3"
+                style={{ color: "var(--ap-text-3)" }}
               >
                 試試看—
               </div>
@@ -515,9 +515,9 @@ function ChatPageInner() {
                     onClick={() => { send(p); textareaRef.current?.focus(); }}
                     className="text-left px-4 py-3 rounded-xl text-sm transition-colors hover-lift"
                     style={{
-                      background: "var(--canvas)",
-                      border: "1px solid var(--line)",
-                      color: "var(--ink-2)",
+                      background: "var(--ap-bg)",
+                      border: "1px solid var(--ap-border)",
+                      color: "var(--ap-text-body)",
                       lineHeight: 1.55,
                     }}
                   >
@@ -534,23 +534,23 @@ function ChatPageInner() {
                   {msg.role === "assistant" && (
                     <div
                       className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mt-0.5"
-                      style={{ background: "var(--accent-soft)" }}
+                      style={{ background: "var(--ap-accent-bg)" }}
                     >
-                      <Icon name="auto_awesome" filled style={{ fontSize: 13, color: "var(--accent)" }} />
+                      <Icon name="auto_awesome" filled style={{ fontSize: 13, color: "var(--ap-accent-text)" }} />
                     </div>
                   )}
                   <div style={{ maxWidth: "82%" }}>
                     <div
                       className="rounded-2xl px-4 py-3"
                       style={{
-                        background: msg.role === "user" ? "var(--ink)" : "var(--canvas-dim)",
-                        color: msg.role === "user" ? "var(--paper)" : "var(--ink-2)",
-                        fontSize: "var(--fs-base)",
+                        background: msg.role === "user" ? "var(--ap-inverse-bg)" : "var(--ap-fill)",
+                        color: msg.role === "user" ? "var(--ap-text-on-color)" : "var(--ap-text-body)",
+                        fontSize: "var(--fs-body)",
                         lineHeight: 1.8,
                         // AI 回答走 markdown 渲染（表格/標題/粗體）；使用者訊息與錯誤訊息維持純文字
                         whiteSpace: msg.role === "assistant" && !msg.error ? "normal" : "pre-wrap",
                         borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "4px 16px 16px 16px",
-                        border: msg.error ? "1px solid var(--danger)" : "none",
+                        border: msg.error ? "1px solid var(--ap-danger)" : "none",
                       }}
                     >
                       {msg.role === "assistant" && !msg.error ? (
@@ -571,14 +571,14 @@ function ChatPageInner() {
                       {msg.streaming && (
                         <span
                           className="inline-block w-1.5 h-[1em] ml-0.5 align-middle rounded-sm"
-                          style={{ background: "var(--accent)", animation: "live 1s ease-in-out infinite" }}
+                          style={{ background: "var(--ap-accent)", animation: "live 1s ease-in-out infinite" }}
                         />
                       )}
                     </div>
                     {/* Referenced notes */}
                     {msg.referencedNotes && msg.referencedNotes.length > 0 && (
                       <div className="mt-2 px-1 space-y-0.5">
-                        <div className="font-mono text-xs uppercase tracking-[0.15em] mb-1" style={{ color: "var(--ink-4)" }}>
+                        <div className="tabular-nums text-xs uppercase tracking-[0.15em] mb-1" style={{ color: "var(--ap-text-3)" }}>
                           引用筆記
                         </div>
                         {msg.referencedNotes.map((n) => (
@@ -587,7 +587,7 @@ function ChatPageInner() {
                             onClick={() => openNote(n.id)}
                             disabled={loadingNoteId === n.id}
                             className="w-full text-left text-sm flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors ui-hover"
-                            style={{ color: loadingNoteId === n.id ? "var(--ink-4)" : "var(--accent)" }}
+                            style={{ color: loadingNoteId === n.id ? "var(--ap-text-3)" : "var(--ap-accent-text)" }}
                             title="點擊查看筆記內容"
                           >
                             <Icon name={loadingNoteId === n.id ? "hourglass_empty" : "sticky_note_2"} className="shrink-0" style={{ fontSize: 12 }} />
@@ -602,7 +602,7 @@ function ChatPageInner() {
                     {msg.role === "assistant" && !msg.streaming && !msg.error && (
                       <div className="mt-2 px-1 flex items-center gap-1">
                         {savedMsgIdxs.has(i) ? (
-                          <span className="flex items-center gap-1 font-mono text-xs" style={{ color: "var(--accent)" }}>
+                          <span className="flex items-center gap-1 tabular-nums text-xs" style={{ color: "var(--ap-accent-text)" }}>
                             <Icon name="check_circle" filled style={{ fontSize: 12 }} />
                             已存入筆記，AI 將自動建立連結
                           </span>
@@ -610,8 +610,8 @@ function ChatPageInner() {
                           <button
                             onClick={() => saveAsNote(i, msg.content)}
                             disabled={savingMsgIdx === i}
-                            className="flex items-center gap-1 font-mono text-xs px-2 py-0.5 rounded-md transition-colors ui-hover disabled:opacity-50"
-                            style={{ color: "var(--ink-4)" }}
+                            className="flex items-center gap-1 tabular-nums text-xs px-2 py-0.5 rounded-md transition-colors ui-hover disabled:opacity-50"
+                            style={{ color: "var(--ap-text-3)" }}
                             title="將這則 AI 回答存入知識庫"
                           >
                             <Icon name={savingMsgIdx === i ? "autorenew" : "note_add"} filled style={{ fontSize: 12 }} />
@@ -631,14 +631,14 @@ function ChatPageInner() {
         {/* ── Input area ── */}
         <div
           className="shrink-0 px-6 py-4 hairline-t"
-          style={{ background: "var(--paper)" }}
+          style={{ background: "var(--ap-surface)" }}
         >
           <div className="max-w-[600px] mx-auto">
             <div
               className="field flex items-end gap-3 rounded-2xl px-4 py-3"
               style={{
-                background: "var(--canvas-dim)",
-                border: "1px solid var(--line)",
+                background: "var(--ap-fill)",
+                border: "1px solid var(--ap-border)",
               }}
             >
               <textarea
@@ -658,7 +658,7 @@ function ChatPageInner() {
                 placeholder="問關於你的知識庫的任何問題⋯"
                 rows={1}
                 className="flex-1 bg-transparent resize-none"
-                style={{ fontSize: "var(--fs-base)", lineHeight: 1.65, maxHeight: 160, color: "var(--ink)" }}
+                style={{ fontSize: "var(--fs-body)", lineHeight: 1.65, maxHeight: 160, color: "var(--ap-text)" }}
               />
               {streaming ? (
                 <button
@@ -678,9 +678,9 @@ function ChatPageInner() {
 
             {/* Footer */}
             {/* 索引數上方狀態列已有，這裡不重複；快捷鍵照實寫（Enter 送出，不是 Ctrl+Enter），字樣規則見 lib/kbd.ts */}
-            <div className="flex items-center justify-center gap-1.5 mt-2 font-mono text-xs" style={{ color: "var(--ink-4)" }}>
+            <div className="flex items-center justify-center gap-1.5 mt-2 tabular-nums text-xs" style={{ color: "var(--ap-text-3)" }}>
               <span>Enter 送出 · Shift+Enter 換行</span>
-              <span style={{ color: "var(--line)" }}>·</span>
+              <span style={{ color: "var(--ap-border)" }}>·</span>
               <span>{modelLabel}</span>
             </div>
           </div>

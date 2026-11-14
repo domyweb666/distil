@@ -372,20 +372,20 @@ function NotesPageContent() {
       {/* ── Header ── */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <div className="text-base" style={{ color: "var(--ink-3)" }}>{subtitle}</div>
+          <div className="text-base" style={{ color: "var(--ap-text-2)" }}>{subtitle}</div>
           <h1 className="page-title">種下</h1>
         </div>
         <div className="flex items-center gap-2">
           {!selectMode ? (
-            <button onClick={() => setSelectMode(true)} className="btn btn-ghost" style={{ border: "1px solid var(--line-2)", background: "var(--paper)" }}>
+            <button onClick={() => setSelectMode(true)} className="btn btn-ghost" style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)" }}>
               <Icon name="check_box" size={16} />選取
             </button>
           ) : (
-            <button onClick={exitSelect} className="btn btn-ghost" style={{ border: "1px solid var(--line-2)", background: "var(--paper)" }}>
+            <button onClick={exitSelect} className="btn btn-ghost" style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)" }}>
               <Icon name="close" size={16} />取消
             </button>
           )}
-          <Link href="/import" className="btn btn-ghost" style={{ border: "1px solid var(--line-2)", background: "var(--paper)" }}>
+          <Link href="/import" className="btn btn-ghost" style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)" }}>
             <Icon name="download" size={16} />匯入
           </Link>
           <div className="relative" ref={viewMenuRef}>
@@ -399,21 +399,21 @@ function NotesPageContent() {
             {viewMenuOpen && (
               <div
                 className="absolute right-0 top-[44px] w-[220px] rounded-xl p-3 z-30"
-                style={{ border: "1px solid var(--line-2)", background: "var(--paper)", boxShadow: "0 8px 24px rgba(0,0,0,0.10)" }}
+                style={{ border: "1px solid var(--ap-sep-soft)", background: "var(--ap-surface)", boxShadow: "0 8px 24px rgba(0,0,0,0.10)" }}
               >
-                <div className="text-xs font-medium mb-2" style={{ color: "var(--ink-4)" }}>排序</div>
+                <div className="text-xs font-medium mb-2" style={{ color: "var(--ap-text-3)" }}>排序</div>
                 <div className="seg flex mb-3">
                   {([ ["recent","最近"], ["links","連結數"], ["words","字數"] ] as const).map(([k,l]) => (
                     <SegBtn key={k} active={sort === k} onClick={() => setSort(k)}>{l}</SegBtn>
                   ))}
                 </div>
-                <div className="text-xs font-medium mb-2" style={{ color: "var(--ink-4)" }}>版面</div>
+                <div className="text-xs font-medium mb-2" style={{ color: "var(--ap-text-3)" }}>版面</div>
                 <div className="seg flex mb-3">
                   <SegBtn active={view === "list"} onClick={() => setView("list")}><Icon name="view_list" size={15} /> 清單</SegBtn>
                   <SegBtn active={view === "grid"} onClick={() => setView("grid")}><Icon name="grid_view" size={15} /> 卡片</SegBtn>
                 </div>
-                <div className="text-xs font-medium mb-2" style={{ color: "var(--ink-4)" }}>來源</div>
-                <div className="flex flex-wrap rounded-lg p-0.5" style={{ background: "var(--canvas-dim)" }}>
+                <div className="text-xs font-medium mb-2" style={{ color: "var(--ap-text-3)" }}>來源</div>
+                <div className="flex flex-wrap rounded-lg p-0.5" style={{ background: "var(--ap-fill)" }}>
                   {SRC_FILTERS.map(({ k, l }) => (
                     <SegBtn key={k} active={srcFilter === k} onClick={() => setSrcFilter(k)}>{l}</SegBtn>
                   ))}
@@ -425,8 +425,8 @@ function NotesPageContent() {
       </div>
 
       {/* ── Search（這頁唯一的搜尋框；全域 ⌘K 在側欄）── */}
-      <div className="field flex items-center gap-2.5 px-4 h-11 rounded-xl" style={{ background: "var(--paper)", border: "1px solid var(--line-2)" }}>
-        <Icon name="search" size={18} style={{ color: "var(--ink-3)" }} />
+      <div className="field flex items-center gap-2.5 px-4 h-11 rounded-xl" style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)" }}>
+        <Icon name="search" size={18} style={{ color: "var(--ap-text-2)" }} />
         <label htmlFor="notes-q" className="sr-only">搜尋筆記</label>
         <input
           id="notes-q"
@@ -466,7 +466,7 @@ function NotesPageContent() {
               aria-pressed={statusFilter === "processing" || statusFilter === "pending"}
               onClick={() => { setConn("all"); changeStatus(stats && stats.processing > 0 ? "processing" : "pending"); }}
               className="seg-item" >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--caution)" }} />
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--ap-warning)" }} />
               分析中 {busy.toLocaleString()}
             </button>
           )}
@@ -476,20 +476,20 @@ function NotesPageContent() {
               aria-pressed={statusFilter === "error"}
               onClick={() => { setConn("all"); changeStatus("error"); }}
               className="seg-item" >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--danger)" }} />
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--ap-danger-fill)" }} />
               失敗 {failed.toLocaleString()}
             </button>
           )}
         </div>
         {relinking > 0 && (
           <span
-            className="inline-flex items-center gap-1.5 font-mono text-xs"
-            style={{ color: "var(--ink-4)" }}
+            className="inline-flex items-center gap-1.5 tabular-nums text-xs"
+            style={{ color: "var(--ap-text-3)" }}
             title="連結規則更新後，背景逐篇重新驗證筆記之間的連結；跑完之前主題地圖不會重建"
           >
             <span
               className="live-dot"
-              style={{ display: "inline-block", width: 6, height: 6, borderRadius: 999, background: "var(--ink-4)" }}
+              style={{ display: "inline-block", width: 6, height: 6, borderRadius: 999, background: "var(--ap-text-3)" }}
               aria-hidden
             />
             連結重新驗證中 {relinking.toLocaleString()} 則
@@ -501,7 +501,7 @@ function NotesPageContent() {
             onClick={() => repairAll()}
             disabled={repairing}
             className="btn"
-            style={{ background: "var(--warn-soft)", color: "var(--warn)", opacity: repairing ? 0.6 : 1 }}
+            style={{ background: "var(--ap-warning-bg)", color: "var(--ap-warning)", opacity: repairing ? 0.6 : 1 }}
             title="把分析失敗的筆記重新排回佇列"
           >
             <Icon name={repairing ? "hourglass_top" : "autorenew"} size={15} />
@@ -514,33 +514,33 @@ function NotesPageContent() {
       <div
         className="flex items-center gap-3 px-4 py-2.5 rounded-xl"
         style={{
-          background: autoErrorLine ? "var(--warn-soft)" : "var(--paper)",
-          border: "1px solid var(--line-2)",
+          background: autoErrorLine ? "var(--ap-warning-bg)" : "var(--ap-surface)",
+          border: "1px solid var(--ap-sep-soft)",
         }}
       >
         <Icon
           name={autoStatus?.running ? "progress_activity" : "auto_awesome"}
           size={18}
           className={autoStatus?.running ? "animate-spin" : ""}
-          style={{ color: autoOn ? "var(--accent)" : "var(--ink-4)" }}
+          style={{ color: autoOn ? "var(--ap-accent-text)" : "var(--ap-text-3)" }}
         />
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <div className="text-sm" style={{ color: autoOn ? "var(--ink)" : "var(--ink-3)" }}>
+          <div className="text-sm" style={{ color: autoOn ? "var(--ap-text)" : "var(--ap-text-2)" }}>
             <span className="font-medium">自動長出文章</span>
-            <span style={{ color: "var(--ink-3)" }}>　{autoStatusLine}</span>
+            <span style={{ color: "var(--ap-text-2)" }}>　{autoStatusLine}</span>
           </div>
           {autoErrorLine && (
-            <div className="text-sm flex items-start gap-1" style={{ color: "var(--warn)" }}>
+            <div className="text-sm flex items-start gap-1" style={{ color: "var(--ap-warning)" }}>
               <Icon name="warning" size={13} style={{ marginTop: 2 }} />
               <span className="min-w-0">{autoErrorLine}</span>
             </div>
           )}
           {autoProgress && (
             <div className="mt-1 flex items-center gap-2">
-              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--line)" }}>
-                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${autoProgress.pct}%`, background: "var(--accent)", opacity: autoProgress.running ? 1 : 0.65 }} />
+              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--ap-border)" }}>
+                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${autoProgress.pct}%`, background: "var(--ap-accent)", opacity: autoProgress.running ? 1 : 0.65 }} />
               </div>
-              <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ink-4)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
+              <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ap-text-3)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
                 {autoProgress.done}/{autoProgress.total}
               </span>
             </div>
@@ -566,7 +566,7 @@ function NotesPageContent() {
           aria-label="自動長出文章"
           title={autoOn ? "關閉自動生成" : "開啟自動生成"}
           className="shrink-0 relative rounded-full transition-colors"
-          style={{ width: 44, height: 24, background: autoOn ? "var(--accent)" : "var(--ink-4)", opacity: togglingAuto ? 0.6 : 1 }}
+          style={{ width: 44, height: 24, background: autoOn ? "var(--ap-accent)" : "var(--ap-text-3)", opacity: togglingAuto ? 0.6 : 1 }}
         >
           <span className="absolute rounded-full transition-all" style={{ width: 18, height: 18, top: 3, left: autoOn ? 23 : 3, background: "#fff" }} />
         </button>
@@ -575,7 +575,7 @@ function NotesPageContent() {
       {/* ── Selection action bar ── */}
       {selectMode && (
         <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl sticky z-10"
-          style={{ top: 12, background: "var(--ink)", color: "var(--paper)" }}>
+          style={{ top: 12, background: "var(--ap-inverse-bg)", color: "var(--ap-text-on-color)" }}>
           <span className="text-sm tabular-nums">已選 {selected.size} 則</span>
           <button onClick={() => setSelected(new Set(pageNotes.map((n) => n.id)))}
             className="text-sm opacity-80 hover:opacity-100 underline underline-offset-2">
@@ -589,14 +589,14 @@ function NotesPageContent() {
           <button disabled={selected.size === 0}
             onClick={() => reanalyzeBulk(Array.from(selected))}
             className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-sm"
-            style={{ color: selected.size > 0 ? "var(--paper)" : "var(--on-ink-muted)" }}>
+            style={{ color: selected.size > 0 ? "var(--ap-text-on-color)" : "var(--sj-on-inverse-muted)" }}>
             <Icon name="auto_awesome" size={15} />重新分析
           </button>
           <span aria-hidden="true" className="w-3" />
           <button disabled={selected.size === 0}
             onClick={() => deleteNotes(Array.from(selected))}
             className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-sm"
-            style={{ color: selected.size > 0 ? "var(--danger-on-ink)" : "var(--on-ink-muted)" }}>
+            style={{ color: selected.size > 0 ? "var(--sj-danger-on-inverse)" : "var(--sj-on-inverse-muted)" }}>
             <Icon name="delete" size={15} />刪除
           </button>
         </div>
@@ -606,12 +606,12 @@ function NotesPageContent() {
       {isFetching && pageNotes.length === 0 ? (
         <div className="flex flex-col gap-2">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="shimmer rounded-xl" style={{ height: 64, background: "var(--paper)" }} />
+            <div key={i} className="shimmer rounded-xl" style={{ height: 64, background: "var(--ap-surface)" }} />
           ))}
         </div>
       ) : pageNotes.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl" style={{ color: "var(--ink-3)", background: "var(--paper)", border: "1px dashed var(--line)" }}>
-          <div className="text-lg font-bold" style={{ color: "var(--ink)" }}>沒有符合的筆記</div>
+        <div className="p-12 text-center rounded-2xl" style={{ color: "var(--ap-text-2)", background: "var(--ap-surface)", border: "1px dashed var(--ap-border)" }}>
+          <div className="text-lg font-bold" style={{ color: "var(--ap-text)" }}>沒有符合的筆記</div>
           <div className="text-sm mt-2">換個關鍵字，或把篩選切回「最近」。</div>
         </div>
       ) : view === "grid" ? (
@@ -625,8 +625,8 @@ function NotesPageContent() {
         <div className="flex flex-col gap-5">
           {grouped.map((g) => (
             <section key={g.label || "all"} className="flex flex-col gap-2">
-              {g.label && <h2 className="m-0 px-1 text-sm font-medium" style={{ color: "var(--ink-3)" }}>{g.label}</h2>}
-              <div className="rounded-2xl overflow-hidden" style={{ background: "var(--paper)", border: "1px solid var(--line-2)" }}>
+              {g.label && <h2 className="m-0 px-1 text-sm font-medium" style={{ color: "var(--ap-text-2)" }}>{g.label}</h2>}
+              <div className="rounded-2xl overflow-hidden" style={{ background: "var(--ap-surface)", border: "1px solid var(--ap-sep-soft)" }}>
                 {g.items.map((n, i) => {
                   const tags = n.tag_names ?? [];
                   const isSel = selected.has(n.id);
@@ -638,30 +638,30 @@ function NotesPageContent() {
                       aria-pressed={selectMode ? isSel : undefined}
                       className="row w-full text-left flex items-center gap-4 px-4 mid:px-5 py-3.5"
                       style={{
-                        borderTop: i > 0 ? "1px solid var(--line-2)" : "none",
-                        backgroundColor: selectMode && isSel ? "var(--accent-soft)" : undefined,
+                        borderTop: i > 0 ? "1px solid var(--ap-sep-soft)" : "none",
+                        backgroundColor: selectMode && isSel ? "var(--ap-accent-bg)" : undefined,
                       }}
                     >
                       {selectMode && (
                         <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0"
-                          style={{ background: isSel ? "var(--accent)" : "var(--paper)", border: "1.5px solid " + (isSel ? "var(--accent)" : "var(--line)") }}>
-                          {isSel && <Icon name="check" size={13} style={{ color: "var(--accent-contrast)" }} />}
+                          style={{ background: isSel ? "var(--ap-accent)" : "var(--ap-surface)", border: "1.5px solid " + (isSel ? "var(--ap-accent)" : "var(--ap-border)") }}>
+                          {isSel && <Icon name="check" size={13} style={{ color: "var(--ap-accent-on)" }} />}
                         </span>
                       )}
                       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-base font-bold truncate" style={{ color: "var(--ink)" }}>{n.title ?? "（無標題）"}</span>
+                          <span className="text-base font-bold truncate" style={{ color: "var(--ap-text)" }}>{n.title ?? "（無標題）"}</span>
                           {n.status !== "ready" && <NoteStatusDot status={n.status} />}
                         </div>
-                        <div className="text-sm truncate" style={{ color: "var(--ink-2)" }}>{n.summary ?? ""}</div>
+                        <div className="text-sm truncate" style={{ color: "var(--ap-text-body)" }}>{n.summary ?? ""}</div>
                       </div>
                       <div className="hidden mid:flex items-center gap-1.5 shrink-0">
                         {tags.slice(0, 2).map((t) => (
-                          <span key={t} className="text-sm rounded-full px-2.5 py-0.5" style={{ background: "var(--canvas-dim)", color: "var(--ink-2)" }}>{t}</span>
+                          <span key={t} className="text-sm rounded-full px-2.5 py-0.5" style={{ background: "var(--ap-fill)", color: "var(--ap-text-body)" }}>{t}</span>
                         ))}
-                        {tags.length > 2 && <span className="text-sm" style={{ color: "var(--ink-4)" }}>+{tags.length - 2}</span>}
+                        {tags.length > 2 && <span className="text-sm" style={{ color: "var(--ap-text-3)" }}>+{tags.length - 2}</span>}
                       </div>
-                      <span className="text-sm shrink-0 w-14 text-right tabular-nums" style={{ color: "var(--ink-4)" }}>
+                      <span className="text-sm shrink-0 w-14 text-right tabular-nums" style={{ color: "var(--ap-text-3)" }}>
                         {formatAgo(n.updated_at)}
                       </span>
                     </button>
@@ -685,7 +685,7 @@ function NotesPageContent() {
             <Icon name="chevron_left" size={18} />
             上一頁
           </button>
-          <span className="text-sm flex items-center gap-1.5 tabular-nums" style={{ color: "var(--ink-3)" }}>
+          <span className="text-sm flex items-center gap-1.5 tabular-nums" style={{ color: "var(--ap-text-2)" }}>
             <input
               key={page}
               type="number"
@@ -704,7 +704,7 @@ function NotesPageContent() {
               }}
               title="輸入頁碼後按 Enter 跳頁"
               className="w-14 text-center bg-transparent rounded-md"
-              style={{ border: "1px solid var(--line-2)", padding: "3px 0", color: "var(--ink-2)" }}
+              style={{ border: "1px solid var(--ap-sep-soft)", padding: "3px 0", color: "var(--ap-text-body)" }}
             />
             <span>/ {totalPages.toLocaleString()}</span>
           </span>

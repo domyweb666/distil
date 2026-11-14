@@ -117,29 +117,29 @@ function ServiceCard({ integration }: { integration: Integration }) {
   return (
     <div
       className="paper rounded-2xl px-5 py-4"
-      style={{ borderLeft: `3px solid ${integration.connected ? "var(--accent)" : "var(--line)"}` }}
+      style={{ borderLeft: `3px solid ${integration.connected ? "var(--ap-accent)" : "var(--ap-border)"}` }}
     >
       <div className="flex items-start gap-3">
         <Icon name={info.icon} className="mt-0.5 shrink-0"
-          style={{ fontSize: 24, color: integration.connected ? "var(--accent)" : "var(--ink-4)" }} />
+          style={{ fontSize: 24, color: integration.connected ? "var(--ap-accent-text)" : "var(--ap-text-3)" }} />
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
-            <span className="font-serif font-medium" style={{ fontSize: "var(--fs-lg)" }}>{info.label}</span>
+            <span className="font-medium" style={{ fontSize: "var(--fs-heading)" }}>{info.label}</span>
             {integration.connected && (
               <span className="chip chip-accent text-xs">已連接</span>
             )}
           </div>
-          <p className="text-sm" style={{ color: "var(--ink-3)" }}>{info.desc}</p>
+          <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>{info.desc}</p>
 
           {integration.connected && (
-            <p className="font-mono text-xs mt-1" style={{ color: "var(--ink-4)" }}>
+            <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-3)" }}>
               上次同步：{fmtDate(integration.last_synced_at)}
             </p>
           )}
 
           {integration.error_message && (
-            <p className="font-mono text-xs mt-1" style={{ color: "var(--danger)" }}>
+            <p className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-danger)" }}>
               錯誤：{integration.error_message}
             </p>
           )}
@@ -148,8 +148,8 @@ function ServiceCard({ integration }: { integration: Integration }) {
             <div
               className="mt-2 text-sm rounded-lg px-3 py-2"
               style={{
-                background: syncResult.ok ? "var(--accent-soft)" : "var(--danger-soft)",
-                color: syncResult.ok ? "var(--accent)" : "var(--danger-ink)",
+                background: syncResult.ok ? "var(--ap-accent-bg)" : "var(--ap-danger-bg)",
+                color: syncResult.ok ? "var(--ap-accent-text)" : "var(--ap-danger)",
               }}
             >
               {syncResult.ok
@@ -166,8 +166,8 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 value={tokenInput}
                 onChange={(e) => setTokenInput(e.target.value)}
                 placeholder={info.tokenHint}
-                className="flex-1 rounded-xl px-3 py-2 text-sm font-mono"
-                style={{ border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink-1)", outline: "none" }}
+                className="flex-1 rounded-xl px-3 py-2 text-sm tabular-nums"
+                style={{ border: "1px solid var(--ap-border)", background: "var(--ap-bg)", color: "var(--ap-text)", outline: "none" }}
                 onKeyDown={(e) => e.key === "Enter" && tokenInput && connect.mutate()}
               />
               <button
@@ -187,7 +187,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
           )}
 
           {connect.isError && (
-            <p className="text-sm mt-1" style={{ color: "var(--danger)" }}>{(connect.error as Error).message}</p>
+            <p className="text-sm mt-1" style={{ color: "var(--ap-danger)" }}>{(connect.error as Error).message}</p>
           )}
         </div>
 
@@ -199,7 +199,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 onClick={() => { setSyncResult(null); sync.mutate(); }}
                 disabled={sync.isPending}
                 className="btn btn-ghost px-3 py-1.5 rounded-xl flex items-center gap-1"
-                style={{ border: "1px solid var(--line)" }}
+                style={{ border: "1px solid var(--ap-border)" }}
               >
                 <Icon name={sync.isPending ? "hourglass_top" : "sync"} style={{ fontSize: 14 }} />
                 {sync.isPending ? "同步中⋯" : "立即同步"}
@@ -208,7 +208,7 @@ function ServiceCard({ integration }: { integration: Integration }) {
                 onClick={() => disconnect.mutate()}
                 disabled={disconnect.isPending}
                 className="btn btn-ghost px-3 py-1.5 rounded-xl"
-                style={{ color: "var(--danger)", border: "1px solid var(--danger-line)" }}
+                style={{ color: "var(--ap-danger)", border: "1px solid var(--sj-danger-line)" }}
               >
                 中斷連接
               </button>
@@ -240,13 +240,13 @@ export default function IntegrationsPage() {
       <div className="mb-2 flex items-center gap-2">
         <Link
           href="/settings"
-          className="font-mono text-xs uppercase tracking-[0.18em]"
-          style={{ color: "var(--ink-3)" }}
+          className="tabular-nums text-xs uppercase tracking-[0.18em]"
+          style={{ color: "var(--ap-text-2)" }}
         >
           設定
         </Link>
-        <span style={{ color: "var(--ink-4)" }}>/</span>
-        <span className="font-mono text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ink-2)" }}>
+        <span style={{ color: "var(--ap-text-3)" }}>/</span>
+        <span className="tabular-nums text-xs uppercase tracking-[0.18em]" style={{ color: "var(--ap-text-body)" }}>
           整合服務
         </span>
       </div>
@@ -254,11 +254,11 @@ export default function IntegrationsPage() {
       <h1 className="page-title mb-6">整合服務</h1>
 
       {isLoading && (
-        <div className="font-mono text-sm" style={{ color: "var(--ink-4)" }}>載入中⋯</div>
+        <div className="tabular-nums text-sm" style={{ color: "var(--ap-text-3)" }}>載入中⋯</div>
       )}
 
       {error && (
-        <div className="text-sm" style={{ color: "var(--danger)" }}>無法連接後端：{(error as Error).message}</div>
+        <div className="text-sm" style={{ color: "var(--ap-danger)" }}>無法連接後端：{(error as Error).message}</div>
       )}
 
       {integrations && (
@@ -269,7 +269,7 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      <p className="mt-8 text-sm" style={{ color: "var(--ink-4)" }}>
+      <p className="mt-8 text-sm" style={{ color: "var(--ap-text-3)" }}>
         整合服務的 token 以明文儲存在本機資料庫，不會上傳至任何第三方服務。
       </p>
     </div>

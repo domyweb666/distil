@@ -9,17 +9,18 @@ const TONE_ICON: Record<ToastItem["tone"], IconName> = {
   info: "info",
   error: "error",
 };
-const TONE_COLOR: Record<ToastItem["tone"], string> = {
-  ok: "var(--accent-mid)",
-  info: "var(--paper)",
-  error: "var(--danger-on-ink)",
+/** 底色說狀態：一般是深灰，錯誤是赭紅，成功是綠（設計系統 Toast） */
+const TONE_CLASS: Record<ToastItem["tone"], string> = {
+  ok: "is-success",
+  info: "",
+  error: "is-error",
 };
 
 type Timer = { handle: number; deadline: number; remaining: number };
 
 /**
  * 全站唯一的 toast 畫面（審查 #60、#65）：掛在 AppShell。底中、最多疊 3（store 管）、
- * 滑過暫停計時、進場 167 ms 離場 83 ms（globals.css 的 toast-in／toast-out；動畫關閉時歸零）、
+ * 滑過暫停計時、從下方滑入（globals.css 的 toast-in／toast-out；動畫關閉時歸零）、
  * role=status + aria-live=polite 讓 Narrator 念得到。
  */
 export function Toaster() {
@@ -78,22 +79,15 @@ export function Toaster() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`toast flex items-center gap-2.5 pl-4 pr-2 py-2 rounded-xl text-sm pointer-events-auto ${t.leaving ? "toast-out" : "toast-in"}`}
-          style={{
-            background: "var(--ink)",
-            color: "var(--paper)",
-            boxShadow: "0 12px 32px -10px rgba(0,0,0,.4)",
-            maxWidth: "100%",
-          }}
+          className={`toast ${TONE_CLASS[t.tone]} pointer-events-auto ${t.leaving ? "toast-out" : "toast-in"}`}
         >
-          <Icon name={TONE_ICON[t.tone]} size={15} filled style={{ color: TONE_COLOR[t.tone], flexShrink: 0 }} />
+          <Icon name={TONE_ICON[t.tone]} size={16} style={{ flexShrink: 0 }} />
           <span className="leading-snug" style={{ minWidth: 0 }}>{t.message}</span>
           {t.action && (
             <button
               type="button"
               onClick={() => { t.action!.run(); dismissToast(t.id); }}
-              className="text-sm font-bold px-3 h-8 rounded-lg shrink-0 ui-hover"
-              style={{ backgroundColor: "var(--on-ink-hover)", color: "var(--paper)" }}
+              className="toast-action"
             >
               {t.action.label}
             </button>
@@ -101,8 +95,8 @@ export function Toaster() {
           <button
             type="button"
             onClick={() => dismissToast(t.id)}
-            className="ui-hit ui-hover shrink-0 opacity-60 hover:opacity-100"
-            style={{ color: "var(--paper)", marginLeft: 0 }}
+            className="ui-hit-sm shrink-0 opacity-70 hover:opacity-100"
+            style={{ margin: 0 }}
             aria-label="關閉"
           >
             <Icon name="close" style={{ fontSize: 14 }} />

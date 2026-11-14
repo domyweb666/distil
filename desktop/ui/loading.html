@@ -7,7 +7,7 @@
   html, body { margin: 0; height: 100%; }
   body {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 18px; background: #faf8f1; color: #1d1d1b;
+    gap: 18px; background: #f5f5f7; color: #1d1d1f;
     font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
     user-select: none; cursor: default;
   }
@@ -18,16 +18,17 @@
     animation: r 0.9s linear infinite;
   }
   @keyframes r { to { transform: rotate(360deg); } }
-  .hint { font-size: 13px; opacity: .75; }
-  /* 夜筍：splash 讀不到 app 的色調設定，先跟系統深淺色，數值抄 globals.css 的 --canvas / --ink / --accent */
+  .hint { font-size: 13px; color: #636366; }
+  /* 深色：splash 讀不到 app 的色調設定，先跟系統深淺色。數值抄 frontend/design/ 的 --ap-bg／--ap-text／--ap-text-2／--cb-accent */
   @media (prefers-color-scheme: dark) {
-    body { background: #16170f; color: #ece8dc; }
+    body { background: #161618; color: #f2f2f5; }
+    .hint { color: #aeaeb2; }
     .spin { border-color: rgba(163,204,99,.2); border-top-color: #a3cc63; }
   }
 </style>
 </head>
 <body>
-  <svg class="mark" viewBox="0 0 120 120" aria-label="筍記"><rect width="120" height="120" rx="28" fill="#eaf1dc"/><path d="M60 14 C52.5 29 47 46 47 65 L73 65 C73 46 67.5 29 60 14 Z" fill="#7fa83f"/><path d="M60 37 C45 52 36 69 36 88 Q36 103 51 105 L60 105 Z" fill="#c99a52"/><path d="M60 37 C75 52 84 69 84 88 Q84 103 69 105 L60 105 Z" fill="#b5833d"/><path d="M60 58 C50.5 69.5 45 81 45 94 Q46.5 105 60 105 Q73.5 105 75 94 C75 81 69.5 69.5 60 58 Z" fill="#e3c58a"/></svg>
+  <svg class="mark" viewBox="0 0 1024 1024" aria-label="筍記"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F5E66"/><stop offset="1" stop-color="#052B30"/></linearGradient><clipPath id="a"><path d="M512 130 C440 330 236 600 250 840 Q255 915 340 918 L684 918 Q769 915 774 840 C788 600 584 330 512 130 Z"/></clipPath></defs><rect id="bg" width="1024" height="1024" rx="230" fill="url(#g)"/><g id="layer-main"><g transform="translate(512 512) rotate(8) scale(1.02) translate(-512 -524)"><path d="M545 340 L667 268 L597 430 Z" fill="#F0AC4E" stroke="#F0AC4E" stroke-width="22" stroke-linejoin="round"/><path d="M409 480 L287 408 L357 570 Z" fill="#D98E32" stroke="#D98E32" stroke-width="22" stroke-linejoin="round"/><path d="M678 630 L800 558 L730 720 Z" fill="#F0AC4E" stroke="#F0AC4E" stroke-width="22" stroke-linejoin="round"/><path d="M312 780 L190 708 L260 870 Z" fill="#D98E32" stroke="#D98E32" stroke-width="22" stroke-linejoin="round"/><path d="M512 130 C440 330 236 600 250 840 Q255 915 340 918 L684 918 Q769 915 774 840 C788 600 584 330 512 130 Z" fill="#F0AC4E"/><g clip-path="url(#a)"><rect x="0" y="0" width="1024" height="1024" fill="#B9E23A"/><path d="M645 300 Q512 375 286 520 L12 1100 L1012 1100 Z" fill="#F0AC4E"/><path d="M309 440 Q512 525 796 680 L1012 1100 L12 1100 Z" fill="#D98E32"/><path d="M778 590 Q512 675 210 830 L12 1100 L1012 1100 Z" fill="#F0AC4E"/><path d="M212 740 Q512 815 814 960 L1012 1100 L12 1100 Z" fill="#D98E32"/></g><path d="M512 550 Q536.0 676.0 662 700 Q536.0 724.0 512 850 Q488.0 724.0 362 700 Q488.0 676.0 512 550 Z" fill="#F8EAD2" stroke="#F8EAD2" stroke-width="21.000000000000004" stroke-linejoin="round"/></g></g></svg>
   <div class="spin"></div>
   <div class="hint">筍記正在醒來⋯（第一次開啟約需 10–30 秒）</div>
 </body>
