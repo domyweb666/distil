@@ -13,6 +13,7 @@ import { api, type DraftListItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { markdownToHtmlBody, splitDraftContent } from "@/lib/draftContent";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { Mascot } from "@/components/mascot/Mascot";
 
 type Tab = "gap" | "contradiction" | "insight";
 
@@ -274,8 +275,7 @@ function DiscoveriesInner() {
         </div>
       ) : list.length === 0 ? (
         <div className="mx-10 paper p-14 text-center rounded-2xl" style={{ color: "var(--ap-text-2)" }}>
-          <Icon name={tab.icon} className="mb-4 block"
-            style={{ fontSize: 40, color: tab.colorVar }} />
+          <Mascot action="shrug" size={130} className="mx-auto mb-4" />
           <div className="section-title">{tab.emptyTitle}</div>
           <div className="text-sm mt-2">{tab.emptyDesc}</div>
         </div>

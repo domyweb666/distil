@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import type { ArticleReadyDraft } from "@/lib/hooks/useNotifications";
 import { Icon } from "@/components/ui/Icon";
+import { Mascot } from "@/components/mascot/Mascot";
 
 interface Props {
   draft: ArticleReadyDraft;
@@ -25,12 +26,7 @@ export function ArticleReadyBanner({ draft, onDismiss }: Props) {
           boxShadow: "var(--ap-shadow-modal)",
         }}
       >
-        <div
-          className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center"
-          style={{ background: "var(--ap-accent)" }}
-        >
-          <Icon name="auto_awesome" filled style={{ fontSize: 18, color: "var(--ap-text-on-color)" }} />
-        </div>
+        <Mascot action="cheer" size={76} color="var(--ap-text-on-color)" />
         <div className="flex-1 min-w-0">
           <p className="text-base font-medium">文章長出來了</p>
           <p className="text-sm truncate mt-0.5" style={{ opacity: 0.72 }}>

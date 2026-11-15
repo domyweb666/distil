@@ -25,6 +25,7 @@ import PlaceholderExt from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { Mascot } from "@/components/mascot/Mascot";
 import { ContextMenu } from "@/components/ui/ContextMenu";
 import { throttleLatest } from "@/lib/throttleLatest";
 
@@ -1483,6 +1484,7 @@ export default function DraftsPage() {
             ))
           ) : visibleDrafts.length === 0 ? (
             <div className="px-4 py-8 text-center">
+              <Mascot action="shrug" size={104} className="mx-auto mb-3" />
               <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
                 {domainIdx !== null
                   ? "這個領域還沒有這類文章。換個分類，或取消領域篩選。"
