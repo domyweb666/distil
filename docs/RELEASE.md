@@ -147,6 +147,12 @@ xattr -cr /Applications/筍記.app
 
 **本機開著 dev server 時不要跑 `next build`。** 就算靜態匯出走的是 `.next-export`，這次跑完之後 dev server 送出來的頁面沒有 CSS 也沒有 JS，要停掉 dev server、刪 `frontend/.next`、重開才好。出包前要在本機驗建置，先把 dev server 關掉。
 
+## v1.2.1：吉祥物與聚光燈導覽第一次出包
+
+**升級的人第一次開會自動跑一次導覽。** 「看過」記在 `~/.ainote/config.json` 的 `coach_seen`，舊使用者沒有這個欄位，所以都會看到一次，五步，右上角可以跳過。想再看一次到「設定 → 開始使用 → 重看導覽」。要整個關掉，在 config 裡寫 `"coach_seen": ["tour.v1", "hint.polish", "hint.ripening"]`。
+
+**這版出包前沒在安裝版裡看過的東西**：導覽在 WebView2 與 Mac 的 WKWebView 裡洞滑動順不順、引導期間 `inert` 有沒有把畫面鎖好（Chromium 驗過，WKWebView 沒有）、報讀器實際念出來的內容。裝好第一次開就會遇到導覽，順便看。
+
 ## 改名 Distil → 筍記（v1.1.8 起）：動了什麼、要盯什麼
 
 `tauri.conf.json` 的 `productName` 改成「筍記」，另設 `mainBinaryName: "Distil"` 讓程式檔維持 `Distil.exe`（Mac 是 `筍記.app/Contents/MacOS/Distil`）。`identifier`（org.domyweb.distil）與 MSIX 的 `identity.json` 沒動：前者是單一實例鎖與視窗狀態的 key，後者是 Store 保留名，要改名得先在 Partner Center 另外保留「筍記」。
