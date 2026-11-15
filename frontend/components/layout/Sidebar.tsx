@@ -23,8 +23,8 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 function NavItem({
-  href, icon, label, active, shortcut, mod,
-}: { href: string; icon: IconName; label: string; active: boolean; shortcut?: string; mod: ModKey }) {
+  href, icon, label, active, shortcut, mod, coach,
+}: { href: string; icon: IconName; label: string; active: boolean; shortcut?: string; mod: ModKey; coach: string }) {
   const title = shortcut ? `${label}　${mod}+${shortcut}` : label;
   return (
     <Link
@@ -33,6 +33,7 @@ function NavItem({
       title={title}
       aria-current={active ? "page" : undefined}
       className="nav-item"
+      data-coach={coach}
     >
       <Icon name={icon} size={16} />
       <span className="nav-label">{label}</span>
@@ -47,11 +48,11 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
 
   return (
     <aside aria-label="主要導覽" className={`app-sidebar${collapsed ? " is-rail" : ""}`}>
-      {NAV_ALL.map(({ href, icon, label, key }) => (
-        <NavItem key={href} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} mod={mod} />
+      {NAV_ALL.map(({ id, href, icon, label, key }) => (
+        <NavItem key={href} coach={`nav.${id}`} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} mod={mod} />
       ))}
       <div className="flex-1" />
-      <NavItem href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} mod={mod} />
+      <NavItem coach="nav.settings" href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} mod={mod} />
     </aside>
   );
 }

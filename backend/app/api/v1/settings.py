@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -48,6 +49,9 @@ class SettingsPayload(BaseModel):
     # 介面色調：system（跟系統）| light（筍肉）| dark（夜筍）。存後端而不是 localStorage，
     # 桌面版 WebView2 的 localStorage 跟著 origin 走，以前換埠就歸零（2026-11-01）。
     ui_theme: str | None = None
+    # 看過的引導代號（首次導覽 tour.v1、單步提示 hint.*）。整份清單覆寫：前端送「看過的全部」，
+    # 送空清單就是「重看教學」。跟色調一樣存後端，不放 localStorage。
+    coach_seen: list[str] | None = None
 
 
 class SettingsResponse(BaseModel):
@@ -89,9 +93,24 @@ class SettingsResponse(BaseModel):
     api_model_mid: str = ""
     api_model_high: str = ""
     ui_theme: str = "system"
+    coach_seen: list[str] = []
 
 
 UI_THEMES = ("system", "light", "dark")
+_COACH_ID = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")
+_COACH_MAX = 64
+
+
+def _coach_seen(cfg: dict) -> list[str]:
+    """config 裡看過的引導代號；格式不對的丟掉（手改壞了也不會讓設定頁整個掛掉）。"""
+    raw = cfg.get("coach_seen", [])
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for v in raw:
+        if isinstance(v, str) and _COACH_ID.match(v) and v not in out:
+            out.append(v)
+    return out[:_COACH_MAX]
 
 
 def _ui_theme(cfg: dict) -> str:
@@ -143,6 +162,7 @@ async def get_settings():
         api_model_mid=settings.api_model_mid,
         api_model_high=settings.api_model_high,
         ui_theme=_ui_theme(cfg),
+        coach_seen=_coach_seen(cfg),
     )
 
 
@@ -260,6 +280,11 @@ async def update_settings(payload: SettingsPayload):
             raise HTTPException(status_code=400, detail="ui_theme 只能是 system / light / dark")
         cfg["ui_theme"] = payload.ui_theme
 
+    if payload.coach_seen is not None:
+        if len(payload.coach_seen) > _COACH_MAX or not all(_COACH_ID.match(v) for v in payload.coach_seen):
+            raise HTTPException(status_code=400, detail="coach_seen 只能是引導代號的清單")
+        cfg["coach_seen"] = list(dict.fromkeys(payload.coach_seen))
+
     # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
     await asyncio.to_thread(save_config, cfg)
 
@@ -308,6 +333,7 @@ async def update_settings(payload: SettingsPayload):
         api_model_mid=settings.api_model_mid,
         api_model_high=settings.api_model_high,
         ui_theme=_ui_theme(cfg),
+        coach_seen=_coach_seen(cfg),
     )
 
 

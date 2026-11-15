@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type DraftListItem } from "@/lib/api";
 import { Capture } from "@/components/home/Capture";
 import { SetupBanner } from "@/components/home/SetupBanner";
+import { useCoachHint } from "@/components/coach/CoachProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { parseUTC, formatAgo } from "@/lib/time";
 
@@ -132,6 +133,8 @@ export default function HarvestPage() {
       .slice(0, 5);
   }, [knowledgeMap]);
 
+  useCoachHint("hint.ripening", ripening.length > 0);
+
   const headline = draftsLoading
     ? "看看今天長出什麼"
     : todayCount > 0
@@ -157,7 +160,9 @@ export default function HarvestPage() {
         <div className="flex flex-col gap-6 min-w-0">
           <section aria-label="種下一則筆記" className="flex flex-col gap-3">
             <SetupBanner />
-            <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
+            <div data-coach="home.capture">
+              <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
+            </div>
           </section>
 
           <section className="flex flex-col gap-3">
@@ -191,7 +196,7 @@ export default function HarvestPage() {
                 <h2 className="section-title">快長好了</h2>
                 <Link href="/map" className="btn-link text-sm">看全部主題</Link>
               </div>
-              <div className="paper flex flex-col overflow-hidden">
+              <div className="paper flex flex-col overflow-hidden" data-coach="home.ripening">
                 {ripening.map((c, i) => {
                   const pct = Math.round(Math.min(1, c.uncovered / minNotes) * 100);
                   return (

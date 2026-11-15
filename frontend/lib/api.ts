@@ -419,7 +419,11 @@ export const api = {
         draft_word_target_min?: number;
         draft_word_target_max?: number;
         ui_theme?: "system" | "light" | "dark";
+        coach_seen?: string[];
       }>("/api/v1/settings"),
+    /** 看過的引導代號，整份覆寫（單欄更新，不動別的設定）。存後端的理由同色調 */
+    setCoachSeen: (coach_seen: string[]) =>
+      fetchAPI<{ coach_seen: string[] }>("/api/v1/settings", { method: "POST", body: JSON.stringify({ coach_seen }) }),
     /** 色調單欄更新：後端 payload 其他欄位都是「沒送就不動」，只送這一欄不會洗掉別的設定 */
     setTheme: (ui_theme: "system" | "light" | "dark") =>
       fetchAPI<{ ui_theme: string }>("/api/v1/settings", { method: "POST", body: JSON.stringify({ ui_theme }) }),

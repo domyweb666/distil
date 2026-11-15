@@ -55,6 +55,38 @@ def test_ui_theme_rejects_unknown(monkeypatch):
     assert exc.value.status_code == 400
 
 
+# ── coach_seen（看過的引導）────────────────────────────────
+
+def test_coach_seen_defaults_empty_and_drops_garbage(monkeypatch):
+    _fake_config(monkeypatch, {})
+    assert asyncio.run(settings_api.get_settings()).coach_seen == []
+    _fake_config(monkeypatch, {"coach_seen": ["tour.v1", 3, "有空格 的", "tour.v1"]})
+    assert asyncio.run(settings_api.get_settings()).coach_seen == ["tour.v1"]
+    _fake_config(monkeypatch, {"coach_seen": "tour.v1"})
+    assert asyncio.run(settings_api.get_settings()).coach_seen == []
+
+
+def test_coach_seen_roundtrip_and_reset_without_touching_others(monkeypatch):
+    store = _fake_config(monkeypatch, {"ai_mode": "codex_cli", "ui_theme": "dark"})
+    out = asyncio.run(settings_api.update_settings(
+        settings_api.SettingsPayload(coach_seen=["tour.v1", "hint.polish", "tour.v1"])))
+    assert out.coach_seen == ["tour.v1", "hint.polish"]
+    assert store["ai_mode"] == "codex_cli" and store["ui_theme"] == "dark"
+    # 沒送就不動
+    out = asyncio.run(settings_api.update_settings(settings_api.SettingsPayload(ui_theme="light")))
+    assert out.coach_seen == ["tour.v1", "hint.polish"]
+    # 送空清單＝重看教學
+    out = asyncio.run(settings_api.update_settings(settings_api.SettingsPayload(coach_seen=[])))
+    assert out.coach_seen == []
+
+
+def test_coach_seen_rejects_bad_ids(monkeypatch):
+    _fake_config(monkeypatch, {})
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(settings_api.update_settings(settings_api.SettingsPayload(coach_seen=["<script>"])))
+    assert exc.value.status_code == 400
+
+
 # ── chat conversations（純邏輯）────────────────────────────
 
 def test_clean_messages_drops_streaming_and_junk():

@@ -64,7 +64,15 @@ export function Mascot({ action = "idle", dir = "right", size = 120, className, 
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    // 視窗被蓋住或縮小時瀏覽器不發動畫幀：等不到第一幀就先畫一張到位的姿勢，
+    // 免得畫面停在上一個動作（例如「思考」的畫面配上「失敗」的文字）
+    const fallback = window.setTimeout(() => {
+      if (last !== null || !gRef.current) return;
+      s.shown = poseAt(s.action, STILL_T, s.dir);
+      s.switchAt = -1;
+      gRef.current.innerHTML = renderChar(s.shown);
+    }, 300);
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(fallback); };
   }, [action, dir]);
 
   return (

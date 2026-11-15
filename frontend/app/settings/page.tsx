@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import ImportPanel from "@/components/import/ImportPanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { useCoach } from "@/components/coach/CoachProvider";
 import { api } from "@/lib/api";
 import { ask } from "@/lib/confirm";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
@@ -373,6 +374,7 @@ function BackupCard() {
 
 /* ─── Main page ─────────────────────────────────────────────── */
 export default function SettingsPage() {
+  const { startTour } = useCoach();
   /* Design prefs */
   const [theme, setTheme] = useState<Theme>("system");
   const [themeError, setThemeError] = useState("");
@@ -745,6 +747,23 @@ export default function SettingsPage() {
           </div>
           <Icon name="chevron_right" className="shrink-0" size={16} style={{ color: "var(--ap-text-3)" }} />
         </Link>
+        <button
+          type="button"
+          onClick={startTour}
+          className="paper px-4 py-3 mb-3 flex items-center gap-3 hover-lift w-full text-left"
+        >
+          <div
+            className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
+            style={{ background: "var(--ap-accent-bg)" }}
+          >
+            <Icon name="target" size={16} style={{ color: "var(--ap-accent-text)" }} />
+          </div>
+          <div className="flex-1">
+            <div className="text-base font-medium" style={{ color: "var(--ap-text)" }}>重看導覽</div>
+            <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>讓小筍再帶你走一遍，五步就結束。</div>
+          </div>
+          <Icon name="chevron_right" className="shrink-0" size={16} style={{ color: "var(--ap-text-3)" }} />
+        </button>
         <ClipperCard />
       </SettingSection>
 

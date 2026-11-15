@@ -26,6 +26,7 @@ import { Markdown } from "tiptap-markdown";
 import { FootnoteRefs } from "@/lib/footnoteRefs";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Mascot } from "@/components/mascot/Mascot";
+import { useCoachHint } from "@/components/coach/CoachProvider";
 import { ContextMenu } from "@/components/ui/ContextMenu";
 import { throttleLatest } from "@/lib/throttleLatest";
 
@@ -939,6 +940,8 @@ export default function DraftsPage() {
     // 重新進來時強制重抓，確保看到的是伺服器上的最新版而非舊快取
     refetchOnMount: "always",
   });
+  // 第一次打開一篇有內容的文章時，照一下「改成我的風格」
+  useCoachHint("hint.polish", !!(activeDetail?.content ?? "").trim());
 
   const { body: bodyRaw, sourcesBlock } = useMemo(
     () => activeDetail ? splitDraftContent(activeDetail.content ?? "") : { body: "", sourcesBlock: "" },
@@ -1613,12 +1616,14 @@ export default function DraftsPage() {
               <div className="flex-1" />
 
               {/* 風格潤飾：當前風格可下拉切換，按鈕直接用當前風格重寫 */}
-              <StylePolishControl
-                applying={styling}
-                hasContent={!!(activeDetail?.content ?? "").trim()}
-                etaSeconds={estimatePolishSeconds(activeDetail?.content)}
-                onApply={(styleId) => applyStyle(styleId)}
-              />
+              <div data-coach="drafts.polish" className="shrink-0 flex items-center">
+                <StylePolishControl
+                  applying={styling}
+                  hasContent={!!(activeDetail?.content ?? "").trim()}
+                  etaSeconds={estimatePolishSeconds(activeDetail?.content)}
+                  onApply={(styleId) => applyStyle(styleId)}
+                />
+              </div>
 
               {/* 版本歷史 */}
               <button
