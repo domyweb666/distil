@@ -111,6 +111,7 @@ export function CoachOverlay({
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const [cardH, setCardH] = useState(190);
   const [entered, setEntered] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const skipRef = useRef<HTMLButtonElement | null>(null);
@@ -201,6 +202,16 @@ export function CoachOverlay({
     };
   }, []);
 
+  // 引導期間把底下整個 app 設成 inert：報讀器只讀得到這張卡，Tab 與點擊也進不去。
+  // aria-modal 有些報讀器不理，inert 是瀏覽器層級擋掉的
+  useEffect(() => {
+    const root = rootRef.current;
+    const others = Array.from(root?.parentElement?.children ?? [])
+      .filter((el) => el !== root && !el.hasAttribute("inert"));
+    others.forEach((el) => el.setAttribute("inert", ""));
+    return () => others.forEach((el) => el.removeAttribute("inert"));
+  }, []);
+
   const pad = step.padding ?? STYLE.holePadding;
   const hole: Rect | null = rect && { x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2 };
   const vw = viewport.w || (typeof window !== "undefined" ? window.innerWidth : 1280);
@@ -217,6 +228,7 @@ export function CoachOverlay({
 
   return (
     <div
+      ref={rootRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="coach-read"
