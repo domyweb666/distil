@@ -147,6 +147,18 @@ xattr -cr /Applications/筍記.app
 
 **本機開著 dev server 時不要跑 `next build`。** 就算靜態匯出走的是 `.next-export`，這次跑完之後 dev server 送出來的頁面沒有 CSS 也沒有 JS，要停掉 dev server、刪 `frontend/.next`、重開才好。出包前要在本機驗建置，先把 dev server 關掉。
 
+## v1.3.0：12/09 介面改版（方向 B）
+
+收成頁換成竹林和自動長文章狀態卡，長出頁的子題能點開看筆記，文章頁加了引用卡，問問加了引用膠囊，火柴人全站拿掉。完整清單在 `docs/ui_redesign_research_2026-12-09.md` 第七節。
+
+**後端多兩支唯讀 API**：`GET /leiden/subtopic`（長出頁的子題抽屜）、`GET /notes/{id}/usage`（筆記用在哪幾篇文章）。資料表沒動，升級不用另外跑東西。
+
+**導覽不會重跑**：第一步的標題改了，`TOUR_ID` 還是 `tour.v1`，看過的人升級後不會再跳一次。
+
+**介面代號有三個新值暫時寫在 `frontend/app/globals.css` 開頭**（`--fs-lead` 16px、`--ap-text-3` 加深、焦點光暈 45%）。從 domy-design 同步代號不會蓋掉它們，但 domy-design 那邊還是舊值，之後要回去改。
+
+**這版出包前沒在安裝版裡看過的東西**：文章匯出 PDF 走列印視窗，Mac 的 WKWebView 沒試過；捕捉框在 WKWebView 失焦的修法只在 Chromium 驗過；「文章長出來了」橫幅要真的長出新文章才會出現，改版後還沒看過它顯示的樣子。裝好之後順手看。
+
 ## v1.2.1：吉祥物與聚光燈導覽第一次出包
 
 **升級的人第一次開會自動跑一次導覽。** 「看過」記在 `~/.ainote/config.json` 的 `coach_seen`，舊使用者沒有這個欄位，所以都會看到一次，五步，右上角可以跳過。想再看一次到「設定 → 開始使用 → 重看導覽」。要整個關掉，在 config 裡寫 `"coach_seen": ["tour.v1", "hint.polish", "hint.ripening"]`。
