@@ -171,6 +171,7 @@ jobs:
           name: distil-msix
           path: desktop/src-tauri/target/msix/*.msix
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -178,6 +179,7 @@ jobs:
           name: distil-${{ matrix.os }}
           path: ${{ matrix.artifact_glob }}
           if-no-files-found: error
+          retention-days: 7
 
       # GitHub Release 的附件檔名不收中文（v1.1.8 的「筍記_」被吃成「_1.1.8_x64-setup.exe」），
       # 掛上去之前複製一份英文檔名：筍記_x → Sunji_x
