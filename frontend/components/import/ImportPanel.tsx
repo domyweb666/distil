@@ -26,71 +26,111 @@ function extOf(name: string): string {
   return i >= 0 ? name.slice(i).toLowerCase() : "";
 }
 
-function UploadResult({ result }: { result: { ok: boolean; message: string; result?: ImportResult } }) {
-  const [open, setOpen] = useState(false);
-  const detail = result.result;
-  // reason 代碼 → 中文標籤（用回傳明細自帶的 label 建表，找不到就顯示代碼）
+type ResultEntry = { ok: boolean; message: string; label?: string; result?: ImportResult };
+
+/** 一則明細：檔名、原因、補充說明 */
+function DetailList({ items, more }: { items: ImportResult["details"]; more: number }) {
+  return (
+    <ul className="space-y-0.5 text-xs" style={{ color: "var(--ap-text-2)" }}>
+      {items.map((d, i) => (
+        <li key={i} className="truncate" title={d.detail || undefined}>
+          · {d.name}：{d.label}{d.detail ? `（${d.detail}）` : ""}
+        </li>
+      ))}
+      {more > 0 && <li style={{ color: "var(--ap-text-3)" }}>⋯還有 {more} 則</li>}
+    </ul>
+  );
+}
+
+/** 批量匯入的結果摘要（12/09 改版）：新種下／重複略過／沒收進來 三格，後兩格點開看是哪幾則、為什麼 */
+function ImportSummary({ label, result }: { label: string; result: ImportResult }) {
+  const [open, setOpen] = useState<"dup" | "dropped" | null>(null);
+  const notIn = result.skipped + result.dropped;
+  const dupItems = result.details.filter((d) => d.reason === "duplicate");
+  const dropItems = result.details.filter((d) => d.reason !== "duplicate");
+  // 原因分組計數（不含重複）：用明細自帶的中文標籤，找不到就顯示代碼
   const labelMap: Record<string, string> = {};
-  for (const d of [...(detail?.details ?? []), ...(detail?.warnings ?? [])]) labelMap[d.reason] = d.label;
-  const reasons = detail ? Object.entries(detail.by_reason).filter(([, c]) => c > 0) : [];
-  const hasDetail = !!detail && (reasons.length > 0 || (detail.warnings?.length ?? 0) > 0);
+  for (const d of [...result.details, ...(result.warnings ?? [])]) labelMap[d.reason] = d.label;
+  const reasons = Object.entries(result.by_reason).filter(([r, c]) => c > 0 && r !== "duplicate");
+  const warnings = result.warnings ?? [];
+  const toggle = (k: "dup" | "dropped") => setOpen((v) => (v === k ? null : k));
 
   return (
+    <div className="paper px-4 py-3">
+      <div className="flex items-center gap-2 mb-2.5 text-sm">
+        <Icon name={result.imported > 0 ? "check_circle" : "info"} size={16}
+          style={{ color: result.imported > 0 ? "var(--ap-accent-text)" : "var(--ap-text-2)" }} />
+        <span className="flex-1 min-w-0 truncate" style={{ color: "var(--ap-text)" }}>{label}</span>
+        <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ap-text-2)" }}>
+          共 {result.total_found.toLocaleString()} 則
+          {result.attachments_saved > 0 ? `，附件 ${result.attachments_saved}` : ""}
+        </span>
+      </div>
+      <div className="import-summary">
+        <div className="import-summary-cell is-new">
+          <span className="num">{result.imported.toLocaleString()}</span>
+          <span className="lbl">新種下</span>
+        </div>
+        <button
+          type="button"
+          className="import-summary-cell"
+          disabled={result.duplicates === 0}
+          aria-expanded={open === "dup"}
+          onClick={() => toggle("dup")}
+        >
+          <span className="num">{result.duplicates.toLocaleString()}</span>
+          <span className="lbl">重複略過{result.duplicates > 0 ? (open === "dup" ? "・收起" : "・看是哪些") : ""}</span>
+        </button>
+        <button
+          type="button"
+          className={`import-summary-cell${notIn > 0 ? " is-dropped" : ""}`}
+          disabled={notIn === 0}
+          aria-expanded={open === "dropped"}
+          onClick={() => toggle("dropped")}
+        >
+          <span className="num">{notIn.toLocaleString()}</span>
+          <span className="lbl">沒收進來{notIn > 0 ? (open === "dropped" ? "・收起" : "・看原因") : ""}</span>
+        </button>
+      </div>
+
+      {open === "dup" && (
+        <div className="mt-2.5">
+          <p className="text-xs mb-1.5" style={{ color: "var(--ap-text-2)" }}>筆記庫裡已經有一樣的內容或網址，這次沒有再種一次。</p>
+          <DetailList items={dupItems.slice(0, 30)} more={Math.max(0, result.duplicates - Math.min(30, dupItems.length))} />
+        </div>
+      )}
+      {open === "dropped" && (
+        <div className="mt-2.5 space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {reasons.map(([reason, count]) => (
+              <span key={reason} className="chip">{labelMap[reason] ?? reason} · {count}</span>
+            ))}
+          </div>
+          <DetailList items={dropItems.slice(0, 30)} more={Math.max(0, notIn - Math.min(30, dropItems.length))} />
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <p className="text-xs mt-2.5" style={{ color: "var(--ap-warning)" }}>
+          另有 {warnings.length} 則收進來了，但要你看一下：{Array.from(new Set(warnings.map((w) => w.label))).slice(0, 3).join("、")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function UploadResult({ result }: { result: ResultEntry }) {
+  if (result.result) return <ImportSummary label={result.label ?? result.message} result={result.result} />;
+  return (
     <div
-      className="rounded-xl px-4 py-3 text-sm"
+      className="rounded-xl px-4 py-3 text-sm flex items-start gap-2.5"
       style={{
         background: result.ok ? "var(--ap-accent-bg)" : "var(--ap-danger-bg)",
         color: result.ok ? "var(--ap-accent-text)" : "var(--ap-danger)",
         border: `1px solid ${result.ok ? "var(--ap-accent)" : "var(--sj-danger-line)"}`,
       }}
     >
-      <div className="flex items-start gap-2.5">
-        <Icon name={result.ok ? "check_circle" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
-        <span className="flex-1">{result.message}</span>
-        {hasDetail && (
-          <button
-            onClick={() => setOpen((v) => !v)}
-            className="btn-link shrink-0 tabular-nums text-xs" >
-            {open ? "收合" : "看明細"}
-          </button>
-        )}
-      </div>
-
-      {hasDetail && open && (
-        <div className="mt-2.5 pl-[26px] space-y-2">
-          {/* 各理由計數 */}
-          <div className="flex flex-wrap gap-1.5">
-            {reasons.map(([reason, count]) => (
-              <span
-                key={reason}
-                className="chip text-xs px-2 py-0.5 rounded-full"
-                style={{ background: "rgba(0,0,0,.04)", color: "var(--ap-text-body)" }}
-              >
-                {(labelMap[reason] ?? reason)} · {count}
-              </span>
-            ))}
-          </div>
-          {/* 逐項明細（前 30 筆） */}
-          {detail!.details.length > 0 && (
-            <ul className="space-y-0.5 tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
-              {detail!.details.slice(0, 30).map((d, i) => (
-                <li key={i} className="truncate">
-                  · {d.name} — {d.label}{d.detail ? `（${d.detail}）` : ""}
-                </li>
-              ))}
-              {detail!.details.length > 30 && (
-                <li style={{ color: "var(--ap-text-3)" }}>⋯還有 {detail!.details.length - 30} 筆</li>
-              )}
-            </ul>
-          )}
-          {/* 已匯入但有示警（編碼可疑、大幅清洗、附件失敗） */}
-          {(detail!.warnings?.length ?? 0) > 0 && (
-            <div className="text-xs" style={{ color: "var(--ap-danger)" }}>
-              ⚠ {detail!.warnings.length} 筆已匯入但有示警（{detail!.warnings.slice(0, 3).map((w) => w.label).join("、")}）
-            </div>
-          )}
-        </div>
-      )}
+      <Icon name={result.ok ? "check_circle" : "error"} className="shrink-0" filled style={{ fontSize: 16, marginTop: 1 }} />
+      <span className="flex-1">{result.message}</span>
     </div>
   );
 }
@@ -190,7 +230,7 @@ export default function ImportPanel() {
   const [uploading, setUploading] = useState(false);
   // 資料夾匯入「只匯入文字」：略過圖片不打包、不 OCR。純文字 vault 是主要情境，預設開
   const [textOnly, setTextOnly] = useState(true);
-  const [results, setResults] = useState<{ ok: boolean; message: string; result?: ImportResult }[]>([]);
+  const [results, setResults] = useState<ResultEntry[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dirInputRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
@@ -223,7 +263,7 @@ export default function ImportPanel() {
   );
   const junkCount = doneNotes.filter((n) => n.status === "junk").length;
 
-  const addResult = (r: { ok: boolean; message: string; result?: ImportResult }) =>
+  const addResult = (r: ResultEntry) =>
     setResults((prev) => [r, ...prev]);
 
   // Single-file upload (PDF, image, text, etc.)
@@ -234,7 +274,7 @@ export default function ImportPanel() {
         const res = await api.uploads.file(file);
         const noteId = res?.note_id ?? res?.id;
         if (noteId) {
-          addResult({ ok: true, message: `✓ ${file.name} 已匯入，正在分析中` });
+          addResult({ ok: true, message: `${file.name} 種下了，正在分析` });
           addImportedIds([noteId]);
           qc.invalidateQueries({ queryKey: ["notes"] });
           qc.invalidateQueries({ queryKey: ["notes-stats"] });
@@ -258,14 +298,10 @@ export default function ImportPanel() {
       try {
         const res = await api.uploads.bulkImport(blob, uploadName ?? label);
         if (res && typeof res.total_found === "number") {
-          const parts = [`提交 ${res.total_found}`, `匯入 ${res.imported}`];
-          if (res.duplicates) parts.push(`重複 ${res.duplicates}`);
-          if (res.skipped) parts.push(`略過 ${res.skipped}`);
-          if (res.dropped) parts.push(`丟棄 ${res.dropped}`);
-          if (res.attachments_saved) parts.push(`附件 ${res.attachments_saved}`);
           addResult({
             ok: res.imported > 0 || res.duplicates > 0,
-            message: `${res.imported > 0 ? "✓" : "•"} ${label}：${parts.join("，")}`,
+            message: `${label}：新種下 ${res.imported}，重複略過 ${res.duplicates}，沒收進來 ${res.skipped + res.dropped}`,
+            label,
             result: res,
           });
           if (res.note_ids.length) addImportedIds(res.note_ids);
@@ -354,7 +390,7 @@ export default function ImportPanel() {
           accepted.push({ relPath, file });
         }
         if (skippedImages > 0) {
-          addResult({ ok: true, message: `• 只匯入文字模式：已略過 ${skippedImages} 個圖片檔` });
+          addResult({ ok: true, message: `只匯入文字：略過了 ${skippedImages} 個圖片檔` });
         }
         if (oversized.length) {
           addResult({

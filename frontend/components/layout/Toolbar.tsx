@@ -54,11 +54,12 @@ export function Toolbar({
 
       <div className="flex items-center gap-1 shrink-0">
         <SystemStatusLight />
+        {/* 淡綠：實心綠只留給每頁唯一的主動作，頂列這顆每頁都在，不搶頁面的主角 */}
         <button
           type="button"
           onClick={onCapture}
-          className="btn btn-ink"
-          title={`在收成頁的格子寫一則新筆記　${mod}+N`}
+          className="btn btn-accent-soft"
+          title={`寫一則新筆記　${mod}+N`}
         >
           <Icon name="add" size={16} />
           <span className="hidden mid:inline">新筆記</span>

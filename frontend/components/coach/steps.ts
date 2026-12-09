@@ -37,13 +37,13 @@ export const TOUR_STEPS: CoachStep[] = [
   },
   {
     id: "harvest", target: "nav.harvest",
-    title: "夠熟了，文章自己冒出來",
-    body: "不用按任何按鈕。寫好的文章放在「收成」，等你回來改。",
+    title: "夠熟了，就能長成文章",
+    body: "到「設定」打開自動長文章，主題夠熟我就自己動筆。寫好的放在「收成」。",
   },
   {
     id: "settings", target: "nav.settings",
     title: "開始吧",
-    body: "想重看教學或換 AI 引擎，都在「設定」。右上角的燈變色了，點它看我卡在哪。",
+    body: "重看教學、換 AI 引擎都在「設定」。右上角不是「一切正常」時，點它看我卡在哪。",
   },
 ];
 

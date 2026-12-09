@@ -145,20 +145,32 @@ const seg = (a: Pt, b: Pt, w: number) =>
   `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" stroke="currentColor" stroke-width="${w}" stroke-linecap="round"/>`;
 const ACCENT = 'style="fill:var(--ap-accent)"';
 
+/** 筍子的顏色讀 CSS 變數（app/styles/shell.css 的 --sj-mascot-*），深色主題跟著換；
+ *  後面的色碼是變數讀不到時的退路。SVG 屬性不吃 var()，所以一律寫成 style。 */
+const C = {
+  shell: "var(--sj-mascot-shell, #c8a368)",
+  tip: "var(--sj-mascot-tip, #7fae4a)",
+  line: "var(--sj-mascot-line, #8f6c3a)",
+  tipLine: "var(--sj-mascot-tip-line, #5f8a34)",
+  rim: "var(--sj-mascot-rim, #7a5a2e)",
+};
+const fill = (c: string) => `style="fill:${c}"`;
+const stroke = (c: string) => `style="stroke:${c}"`;
+
 /** 頭套：筍子。原點在脖子，臉的圓心在 (0,-46)。換 app 時只換這個函式的前半段。 */
 function headSVG(p: Pose): string {
   let s = "";
   const ex = p.lookX, ey = p.lookY;
   // 筍身（筍殼）
-  s += '<path d="M-45,-34 C-52,-74 -30,-118 4,-156 C32,-118 52,-74 45,-34 C41,-2 -41,-2 -45,-34 Z" fill="#c8a368"/>';
+  s += `<path d="M-45,-34 C-52,-74 -30,-118 4,-156 C32,-118 52,-74 45,-34 C41,-2 -41,-2 -45,-34 Z" ${fill(C.shell)}/>`;
   // 筍尖（綠）
-  s += '<path d="M-19,-122 C-10,-136 -3,-147 4,-156 C10,-147 16,-136 23,-122 C10,-130 -6,-130 -19,-122 Z" fill="#7fae4a"/>';
+  s += `<path d="M-19,-122 C-10,-136 -3,-147 4,-156 C10,-147 16,-136 23,-122 C10,-130 -6,-130 -19,-122 Z" ${fill(C.tip)}/>`;
   // 筍殼一片一片的交疊線
-  s += '<path d="M-44,-76 C-22,-88 6,-94 30,-110" fill="none" stroke="#8f6c3a" stroke-width="3.2" stroke-linecap="round"/>';
-  s += '<path d="M46,-66 C26,-82 4,-92 -26,-110" fill="none" stroke="#8f6c3a" stroke-width="3.2" stroke-linecap="round"/>';
-  s += '<path d="M-14,-128 C-4,-124 10,-124 19,-128" fill="none" stroke="#5f8a34" stroke-width="2.6" stroke-linecap="round"/>';
+  s += `<path d="M-44,-76 C-22,-88 6,-94 30,-110" fill="none" ${stroke(C.line)} stroke-width="3.2" stroke-linecap="round"/>`;
+  s += `<path d="M46,-66 C26,-82 4,-92 -26,-110" fill="none" ${stroke(C.line)} stroke-width="3.2" stroke-linecap="round"/>`;
+  s += `<path d="M-14,-128 C-4,-124 10,-124 19,-128" fill="none" ${stroke(C.tipLine)} stroke-width="2.6" stroke-linecap="round"/>`;
   // 臉
-  s += '<circle cx="0" cy="-46" r="33" fill="#7a5a2e"/>';
+  s += `<circle cx="0" cy="-46" r="33" ${fill(C.rim)}/>`;
   s += `<circle cx="0" cy="-46" r="30" fill="#fbfaf7" stroke="${FACE_INK}" stroke-width="3"/>`;
   for (let i = 0; i < 2; i++) {
     const sx = i ? 1 : -1;
@@ -226,10 +238,10 @@ export function renderChar(p: Pose): string {
   }
   s += "</g>";
   if (p.spark > 0.5) {
-    const sp: [number, number, string][] = [[66, 60, "#e9b93a"], [254, 84, "#7fae4a"], [58, 170, "#c8a368"], [262, 190, "#e9b93a"], [84, -8, "#7fae4a"], [238, -14, "#c8a368"]];
+    const sp: [number, number, string][] = [[66, 60, "#e9b93a"], [254, 84, C.tip], [58, 170, C.shell], [262, 190, "#e9b93a"], [84, -8, C.tip], [238, -14, C.shell]];
     sp.forEach(([x, y, color], i) => {
       const a = 0.5 + 0.5 * Math.sin(p.t * 6 + i * 1.7), r = 4 + 7 * a, q = r * 0.28;
-      s += `<path transform="translate(${x},${y}) rotate(${f(p.t * 60 + i * 30)})" d="M0,${f(-r)} L${f(q)},${f(-q)} L${f(r)},0 L${f(q)},${f(q)} L0,${f(r)} L${f(-q)},${f(q)} L${f(-r)},0 L${f(-q)},${f(-q)} Z" fill="${color}" opacity="${f(0.35 + 0.65 * a)}"/>`;
+      s += `<path transform="translate(${x},${y}) rotate(${f(p.t * 60 + i * 30)})" d="M0,${f(-r)} L${f(q)},${f(-q)} L${f(r)},0 L${f(q)},${f(q)} L0,${f(r)} L${f(-q)},${f(q)} L${f(-r)},0 L${f(-q)},${f(-q)} Z" ${fill(color)} opacity="${f(0.35 + 0.65 * a)}"/>`;
     });
   }
   return s;

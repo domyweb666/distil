@@ -250,7 +250,7 @@ export default function IntegrationsPage() {
       )}
 
       {error && (
-        <div className="text-sm" style={{ color: "var(--ap-danger)" }}>無法連接後端：{(error as Error).message}</div>
+        <div className="text-sm" style={{ color: "var(--ap-danger)" }}>連不上筍記的背景程式：{(error as Error).message}</div>
       )}
 
       {integrations && (
@@ -262,7 +262,7 @@ export default function IntegrationsPage() {
       )}
 
       <p className="mt-8 text-sm" style={{ color: "var(--ap-text-2)" }}>
-        整合服務的 token 以明文儲存在本機資料庫，不會上傳至任何第三方服務。
+        整合服務的金鑰沒有加密，存在這台電腦上，不會上傳到任何第三方服務。
       </p>
     </div>
   );

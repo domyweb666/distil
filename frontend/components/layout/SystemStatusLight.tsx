@@ -5,7 +5,11 @@ import { API_PUBLIC_BASE } from "@/lib/api";
 import { useEscape } from "@/lib/escapeStack";
 import { Mascot } from "@/components/mascot/Mascot";
 
-/** 工具列右邊的系統狀態燈：綠=正常消化中、黃=有東西暫停了（可一鍵恢復）、紅=後端沒回應。 */
+/**
+ * 工具列右邊的系統狀態：帶字的膠囊（12/09 改版：原本 8px 沒標籤的點看不出在講什麼）。
+ * 綠＝一切正常（還在分析就寫「分析中 N」）、黃＝有東西暫停了（可一鍵恢復）、紅＝背景程式沒回應。
+ * 點了展開說明面板，行為跟以前一樣。
+ */
 
 type StatusReason = { code: string; message: string; recoverable: boolean };
 type SystemStatus = {
@@ -26,10 +30,18 @@ const DOT_COLOR: Record<LightLevel, string> = {
 };
 
 const LEVEL_LABEL: Record<LightLevel, string> = {
-  ok: "系統正常",
-  warn: "部分處理暫停中",
-  down: "後端沒有回應",
+  ok: "一切正常",
+  warn: "有些處理暫停了",
+  down: "背景程式沒有回應",
   loading: "檢查中⋯",
+};
+
+/** 膠囊上的短字 */
+const PILL_LABEL: Record<LightLevel, string> = {
+  ok: "一切正常",
+  warn: "暫停中",
+  down: "出問題了",
+  loading: "檢查中",
 };
 
 export function SystemStatusLight() {
@@ -93,26 +105,26 @@ export function SystemStatusLight() {
 
   const hasRecoverable = status?.reasons.some((r) => r.recoverable) ?? false;
   const q = status?.queue;
+  const busy = q ? q.pending + q.processing + q.linking_pending : 0;
+  const pill = level === "ok" && busy > 0 ? `分析中 ${busy.toLocaleString()}` : PILL_LABEL[level];
+  const tip = level === "ok" && busy > 0 ? `還有 ${busy.toLocaleString()} 則筆記在分析` : LEVEL_LABEL[level];
 
   return (
     <div className="relative" ref={panelRef}>
       <button
-        title={LEVEL_LABEL[level]}
-        aria-label={`系統狀態：${LEVEL_LABEL[level]}`}
+        type="button"
+        title={tip}
+        aria-label={`系統狀態：${tip}`}
         onClick={() => { setOpen((v) => !v); refresh(); }}
         aria-expanded={open}
-        className="btn-icon"
+        className="status-pill"
+        data-level={level === "ok" && busy > 0 ? "busy" : level}
       >
         <span
-          className={level === "warn" || level === "down" ? "animate-pulse" : ""}
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            background: DOT_COLOR[level],
-            boxShadow: `0 0 0 3px color-mix(in srgb, ${DOT_COLOR[level]} 20%, transparent)`,
-          }}
+          className={`status-pill-dot${level === "warn" || level === "down" ? " animate-pulse" : ""}`}
+          style={{ background: DOT_COLOR[level] }}
         />
+        <span className="status-pill-label tabular-nums">{pill}</span>
       </button>
 
       {open && (
@@ -134,7 +146,7 @@ export function SystemStatusLight() {
 
           {level === "down" && (
             <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
-              連不上後端 API。請確認 start-ai-note.bat 有跑起來；筆記資料都在資料庫裡，不會因此不見。
+              筍記的背景程式沒有回應。把筍記關掉重開通常就好了；筆記都存在這台電腦裡，不會因此不見。
             </p>
           )}
 
@@ -161,9 +173,9 @@ export function SystemStatusLight() {
           {level === "ok" && q && (
             <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-body)" }}>
               {q.pending + q.processing + q.linking_pending > 0
-                ? `佇列消化中：待分析 ${q.pending}、分析中 ${q.processing}、待連結 ${q.linking_pending}`
-                : `佇列已清空，${q.ready} 篇筆記完成`}
-              {q.error > 0 ? `；${q.error} 篇失敗（筆記頁可批量重試）` : ""}
+                ? `還在處理：等分析 ${q.pending}、分析中 ${q.processing}、等著接上其他筆記 ${q.linking_pending}`
+                : `都處理完了，${q.ready.toLocaleString()} 則筆記分析好了`}
+              {q.error > 0 ? `。${q.error} 則沒分析成功，到「種下」可以一次重試` : ""}
             </p>
           )}
         </div>

@@ -13,7 +13,8 @@ import type { CoachStep } from "./steps";
  *
  * 洞是一個 fixed 的方塊，用超大的 box-shadow 當遮罩——位置與大小走 CSS transition，
  * 換步驟時洞是滑過去的。外層蓋滿整個視窗攔下所有點擊，洞裡的元件也點不到。
- * 目標座標每一幀重讀，捲動、縮放視窗、側欄收合都會跟上。
+ * 目標座標在捲動、縮放視窗、目標或整頁大小改變時重量（一幀最多一次），另有慢速保底輪詢；
+ * 只有換步驟那一下用滑的，其餘時候洞直接貼著目標。
  */
 
 /** 所有數值集中在這裡 */
@@ -34,6 +35,10 @@ const STYLE = {
   /** 目標沒出現就跳下一步；剛切頁的那一步多等一下（頁面要載入） */
   waitMs: 600,
   waitAfterRouteMs: 5000,
+  /** 換步驟後洞滑過去的時間；過了就直接貼著目標，不再走動畫 */
+  slideMs: 500,
+  /** 保底重量的間隔：目標被推動但大小沒變時，ResizeObserver 不會通知 */
+  pollMs: 250,
 };
 const PUNCTUATION = "，。、！？；：,.!?;:";
 
@@ -134,20 +139,43 @@ export function CoachOverlay({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id]);
 
-  // 每一幀重讀目標座標；等太久沒出現就回報
+  // 換步驟後的一小段時間洞用滑的過去；之後捲動、縮放、版面變動都直接貼上目標，
+  // 不再拖著 0.45 秒的彈簧動畫追（實機看到的「框沒對準」就是追不上的那段）
+  const [sliding, setSliding] = useState(true);
   useEffect(() => {
-    let raf = 0, scrolled = false, reported = false;
+    setSliding(true);
+    const t = setTimeout(() => setSliding(false), STYLE.slideMs);
+    return () => clearTimeout(t);
+  }, [step.id]);
+
+  // 量目標座標：ResizeObserver（目標與整頁）＋捲動（capture 階段，抓得到任何一層捲動容器）＋視窗縮放，
+  // 全部經 requestAnimationFrame 節流成一幀最多量一次。目標還沒出現時慢慢輪詢，等太久就回報。
+  useEffect(() => {
+    let raf = 0, scrolled = false, reported = false, disposed = false;
+    let observed: HTMLElement | null = null;
     const started = performance.now();
     const limit = needsRoute ? STYLE.waitAfterRouteMs : STYLE.waitMs;
-    const tick = () => {
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => schedule()) : null;
+    ro?.observe(document.documentElement);
+
+    function measure() {
+      raf = 0;
+      if (disposed) return;
       const vw = window.innerWidth, vh = window.innerHeight;
       setViewport((v) => (v.w === vw && v.h === vh ? v : { w: vw, h: vh }));
       const el = document.querySelector<HTMLElement>(`[data-coach="${step.target}"]`);
+      if (el !== observed) {
+        if (observed) ro?.unobserve(observed);
+        if (el) ro?.observe(el);
+        observed = el;
+      }
       const b = el?.getBoundingClientRect();
       if (el && b && b.width > 0 && b.height > 0) {
         if (!scrolled && (b.top < 0 || b.bottom > vh)) {
           scrolled = true;
           el.scrollIntoView({ block: "center", behavior: "auto" });
+          schedule();  // 捲完再量一次
+          return;
         }
         const next = { x: b.left, y: b.top, w: b.width, h: b.height };
         setRect((prev) => (sameRect(prev, next) ? prev : next));
@@ -156,13 +184,26 @@ export function CoachOverlay({
         if (!reported && performance.now() - started > limit) {
           reported = true;
           missing.current();
-          return;
         }
       }
-      raf = requestAnimationFrame(tick);
+    }
+    function schedule() {
+      if (!raf && !disposed) raf = requestAnimationFrame(measure);
+    }
+
+    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("resize", schedule);
+    // 保底：目標還沒掛上、或只是位置被別的東西推動（大小沒變，ResizeObserver 不會叫）
+    const poll = window.setInterval(schedule, STYLE.pollMs);
+    schedule();
+    return () => {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      window.clearInterval(poll);
+      window.removeEventListener("scroll", schedule, { capture: true });
+      window.removeEventListener("resize", schedule);
+      ro?.disconnect();
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id, step.target]);
 
@@ -219,7 +260,7 @@ export function CoachOverlay({
   const card = placeCard(hole, cardH, vw, vh);
   const dark = typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark";
   const mask = `rgba(0, 0, 0, ${dark ? STYLE.maskDark : STYLE.maskLight})`;
-  const move = reduce ? "none" : `left ${STYLE.move}, top ${STYLE.move}, width ${STYLE.move}, height ${STYLE.move}`;
+  const move = reduce || !sliding ? "none" : `left ${STYLE.move}, top ${STYLE.move}, width ${STYLE.move}, height ${STYLE.move}`;
 
   const action: MascotAction = total > 1 && index === 0 ? "wave" : total > 1 && index === total - 1 ? "bow" : "point";
   const visible = entered && !closing;
@@ -284,7 +325,7 @@ export function CoachOverlay({
           maxHeight: "40vh", display: "flex", flexDirection: "column",
           background: "var(--ap-surface)", color: "var(--ap-text)",
           borderRadius: 20, boxShadow: "var(--ap-shadow-modal)", padding: 16,
-          transition: reduce ? "none" : `left ${STYLE.move}, top ${STYLE.move}`,
+          transition: reduce || !sliding ? "none" : `left ${STYLE.move}, top ${STYLE.move}`,
         }}
       >
         {/* 報讀器一次讀完：第幾步、標題、全文；畫面上逐字出現的那份不重讀 */}
@@ -301,7 +342,7 @@ export function CoachOverlay({
           <Mascot action={action} dir={POINT_AT[card.side]} size={92} />
           <div className="flex-1 min-w-0 flex flex-col gap-1.5" style={{ overflowY: "auto" }}>
             {total > 1 && (
-              <div className="flex items-center" style={{ gap: 4, height: 8 }}>
+              <div className="flex items-center" style={{ gap: 4, height: 14 }}>
                 {Array.from({ length: total }).map((_, i) => (
                   <span
                     key={i}
@@ -312,6 +353,7 @@ export function CoachOverlay({
                     }}
                   />
                 ))}
+                <span className="coach-step-count">{index + 1} / {total}</span>
               </div>
             )}
             <div className="text-base font-semibold" style={{ color: "var(--ap-text)" }}>{step.title}</div>

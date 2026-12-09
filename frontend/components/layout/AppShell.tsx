@@ -79,13 +79,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     rememberPath(window.location.pathname + window.location.search);
   }, [pathname]);
 
-  // 新筆記（Ctrl+N、工具列最右那顆）：已經在收成頁就叫格子把游標收回去；
-  // 在別頁就切過去，格子掛上時自己聚焦（不用計時器賽跑）
+  // 新筆記（Ctrl+N、工具列最右那顆）：這頁有捕捉框（種下、收成）就直接把游標放進去；
+  // 別頁跳到種下頁，帶 ?focus=capture 讓種下頁掛好後自己聚焦（不用計時器賽跑）
   const capture = useCallback(() => {
-    if (window.location.pathname === "/harvest" || window.location.pathname === "/") {
-      window.dispatchEvent(new CustomEvent("sunji:capture"));
+    const p = window.location.pathname;
+    if (p === "/notes" || p === "/harvest" || p === "/") {
+      const el = document.querySelector<HTMLElement>("[data-capture-input]");
+      if (el) el.focus();
+      else window.dispatchEvent(new CustomEvent("sunji:capture"));  // 捕捉框還沒加屬性時的退路
     } else {
-      router.push("/harvest");
+      router.push("/notes?focus=capture");
     }
   }, [router]);
 

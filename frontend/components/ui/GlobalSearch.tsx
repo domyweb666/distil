@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Dialog } from "@/components/ui/Dialog";
+import { useCoach } from "@/components/coach/CoachProvider";
 
 // 真的最近搜尋（localStorage），取代原本寫死的假資料
 const RECENT_KEY = "distil-recent-searches";
@@ -27,11 +28,33 @@ function saveRecent(q: string) {
   } catch { /* storage 不可用就算了 */ }
 }
 
-const QUICK_ACTIONS: { label: string; icon: IconName; href: string; accent?: boolean }[] = [
+type QuickAction = { label: string; icon: IconName; href?: string; tour?: boolean; accent?: boolean };
+
+// 空的時候列出來的快速動作：側欄沒有的頁面也從這裡找得到（12/09 改版 #5）
+const QUICK_ACTIONS: QuickAction[] = [
+  { label: "用 AI 找我的筆記", icon: "auto_awesome", href: "/chat", accent: true },
+  { label: "出個題目寫一篇", icon: "edit_square", href: "/write" },
+  { label: "編成一本書", icon: "menu_book", href: "/books" },
+  { label: "寫作風格", icon: "brush", href: "/writing-styles" },
   { label: "瀏覽所有筆記", icon: "inventory_2", href: "/notes" },
-  { label: "用 AI 搜尋我的筆記", icon: "auto_awesome", href: "/chat", accent: true },
+  { label: "匯入筆記", icon: "download", href: "/import" },
   { label: "查看知識缺漏", icon: "target", href: "/discoveries?tab=gap" },
+  { label: "重看導覽", icon: "school", tour: true },
 ];
+
+// 文章狀態：後端給英文代碼，畫面上翻成中文
+const DRAFT_STATUS_LABEL: Record<string, string> = {
+  pending: "排隊中",
+  generating: "寫作中",
+  generated: "剛長好",
+  user_editing: "改過",
+  published: "已發布",
+  archived: "已封存",
+  ready: "寫好了",
+  error: "沒寫成",
+  draft: "草稿",
+};
+const draftStatusLabel = (s?: string | null) => (s ? DRAFT_STATUS_LABEL[s] ?? s : "");
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
@@ -53,6 +76,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const { startTour } = useCoach();
   // ↑↓ 移動的是哪一筆結果（審查 #31）；Enter 開這一筆
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -110,6 +134,12 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     [q, go]
   );
 
+  // 快速動作：跳頁，或「重看導覽」直接開始引導
+  const runQuick = (a: QuickAction) => {
+    if (a.tour) { close(); startTour(); return; }
+    if (a.href) go(a.href);
+  };
+
   if (!open) return null;
 
   const query = q.trim().toLowerCase();
@@ -126,29 +156,38 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     ? []
     : (draftsData ?? [])
         .filter((d) =>
-          ((d.title ?? "") + " " + (d.status ?? "")).toLowerCase().includes(query)
+          ((d.title ?? "") + " " + draftStatusLabel(d.status)).toLowerCase().includes(query)
         )
         .slice(0, 4);
   const total = notes.length + drafts.length;
-  // 結果依畫面順序排成一條，↑↓ 在這條上走
-  const hrefs = [
-    ...notes.map((n) => `/notes?id=${n.id}`),
-    ...drafts.map((d) => `/drafts#${d.id}`),
-  ];
-  const active = Math.min(activeIdx, Math.max(0, hrefs.length - 1));
+  // 交給問問去找：帶 ?q= 進去，問題已經填好
+  const aiHref = `/chat?q=${encodeURIComponent(q.trim())}`;
+  // 畫面上能用 ↑↓ 走到的每一列，依畫面順序排成一條；Enter 執行目前那一列
+  const runs: (() => void)[] = !query
+    ? QUICK_ACTIONS.map((a) => () => runQuick(a))
+    : [
+        ...notes.map((n) => () => goResult(`/notes?id=${n.id}`)),
+        ...drafts.map((d) => () => goResult(`/drafts#${d.id}`)),
+        () => goResult(aiHref),
+      ];
+  const aiIdx = notes.length + drafts.length;
+  const active = Math.min(activeIdx, Math.max(0, runs.length - 1));
 
   const onInputKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing || hrefs.length === 0) return;
+    if (e.nativeEvent.isComposing || runs.length === 0) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const next = (active + (e.key === "ArrowDown" ? 1 : -1) + hrefs.length) % hrefs.length;
+      const next = (active + (e.key === "ArrowDown" ? 1 : -1) + runs.length) % runs.length;
       setActiveIdx(next);
       listRef.current?.querySelector(`#gs-opt-${next}`)?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") {
       e.preventDefault();
-      goResult(hrefs[active]);
+      runs[active]();
     }
   };
+
+  const optStyle = (i: number): React.CSSProperties | undefined =>
+    i === active ? { background: "var(--ap-fill)" } : undefined;
 
   return (
     <Dialog
@@ -169,86 +208,70 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             onChange={(e) => { setQ(e.target.value); setActiveIdx(0); }}
             onKeyDown={onInputKey}
             role="combobox"
-            aria-expanded={total > 0}
+            aria-expanded={runs.length > 0}
             aria-controls="gs-results"
-            aria-activedescendant={total > 0 ? `gs-opt-${active}` : undefined}
-            aria-label="搜尋筆記或文章"
-            placeholder="輸入名稱，快速開啟筆記或文章⋯"
+            aria-activedescendant={runs.length > 0 ? `gs-opt-${active}` : undefined}
+            aria-label="搜尋筆記或文章，或選一個動作"
+            placeholder="找筆記、文章，或選一個動作⋯"
             className="flex-1 bg-transparent text-lg"
           />
-          <Kbd>ESC</Kbd>
+          <Kbd>Esc</Kbd>
         </div>
 
-        <div className="flex-1 overflow-y-auto" ref={listRef} id="gs-results" role={query ? "listbox" : undefined}>
-          {/* Empty state / quick actions */}
+        <div className="flex-1 overflow-y-auto" ref={listRef} id="gs-results" role="listbox">
+          {/* 空的時候：最近搜尋＋快速動作 */}
           {!query && (
-            <div className="p-5">
+            <div className="p-3">
               {recent.length > 0 && (
                 <>
-                  <div
-                    className="tabular-nums text-xs mb-3"
-                    style={{ color: "var(--ap-text-2)" }}
-                  >
-                    最近搜尋
-                  </div>
-                  <div className="space-y-1">
+                  <div className="gs-group-label">最近搜尋</div>
+                  <div className="mb-2">
                     {recent.map((s) => (
                       <button
                         key={s}
-                        onClick={() => setQ(s)}
+                        onClick={() => { setQ(s); setActiveIdx(0); }}
+                        tabIndex={-1}
                         className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5"
                       >
-                        <Icon name="history" style={{ fontSize: 15, color: "var(--ap-text-3)" }} />
+                        <Icon name="history" size={15} style={{ color: "var(--ap-text-3)" }} />
                         <span className="text-sm">{s}</span>
                       </button>
                     ))}
                   </div>
                 </>
               )}
-              <div
-                className={"tabular-nums text-xs mb-3" + (recent.length > 0 ? " mt-5" : "")}
-                style={{ color: "var(--ap-text-2)" }}
-              >
-                快速動作
-              </div>
-              <div className="space-y-1">
-                {QUICK_ACTIONS.map(({ label, icon, href, accent }) => (
-                  <button
-                    key={href}
-                    onClick={() => go(href)}
-                    className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5 text-sm"
-                  >
-                    <Icon name={icon} className={"" + (accent ? "" : "")} filled
-                      style={{ fontSize: 15, color: accent ? "var(--ap-accent-text)" : "var(--ap-text-2)" }} />
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <div className="gs-group-label">快速動作</div>
+              {QUICK_ACTIONS.map((a, i) => (
+                <button
+                  key={a.label}
+                  id={`gs-opt-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  tabIndex={-1}
+                  onClick={() => runQuick(a)}
+                  onMouseMove={() => setActiveIdx(i)}
+                  className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2.5 text-sm"
+                  style={optStyle(i)}
+                >
+                  <Icon name={a.icon} size={15}
+                    style={{ color: a.accent ? "var(--ap-accent-text)" : "var(--ap-text-2)" }} />
+                  {a.label}
+                </button>
+              ))}
             </div>
           )}
 
-          {/* No results */}
+          {/* 找不到 */}
           {query && total === 0 && (
-            <div className="p-10 text-center">
-              <div className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
-                沒有找到「{q}」的結果
-              </div>
-              <button onClick={() => go("/chat")} className="btn btn-ink mt-2 mx-auto">
-                <Icon name="auto_awesome" filled style={{ fontSize: 15 }} />
-                請 AI 幫我找
-              </button>
+            <div className="px-5 pt-6 pb-2 text-center text-sm" style={{ color: "var(--ap-text-2)" }}>
+              沒有標題或摘要裡有「{q.trim()}」的筆記或文章
             </div>
           )}
 
-          {/* Notes results */}
+          {/* 筆記 */}
           {notes.length > 0 && (
             <div className="p-3">
-              <div
-                className="tabular-nums text-xs px-2 mb-1.5"
-                style={{ color: "var(--ap-text-2)" }}
-              >
-                筆記 · {notes.length}
-              </div>
+              <div className="gs-group-label">筆記 · {notes.length}</div>
               {notes.map((n, i) => (
                 <button
                   key={n.id}
@@ -259,10 +282,10 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   onClick={() => goResult(`/notes?id=${n.id}`)}
                   onMouseMove={() => setActiveIdx(i)}
                   className="w-full text-left px-3 py-2.5 rounded-lg block"
-                  style={{ background: i === active ? "var(--ap-fill)" : undefined }}
+                  style={optStyle(i)}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-medium text-base truncate">{n.title ?? "(無標題)"}</span>
+                    <span className="font-medium text-base truncate">{n.title ?? "（無標題）"}</span>
                   </div>
                   <div className="text-sm truncate" style={{ color: "var(--ap-text-2)" }}>{n.summary ?? ""}</div>
                 </button>
@@ -270,15 +293,10 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             </div>
           )}
 
-          {/* Draft results */}
+          {/* 文章 */}
           {drafts.length > 0 && (
             <div className="p-3 hairline-t">
-              <div
-                className="tabular-nums text-xs px-2 mb-1.5"
-                style={{ color: "var(--ap-text-2)" }}
-              >
-                文章 · {drafts.length}
-              </div>
+              <div className="gs-group-label">文章 · {drafts.length}</div>
               {drafts.map((d, j) => {
                 const i = notes.length + j;
                 return (
@@ -291,30 +309,46 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                   onClick={() => goResult(`/drafts#${d.id}`)}
                   onMouseMove={() => setActiveIdx(i)}
                   className="w-full text-left px-3 py-2.5 rounded-lg block"
-                  style={{ background: i === active ? "var(--ap-fill)" : undefined }}
+                  style={optStyle(i)}
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <Icon name="auto_stories" style={{ fontSize: 14, color: "var(--ap-text-3)" }} />
-                    <span className="font-medium text-base truncate">{d.title ?? "(無標題)"}</span>
-                    <span className="chip ml-auto shrink-0">{d.status}</span>
+                    <Icon name="auto_stories" size={14} style={{ color: "var(--ap-text-3)" }} />
+                    <span className="font-medium text-base truncate">{d.title ?? "（無標題）"}</span>
+                    {d.status && <span className="chip ml-auto shrink-0">{draftStatusLabel(d.status)}</span>}
                   </div>
                 </button>
                 );
               })}
             </div>
           )}
+
+          {/* 永遠在最後一列：交給問問用意思找 */}
+          {query && (
+            <div className={"p-3" + (total > 0 ? " hairline-t" : "")}>
+              <button
+                id={`gs-opt-${aiIdx}`}
+                role="option"
+                aria-selected={aiIdx === active}
+                tabIndex={-1}
+                onClick={() => goResult(aiHref)}
+                onMouseMove={() => setActiveIdx(aiIdx)}
+                className="w-full text-left px-3 py-2.5 rounded-lg flex items-center gap-2.5 text-sm"
+                style={optStyle(aiIdx)}
+              >
+                <Icon name="auto_awesome" size={15} style={{ color: "var(--ap-accent-text)" }} />
+                <span className="min-w-0 truncate">用 AI 找「{q.trim()}」</span>
+                <span className="ml-auto shrink-0 text-xs" style={{ color: "var(--ap-text-2)" }}>到問問</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Footer hints */}
-        <div
-          className="px-4 py-2.5 hairline-t flex items-center gap-3 tabular-nums text-xs"
-          style={{ color: "var(--ap-text-2)" }}
-        >
-          <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 選擇</span>
-          <span className="flex items-center gap-1"><Kbd>Enter</Kbd> 開啟</span>
-          <span className="flex items-center gap-1"><Kbd>ESC</Kbd> 關閉</span>
-          <div className="flex-1" />
-          <span>{mod}+K 喚出搜尋</span>
+        {/* 按鍵提示 */}
+        <div className="gs-hints hairline-t">
+          <span><Kbd>↑↓</Kbd> 選擇</span>
+          <span><Kbd>Enter</Kbd> 開啟</span>
+          <span><Kbd>Esc</Kbd> 關閉</span>
+          <span className="ml-auto">{mod}+K 隨時叫出來</span>
         </div>
     </Dialog>
   );

@@ -8,6 +8,7 @@ import { useCoach } from "@/components/coach/CoachProvider";
 import { api } from "@/lib/api";
 import { ask } from "@/lib/confirm";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
+import { AutoGenerationCard, AUTO_GEN_ANCHOR } from "./AutoGeneration";
 
 /* ─── Design system ─────────────────────────────────────────── */
 // 色調三選一，預設跟系統（Windows 設定 → 個人化 → 色彩）；存在後端 config.json 的 ui_theme
@@ -97,10 +98,12 @@ function isLikelyDeprecatedAnthropicModel(id: string): boolean {
 
 /* ─── Section wrapper ───────────────────────────────────────── */
 /** 左邊導覽的項目。title 要跟下面每個 <SettingSection title> 一字不差（錨點用它） */
-const SECTIONS: { title: string; icon: IconName }[] = [
+const SECTIONS: { title: string; icon: IconName; anchor?: string }[] = [
   { title: "開始使用", icon: "school" },
   { title: "色調", icon: "brush" },
   { title: "API 金鑰", icon: "key" },
+  // 種下頁「到設定調整」連到 /settings#auto-generation，錨點要固定不能跟著排序變
+  { title: "文章生成", icon: "auto_awesome", anchor: AUTO_GEN_ANCHOR },
   { title: "文章長度", icon: "article" },
   { title: "寫作風格", icon: "edit_note" },
   { title: "匯入資料", icon: "download" },
@@ -109,7 +112,10 @@ const SECTIONS: { title: string; icon: IconName }[] = [
   { title: "關於", icon: "info" },
   { title: "聯絡作者", icon: "chat" },
 ];
-const sectionId = (title: string) => `set-${SECTIONS.findIndex((x) => x.title === title)}`;
+const sectionId = (title: string) => {
+  const i = SECTIONS.findIndex((x) => x.title === title);
+  return SECTIONS[i]?.anchor ?? `set-${i}`;
+};
 
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -266,8 +272,8 @@ function ClipperCard() {
             </button>
           </div>
           <div className="text-xs mt-3" style={{ color: "var(--ap-text-2)" }}>
-            載入後在任何網頁選一段文字 → 右鍵「存到筍記」。第一次會自動把後端設成
-            <code className="tabular-nums mx-1">http://127.0.0.1:8000</code>，要改點外掛圖示。
+            載入後在任何網頁選一段文字 → 右鍵「存到筍記」。第一次會自動連到這台電腦上的筍記
+            <code className="tabular-nums mx-1">http://127.0.0.1:8000</code>，要改就點外掛圖示。
           </div>
         </div>
       )}
@@ -425,6 +431,14 @@ export default function SettingsPage() {
   const [detectResult, setDetectResult] = useState<{ ok: boolean; msg: string; models: string[] } | null>(null);
   const [npmCopied, setNpmCopied] = useState(false);
 
+  /* 從別頁帶 #錨點 進來（例如種下頁「到設定調整」）：等版面站穩再捲到那一節 */
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id) return;
+    const t = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 120);
+    return () => window.clearTimeout(t);
+  }, []);
+
   /* Load design prefs：先用快取讓格子不跳，再以後端為準 */
   useEffect(() => {
     setTheme(readCachedTheme());
@@ -467,9 +481,9 @@ export default function SettingsPage() {
       })
       .catch((e: unknown) => {
         if (e instanceof Error && e.name === "AbortError") {
-          setFetchError(`連線逾時（${FETCH_TIMEOUT_MS / 1000} 秒）：請確認後端已啟動。`);
+          setFetchError(`連線逾時（${FETCH_TIMEOUT_MS / 1000} 秒）：筍記的背景程式可能還沒醒，等一下再重新整理。`);
         } else {
-          setFetchError(e instanceof Error ? e.message : "無法連接到後端");
+          setFetchError(e instanceof Error ? e.message : "連不上筍記的背景程式");
         }
       });
   }, []);
@@ -478,7 +492,7 @@ export default function SettingsPage() {
     setTheme(t);
     applyTheme(t);  // 立刻換，不用按儲存
     setThemeError("");
-    api.settings.setTheme(t).catch(() => setThemeError("色調這次沒存到後端，下次打開可能跳回舊的。"));
+    api.settings.setTheme(t).catch(() => setThemeError("色調這次沒存起來，下次打開可能跳回舊的。"));
   };
 
   // 這頁要送出的欄位，跟 save() 的 body 是同一份
@@ -568,7 +582,7 @@ export default function SettingsPage() {
       const aborted = e instanceof Error && e.name === "AbortError";
       setSaveError(
         aborted
-          ? `儲存逾時（${FETCH_TIMEOUT_MS / 1000} 秒）未收到後端回應。`
+          ? `儲存逾時（${FETCH_TIMEOUT_MS / 1000} 秒）沒有收到回應。`
           : e instanceof Error ? e.message : "儲存失敗"
       );
     } finally {
@@ -635,7 +649,7 @@ export default function SettingsPage() {
       const aborted = e instanceof Error && e.name === "AbortError";
       setTestResult({
         ok: false,
-        msg: aborted ? "測試逾時（40 秒無回應）：請確認後端已啟動、且 AI 已設定完成。" : e instanceof Error ? e.message : "測試失敗",
+        msg: aborted ? "測試逾時（40 秒沒有回應）：確認 AI 引擎已經設定好，再試一次。" : e instanceof Error ? e.message : "測試失敗",
       });
     } finally {
       window.clearTimeout(t);
@@ -697,7 +711,7 @@ export default function SettingsPage() {
       const aborted = e instanceof Error && e.name === "AbortError";
       setDetectResult({
         ok: false,
-        msg: aborted ? "偵測逾時（40 秒無回應）：請確認後端已啟動、端點在線。" : e instanceof Error ? e.message : "偵測失敗",
+        msg: aborted ? "偵測逾時（40 秒沒有回應）：確認端點網址連得上，再試一次。" : e instanceof Error ? e.message : "偵測失敗",
         models: [],
       });
     } finally {
@@ -997,7 +1011,7 @@ export default function SettingsPage() {
 
             {aiMode !== "api" && (
               <p className="mt-2.5 text-xs" style={{ color: "var(--ap-text-2)" }}>
-                測到失敗？先確認 CLI 已登入；如果剛安裝完，請把筍記關掉重開，讓後端重新讀取 PATH。
+                測試失敗？先確認終端機裡已經登入；剛裝好的話，把筍記關掉重開一次。
               </p>
             )}
           </div>
@@ -1036,11 +1050,9 @@ export default function SettingsPage() {
         {hasDeprecated && (
           <div className="paper rounded-xl px-4 py-3 mb-5 text-sm"
             style={{ background: "var(--ap-danger-bg)", border: "1px solid var(--sj-danger-line)", color: "var(--ap-danger)" }}>
-            <p className="font-semibold mb-1">偵測到可能已下架的模型 ID</p>
+            <p className="font-semibold mb-1">有個模型可能已經停用了</p>
             <p>
-              若筆記大量顯示「分析失敗」且錯誤為 404，請編輯設定檔{" "}
-              <code className="px-1 rounded" style={{ background: "var(--ap-fill)" }}>%USERPROFILE%\.ainote\config.json</code>{" "}
-              將 <code className="px-1 rounded" style={{ background: "var(--ap-fill)" }}>analyzer_model</code> 改為 Anthropic 主控台目前提供的模型名稱後重啟後端。
+              如果很多筆記顯示「分析失敗」，把筍記關掉重開，會自動換成目前能用的模型。還是不行的話，到下面「聯絡作者」跟我說。
             </p>
           </div>
         )}
@@ -1051,15 +1063,15 @@ export default function SettingsPage() {
             API 費用說明
           </div>
           <ul className="space-y-2" style={{ color: "var(--ap-text-body)" }}>
-            <li><strong style={{ color: "var(--ap-text)" }}>Stage 1（每筆筆記）</strong>：建立或重新分析時呼叫目前選擇的 AI 產生標題、摘要與標籤。</li>
-            <li><strong style={{ color: "var(--ap-text)" }}>Stage 2 連結（每筆完成）</strong>：向量化後驗證候選筆記；提高相似度門檻或降低 N 可以省額度。</li>
-            <li><strong style={{ color: "var(--ap-text)" }}>長篇文章</strong>：合併多篇筆記後交給目前選擇的 AI 生成。</li>
+            <li><strong style={{ color: "var(--ap-text)" }}>筆記分析（每則一次）</strong>：種下或重新分析時，請 AI 下標題、寫摘要、貼標籤。</li>
+            <li><strong style={{ color: "var(--ap-text)" }}>筆記連結（每則一次）</strong>：分析完後，找出意思相近的筆記接起來。</li>
+            <li><strong style={{ color: "var(--ap-text)" }}>長篇文章</strong>：把同一個主題的筆記交給 AI 寫成一篇。</li>
           </ul>
           <div
             className="mt-3 rounded-xl px-3 py-2.5 text-sm"
             style={{ background: "var(--ap-accent-bg)", border: "1px solid var(--ap-accent)", color: "var(--ap-accent-text)" }}
           >
-            <strong>省錢提示：</strong>已預設開啟省錢模式（連結以向量相似度判斷、跳過逐對 Claude 驗證）。進階調整請直接編輯 <code>~/.ainote/config.json</code>。
+            <strong>省錢提示：</strong>筆記之間要不要接起來，預設只看意思有多接近，不再請 Claude 一對一確認，省下大部分連結的額度。
           </div>
         </div>
 
@@ -1088,7 +1100,7 @@ export default function SettingsPage() {
               <label className="text-sm font-medium block mb-1" style={{ color: "var(--ap-text)" }}>Base URL</label>
               <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
                 端點根網址，例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>https://api.deepseek.com</code>；
-                Gemini 填 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>https://generativelanguage.googleapis.com</code>（金鑰 AIza 開頭，路徑後端會自動補）。留空則用該協定官方端點。
+                Gemini 填 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>https://generativelanguage.googleapis.com</code>（金鑰 AIza 開頭，後面的路徑筍記會自動補）。留空則用該協定官方端點。
               </p>
               <PaperInput
                 type="text"
@@ -1139,7 +1151,7 @@ export default function SettingsPage() {
                       低階 · 高頻雜活
                     </label>
                     <p className="text-xs mb-1.5" style={{ color: "var(--ap-text-2)" }}>
-                      筆記分析、連結驗證、叢集命名——量最大、最該省。填最便宜的模型（Haiku 級），例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>deepseek-chat</code>。
+                      筆記分析、確認連結、替主題取名，量最大、最該省。填最便宜的模型（Haiku 級），例如 <code className="px-1 rounded" style={{ background: "var(--ap-fill)", border: "1px solid var(--ap-sep-soft)" }}>deepseek-chat</code>。
                     </p>
                     <PaperInput type="text" placeholder="低階模型（最便宜）" value={apiModelLow} onChange={setApiModelLow} />
                   </div>
@@ -1213,7 +1225,7 @@ export default function SettingsPage() {
             )}
           </div>
           <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
-            筆記連結、主題叢集、文章生成與語意搜尋都靠它產生語意向量。
+            筆記之間的連結、長出主題、寫文章、用一句話找筆記，都要靠它。
             這把金鑰要到 platform.openai.com 申請，跟 ChatGPT 或 Codex 的訂閱是兩回事——
             訂閱不含這項功能，上面選了哪個 AI 引擎都一樣要填。
           </p>
@@ -1223,7 +1235,7 @@ export default function SettingsPage() {
               style={{ color: "var(--ap-warning)" }}
             >
               <Icon name="warning" className="shrink-0" filled style={{ fontSize: 14, marginTop: 1 }} />
-              <span>還沒填。筆記仍會被分析出標籤與摘要，但不會產生任何連結、叢集或文章。</span>
+              <span>還沒填。筆記一樣會分析出標籤與摘要，但不會接起來，也長不出主題和文章。</span>
             </p>
           )}
           <PaperInput
@@ -1238,6 +1250,11 @@ export default function SettingsPage() {
             }
           />
         </div>
+      </SettingSection>
+
+      {/* ── 文章生成：自動長文章開關（12/09 從種下頁搬來） ── */}
+      <SettingSection title="文章生成">
+        <AutoGenerationCard />
       </SettingSection>
 
       {/* ── 文章長度 ── */}
@@ -1319,7 +1336,6 @@ export default function SettingsPage() {
         <div className="paper px-5 py-4 space-y-3">
           {[
             ["版本", "v2.0.0"],
-            ["後端", "FastAPI · SQLite"],
             ["儲存", "本機 · 不上傳雲端"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between items-center text-sm">
@@ -1336,13 +1352,13 @@ export default function SettingsPage() {
                 目前使用的 AI 模型
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ap-text-2)" }}>筆記分析 Stage 1</span>
+                <span style={{ color: "var(--ap-text-2)" }}>筆記分析</span>
                 <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.analyzer_model || "—"}
                 </code>
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ap-text-2)" }}>連結驗證 Stage 2</span>
+                <span style={{ color: "var(--ap-text-2)" }}>確認連結</span>
                 <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.connector_model || "—"}
                 </code>
@@ -1352,7 +1368,7 @@ export default function SettingsPage() {
                   長篇文章
                   {settings.draft_small_cluster_threshold ? (
                     <span className="text-xs ml-1" style={{ color: "var(--ap-text-2)" }}>
-                      （叢集 ≥ {settings.draft_small_cluster_threshold} 篇）
+                      （主題 ≥ {settings.draft_small_cluster_threshold} 則筆記）
                     </span>
                   ) : null}
                 </span>
@@ -1363,9 +1379,9 @@ export default function SettingsPage() {
               {settings.draft_small_cluster_threshold ? (
                 <div className="flex items-start justify-between gap-4 text-sm">
                   <span style={{ color: "var(--ap-text-2)" }}>
-                    小叢集文章
+                    小主題文章
                     <span className="text-xs ml-1" style={{ color: "var(--ap-text-2)" }}>
-                      （&lt; {settings.draft_small_cluster_threshold} 篇）
+                      （&lt; {settings.draft_small_cluster_threshold} 則筆記）
                     </span>
                   </span>
                   <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
@@ -1374,13 +1390,13 @@ export default function SettingsPage() {
                 </div>
               ) : null}
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ap-text-2)" }}>Chat 對話</span>
+                <span style={{ color: "var(--ap-text-2)" }}>問問</span>
                 <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.chat_model || "—"}
                 </code>
               </div>
               <div className="flex items-start justify-between gap-4 text-sm">
-                <span style={{ color: "var(--ap-text-2)" }}>語意向量</span>
+                <span style={{ color: "var(--ap-text-2)" }}>找相近筆記</span>
                 <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
                   {settings.embedding_model || "text-embedding-3-small"}
                 </code>

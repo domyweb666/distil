@@ -11,6 +11,8 @@ import { NoteCard } from "@/components/notes/NoteCard";
 import { NoteStatusDot } from "@/components/notes/NoteStatusDot";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 import { Icon } from "@/components/ui/Icon";
+import { Capture } from "@/components/home/Capture";
+import { AutoGenerationLine } from "@/app/settings/AutoGeneration";
 
 // 每頁筆數固定：原本 20/50/100/200 四選一沒人會調，砍成常數
 const PAGE_SIZE = 50;
@@ -22,15 +24,6 @@ const SRC_FILTERS = [
   { k: "youtube", l: "影片" },
   { k: "image",   l: "圖片" },
 ] as const;
-
-/** 把後端的 UTC ISO（naive）轉成本地 HH:MM，給「下次掃描約 15:32」用 */
-function formatClock(iso: string): string {
-  try {
-    return parseUTC(iso).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "";
-  }
-}
 
 /** 清單照日期分組：今天 / 昨天 / 本週 / 更早 */
 function dateGroup(iso: string): string {
@@ -82,105 +75,21 @@ function NotesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-
-  // 「自動生成文章」開關（開＝Leiden 定期小批自動生成 + 接力；關＝完全不自動）
-  const { data: autoGen } = useQuery({
-    queryKey: ["auto-generation"],
-    queryFn: () => api.drafts.getAutoGeneration(),
-    staleTime: 60_000,
-  });
-  const { mutate: toggleAutoGen, isPending: togglingAuto } = useMutation({
-    mutationFn: (enabled: boolean) => api.drafts.setAutoGeneration(enabled),
-    onSuccess: (r) => qc.setQueryData(["auto-generation"], r),
-  });
-  const autoOn = autoGen?.enabled ?? false;
-
-  // 自動生成的即時狀態（狀態列）：開啟時輪詢，生成中加快到 5 秒。
-  // 關閉後若後端還在收尾（running）要繼續輪詢到它停——否則快取凍結在
-  // running:true，圈圈永遠轉不停（2026-07-11 實錄）。
-  const { data: autoStatus } = useQuery({
-    queryKey: ["auto-generation-status"],
-    queryFn: () => api.drafts.getAutoGenerationStatus(),
-    enabled: (query) => autoOn || Boolean(query.state.data?.running),
-    staleTime: 5_000,
-    refetchInterval: (query) => (query.state.data?.running ? 5_000 : 30_000),
-  });
-  // 「立即檢查」：不等 30 分排程，當場掃描成熟主題並開始生成，用數字證明它有在動
-  const { mutate: checkNow, isPending: checkingNow } = useMutation({
-    mutationFn: () => api.drafts.generateLeiden(5),
-    onSuccess: (r) => {
-      showToast(
-        r.queued > 0
-          ? `找到 ${r.queued} 個成熟主題，開始生成⋯`
-          : `目前沒有新的成熟主題可生成（累計已生成 ${r.already_done} 個）`,
-        true,
-      );
-      qc.invalidateQueries({ queryKey: ["auto-generation-status"] });
-      qc.invalidateQueries({ queryKey: ["drafts"] });
-      // 生成是背景進行，8 秒後再刷一次狀態，讓「生成中→完成」反映到狀態列
-      setTimeout(() => qc.invalidateQueries({ queryKey: ["auto-generation-status"] }), 8000);
-    },
-    onError: (e: Error) => showToast(`檢查失敗：${e.message}`),
-  });
-  const autoStatusLine = useMemo<string>(() => {
-    if (!autoOn) {
-      // 關閉只擋新一輪；已開跑的文章會寫完（中途砍掉＝白燒額度＋半成品）
-      const now = autoStatus?.running ? (autoStatus.now_generating ?? []) : [];
-      if (autoStatus?.running)
-        return `關閉中：先把已開跑的${now.length > 1 ? ` ${now.length} 篇` : ""}文章寫完，之後不再自動生成。`;
-      return "關閉中：不會自動生成。";
-    }
-    if (!autoStatus) return "開啟中：讀取狀態⋯";
-    if (autoStatus.running) {
-      const now = autoStatus.now_generating ?? [];
-      const done = `本次啟動已生成 ${autoStatus.generated_session} 篇`;
-      // 把後台正在跑的主題名攤到前台：一篇顯示題名，多篇顯示第一篇＋還有幾篇
-      if (now.length === 1) return `正在生成：${now[0]}（${done}）`;
-      if (now.length > 1) return `正在生成：${now[0]} 等 ${now.length} 篇（${done}）`;
-      return `生成中⋯（${done}）`;
-    }
-    const when = autoStatus.next_run_at ? formatClock(autoStatus.next_run_at) : "";
-    const mins = autoStatus.poll_seconds ? Math.round(autoStatus.poll_seconds / 60) : 0;
-    if (autoStatus.pending > 0)
-      return `排隊中：${autoStatus.pending} 個成熟主題待生成${when ? ` · 下次自動掃描約 ${when}` : ""}`;
-    return `已追平：成熟主題都生成過了${mins ? `，每 ${mins} 分自動巡查新主題` : ""}${when ? `（下次約 ${when}）` : ""}`;
-  }, [autoOn, autoStatus]);
-  // 上一輪生成的失敗原因（額度耗盡、逾時等）翻成人話攤在狀態列。
-  // 2026-07-08 教訓：額度用完時後端每篇都失敗，前台卻顯示一切正常，
-  // 使用者只看到「開著卻永遠沒有新文章」，完全無從得知原因。
-  const autoErrorLine = useMemo<string | null>(() => {
-    // 額度警戒讓路：優先於一般錯誤顯示（這是刻意的暫停，不是故障）
-    if (autoOn && autoStatus?.usage_paused) {
-      const resetAt = autoStatus.usage?.resets_at;
-      const when = resetAt
-        ? `（約 ${new Date(resetAt * 1000).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 重置）`
-        : "";
-      return `Claude 額度接近上限，自動生成先讓路，把額度留給你的對話與分析${when}`;
-    }
-    const err = autoStatus?.last_error;
-    if (!autoOn || !err) return null;
-    // 後端 worker 每 3 分鐘才巡一次，額度恢復到它清掉讓路訊息之間有空窗；
-    // 這句是刻意的暫停不是故障，別翻成「生成失敗」嚇人
-    if (err.includes("自動生成先讓路"))
-      return "Claude 額度接近上限，自動生成先讓路，把額度留給你的對話與分析（額度恢復後自動續跑）";
-    const s = err.toLowerCase();
-    if (s.includes("用量已達上限") || s.includes("out of extra usage")
-        || s.includes("usage limit") || s.includes("rate limit"))
-      return `Claude 用量已達上限，生成暫停中，額度重置後會自動續跑（${err.slice(0, 90)}）`;
-    if (err.includes("未完成，放棄本次"))
-      return "上一輪生成逾時（可能是額度受限或文章太長），稍後會自動重試";
-    return `上一輪生成失敗：${err.slice(0, 120)}`;
-  }, [autoOn, autoStatus]);
-  // 進度條資料：已生成 vs（已生成＋待生成）= 成熟主題被寫成文章的整體完成度。
-  // 每完成一篇，下次輪詢 already_done +1、pending −1，條就往前走一格。
-  const autoProgress = useMemo(() => {
-    if (!autoOn || !autoStatus) return null;
-    const done = autoStatus.already_done ?? 0;
-    const pending = autoStatus.pending ?? 0;
-    const total = done + pending;
-    if (total <= 0) return null;
-    return { done, pending, total, pct: Math.round((done / total) * 100), running: autoStatus.running };
-  }, [autoOn, autoStatus]);
+  /* ── /notes?focus=capture：別頁按「新筆記」或 Ctrl+N 跳來，游標直接落進捕捉框 ──
+     找不到 data-capture-input（捕捉框還是舊版）就退回捕捉框自己聽的 sunji:capture 事件。
+     聚焦完把參數清掉，重新整理或上一頁不會再搶一次焦點。 */
+  const focusParam = searchParams.get("focus");
+  useEffect(() => {
+    if (focusParam !== "capture") return;
+    const raf = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>("[data-capture-input]");
+      if (el) el.focus();
+      else window.dispatchEvent(new CustomEvent("sunji:capture"));
+      if (!searchParams.get("id")) router.replace("/notes", { scroll: false });
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusParam]);
 
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
   const deepLinkId = searchParams.get("id");
@@ -423,6 +332,9 @@ function NotesPageContent() {
         </div>
       </div>
 
+      {/* ── 種下頁也能種：跟收成頁同一個捕捉框；Ctrl+N 在這頁會聚焦它 ── */}
+      <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
+
       {/* ── 一列：只找筆記的搜尋框（全站搜尋在頂部工具列）＋篩選 ── */}
       <div className="flex flex-wrap items-center gap-2">
       <div className="search-field flex-1 min-w-[240px]" style={{ maxWidth: "none" }}>
@@ -506,60 +418,8 @@ function NotesPageContent() {
         )}
       </div>
 
-      {/* ── 自動生成：一條安靜的狀態列，有事才顯眼 ── */}
-      <div
-        className="paper flex items-center gap-3 px-4 py-2"
-        style={autoErrorLine ? { background: "var(--ap-warning-bg)", borderColor: "var(--sj-warning-line)" } : undefined}
-      >
-        <Icon
-          name={autoStatus?.running ? "progress_activity" : "auto_awesome"}
-          size={16}
-          className={autoStatus?.running ? "animate-spin" : ""}
-          style={{ color: autoOn ? "var(--ap-accent-text)" : "var(--ap-text-3)" }}
-        />
-        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <div className="text-base" style={{ color: autoOn ? "var(--ap-text)" : "var(--ap-text-2)" }}>
-            <span className="font-medium">自動長出文章</span>
-            <span style={{ color: "var(--ap-text-2)" }}>　{autoStatusLine}</span>
-          </div>
-          {autoErrorLine && (
-            <div className="text-sm flex items-start gap-1" style={{ color: "var(--ap-warning)" }}>
-              <Icon name="warning" size={13} style={{ marginTop: 2 }} />
-              <span className="min-w-0">{autoErrorLine}</span>
-            </div>
-          )}
-          {autoProgress && (
-            <div className="mt-1 flex items-center gap-2">
-              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--ap-fill)" }}>
-                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${autoProgress.pct}%`, background: "var(--ap-accent)", opacity: autoProgress.running ? 1 : 0.65 }} />
-              </div>
-              <span className="text-xs tabular-nums shrink-0" style={{ color: "var(--ap-text-2)" }} title={`已生成 ${autoProgress.done} 篇 · 還有 ${autoProgress.pending} 個成熟主題待生成`}>
-                {autoProgress.done}/{autoProgress.total}
-              </span>
-            </div>
-          )}
-        </div>
-        {autoOn && (
-          <button
-            onClick={() => checkNow()}
-            disabled={checkingNow}
-            className="btn btn-soft btn-sm shrink-0"
-            title="現在就掃一次成熟主題，不等排程"
-          >
-            <Icon name={checkingNow ? "hourglass_top" : "bolt"} size={14} />
-            {checkingNow ? "檢查中⋯" : "現在檢查"}
-          </button>
-        )}
-        <button
-          onClick={() => toggleAutoGen(!autoOn)}
-          disabled={togglingAuto}
-          role="switch"
-          aria-checked={autoOn}
-          aria-label="自動長出文章"
-          title={autoOn ? "關閉自動生成" : "開啟自動生成"}
-          className="switch"
-        />
-      </div>
+      {/* ── 自動長文章：只留一行狀態，開關在設定頁「文章生成」 ── */}
+      <AutoGenerationLine />
 
       {/* ── Selection action bar ── */}
       {selectMode && (

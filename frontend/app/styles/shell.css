@@ -1,1 +1,168 @@
 /* 12/09 改版：殼層、種下頁、設定、搜尋、導覽這一區的樣式。只用 design/ 的代號與 globals.css 的 --sj-*。 */
+
+/* ── 小筍的顏色（components/mascot/pose.ts 讀這幾個）──
+   深色底上筍殼、筍尖調亮一點才看得清楚；殼上的紋路跟著加深一階，跟殼保持對比 */
+:root {
+  --sj-mascot-shell: #c8a368;
+  --sj-mascot-tip: #7fae4a;
+  --sj-mascot-line: #8f6c3a;
+  --sj-mascot-tip-line: #5f8a34;
+  --sj-mascot-rim: #7a5a2e;
+}
+:root[data-theme='dark'] {
+  --sj-mascot-shell: #d4b47e;
+  --sj-mascot-tip: #93c25c;
+  --sj-mascot-line: #8a6834;
+  --sj-mascot-tip-line: #5a8530;
+  --sj-mascot-rim: #6e5128;
+}
+
+/* ── 淡綠按鈕：頂列「新筆記」這類每頁都在的入口。實心綠（.btn-ink）只留給每頁唯一的主動作 ── */
+.btn-accent-soft {
+  background: var(--ap-accent-bg);
+  color: var(--ap-accent-text);
+}
+.btn-accent-soft:hover:not(:disabled) {
+  background: var(--ap-accent-bg-hover);
+}
+
+/* ── 工具列狀態膠囊（SystemStatusLight）── */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1_5);
+  height: 26px;
+  padding: 0 var(--sp-2_5);
+  border-radius: var(--r-full);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ap-text-body);
+  background: var(--ap-fill);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.status-pill:hover {
+  background: var(--ap-fill-hover);
+  color: var(--ap-text);
+}
+.status-pill[aria-expanded='true'] {
+  background: var(--ap-fill-hover);
+  color: var(--ap-text);
+}
+.status-pill[data-level='warn'] {
+  background: color-mix(in srgb, var(--ap-warning) 12%, transparent);
+  color: var(--ap-text);
+}
+.status-pill[data-level='down'] {
+  background: var(--ap-danger-bg);
+  color: var(--ap-danger);
+}
+.status-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-full);
+  flex-shrink: 0;
+}
+/* 視窗很窄時只留點，字收起來（狀態仍在 title／aria-label 裡） */
+@media (max-width: 720px) {
+  .status-pill-label {
+    display: none;
+  }
+  .status-pill {
+    padding: 0 var(--sp-2);
+  }
+}
+
+/* ── 種下頁：自動長文章的一行狀態 ── */
+.autogen-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-body);
+  color: var(--ap-text-2);
+}
+.autogen-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.autogen-line.is-warn .autogen-line-text > span:last-child {
+  color: var(--ap-warning);
+}
+
+/* ── Ctrl+K 搜尋 ── */
+.gs-group-label {
+  padding: 0 var(--sp-3);
+  margin: var(--sp-1) 0 var(--sp-1_5);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.gs-hints {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2_5) var(--sp-4);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+  flex-shrink: 0;
+}
+.gs-hints > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+/* ── 導覽卡的步數「1 / 5」── */
+.coach-step-count {
+  margin-left: auto;
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 匯入結果摘要：新種下／重複略過／沒收進來 ── */
+.import-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.import-summary-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-0_5);
+  padding: var(--sp-2_5) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--ap-fill);
+  text-align: left;
+}
+.import-summary-cell .num {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ap-text);
+  font-variant-numeric: tabular-nums;
+}
+.import-summary-cell .lbl {
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.import-summary-cell.is-new .num {
+  color: var(--ap-accent-text);
+}
+.import-summary-cell.is-dropped .num {
+  color: var(--ap-warning);
+}
+button.import-summary-cell {
+  transition: background-color var(--dur-fast) ease;
+}
+button.import-summary-cell:hover:not(:disabled) {
+  background: var(--ap-fill-hover);
+}
+button.import-summary-cell:disabled {
+  cursor: default;
+}
