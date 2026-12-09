@@ -1461,7 +1461,9 @@ export default function DraftsPage() {
 
 
   return (
-    <div className="flex relative" style={{ height: "calc(100vh - var(--shell-toolbar-h))" }}
+    // overflow-hidden：收起來的寫作夥伴面板停在右邊界外，沒鎖住會撐出橫向捲軸，
+    // 瀏覽器照網址 #id 捲動時就把整頁往上推，文章工具列跑到頂列底下
+    <div className="flex relative overflow-hidden" style={{ height: "calc(100vh - var(--shell-toolbar-h))" }}
       onClick={() => ctxMenu && setCtxMenu(null)}
     >
       {/* Right-click context menu */}

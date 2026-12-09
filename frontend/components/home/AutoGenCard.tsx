@@ -266,5 +266,18 @@ export function AutoGenCard({
     );
   }
 
+  // 5. 關著、目前沒有子題夠寫：不出卡，留一行小字。不然頁首寫「好久沒長出文章」，
+  //    使用者卻看不出是開關關著
+  if (!status.enabled && !snoozed) {
+    return (
+      <p className="harvest-autogen-quiet">
+        自動長文章是關的，子題的新筆記滿 {minNotes} 則也不會自己寫。
+        <button type="button" className="btn-link" onClick={() => turnOn()} disabled={turningOn}>
+          {turningOn ? "打開中⋯" : "打開"}
+        </button>
+      </p>
+    );
+  }
+
   return null;
 }

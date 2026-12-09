@@ -241,3 +241,14 @@
   border-radius: var(--r-full);
   background: color-mix(in srgb, var(--ap-accent) 70%, transparent);
 }
+
+/* 自動長文章關著、還沒有子題夠寫：只留一行小字 */
+.harvest-autogen-quiet {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
