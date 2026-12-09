@@ -1,127 +1,296 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { api, type MapDomain, type MapSubtopic } from "@/lib/api";
+import { api, type KnowledgeMap, type MapDomain, type Note } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
+import { Pips } from "@/components/growth/Pips";
+import { SubtopicDrawer } from "@/components/growth/SubtopicDrawer";
+import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
+import { STAGE_LABEL, stageOf } from "@/lib/growth";
+import { parseUTC } from "@/lib/time";
 
-/** 同名子題（不同叢集撞名）合併後的一列；parts＝合併了幾個叢集 */
-type MergedSub = MapSubtopic & { parts: number };
+/** 同一領域裡同名的子題（不同叢集撞名）合併成一個；parts＝合併了幾個叢集 */
+type MergedSub = {
+  key: string;
+  domainIdx: number;
+  domainName: string;
+  name: string;
+  total: number;
+  covered: number;
+  uncovered: number;
+  eligible: boolean;
+  parts: number;
+};
 
-/** 一列子題：名稱＋已入文/總數＋比例條（綠＝已寫進文章，條長＝領域內相對大小） */
-function SubRow({ sub, domainMax, minNotes }: { sub: MergedSub; domainMax: number; minNotes: number }) {
-  const width = Math.max(1.5, (sub.total / domainMax) * 100);
-  const fillPct = sub.total ? (sub.covered / sub.total) * 100 : 0;
-  const mergedNote = sub.parts > 1 ? `（${sub.parts} 個同名子題合併顯示）` : "";
-  const tip = sub.eligible
-    ? `${sub.name}：${sub.covered}/${sub.total} 則已寫進文章${mergedNote}`
-    : `${sub.name}：${sub.total} 則，未達 ${minNotes} 則門檻，不生成文章${mergedNote}`;
-  return (
-    <div
-      title={tip}
-      className="grid items-center gap-2 py-[3px] rounded-md"
-      style={{
-        gridTemplateColumns: "minmax(0,1fr) 62px 38%",
-        opacity: sub.eligible ? 1 : 0.45,
-      }}
-    >
-      <span className="text-sm overflow-hidden text-ellipsis whitespace-nowrap">{sub.name}</span>
-      <span className="text-right text-xs" style={{ fontVariantNumeric: "tabular-nums" }}>
-        {sub.covered}
-        <span style={{ color: "var(--ap-text-3)" }}>/{sub.total}</span>
-      </span>
-      <span className="block h-2 rounded-full overflow-hidden justify-self-start meter"
-        role="progressbar" aria-valuemin={0} aria-valuemax={sub.total} aria-valuenow={sub.covered}
-        aria-label={`${sub.name}：${sub.total} 則裡 ${sub.covered} 則已寫進文章`}
-        style={{ width: `${width}%`, minWidth: 3, background: "var(--ap-fill)" }}>
-        <span className="block h-full rounded-full meter-fill"
-          style={{ width: `${fillPct}%`, background: "var(--ap-accent)" }} />
-      </span>
-    </div>
-  );
-}
+const subKey = (domainIdx: number, name: string) => `${domainIdx}\u0000${name}`;
 
-function DomainCard({ domain, minNotes, draftCount }: { domain: MapDomain; minNotes: number; draftCount?: number }) {
-  // 同名子題（不同叢集撞名）合併成一列，畫面上才不會出現三個「教育如何誤解寫作本質」看起來像 bug
+function mergeSubs(domain: MapDomain): MergedSub[] {
   const byName = new Map<string, MergedSub>();
   for (const s of domain.subs) {
     const cur = byName.get(s.name);
     if (cur) {
       cur.total += s.total;
       cur.covered += s.covered;
+      cur.uncovered = cur.total - cur.covered;
       cur.eligible = cur.eligible || s.eligible;
       cur.parts += 1;
     } else {
-      byName.set(s.name, { ...s, parts: 1 });
+      byName.set(s.name, {
+        key: subKey(domain.idx, s.name),
+        domainIdx: domain.idx,
+        domainName: domain.name,
+        name: s.name,
+        total: s.total,
+        covered: s.covered,
+        uncovered: s.total - s.covered,
+        eligible: s.eligible,
+        parts: 1,
+      });
     }
   }
-  const merged = Array.from(byName.values());
+  return Array.from(byName.values());
+}
+
+const fmt = (n: number) => n.toLocaleString();
+
+// ─── 快長好了 ────────────────────────────────────────────────────────────
+
+function RipeRow({ sub, min, selected, onOpen }: {
+  sub: MergedSub; min: number; selected: boolean; onOpen: (s: MergedSub) => void;
+}) {
+  const ripe = sub.uncovered >= min;
+  const stage = stageOf(sub.uncovered, min);
+  return (
+    <button
+      type="button"
+      className="row map-row map-ripe-row"
+      aria-current={selected ? "true" : undefined}
+      data-subkey={sub.key}
+      onClick={() => onOpen(sub)}
+    >
+      <span className="map-ripe-main">
+        <span className="map-ripe-name">{sub.name}</span>
+        <span className="map-ripe-domain">{sub.domainName}</span>
+      </span>
+      <span className="map-ripe-side">
+        <Pips filled={sub.uncovered} total={min} />
+        <span className={ripe ? "chip chip-accent" : "chip"}>{STAGE_LABEL[stage]}</span>
+        <span className={ripe ? "map-ripe-hint is-ripe" : "map-ripe-hint"}>
+          {ripe ? "夠寫一篇了" : `再 ${min - sub.uncovered} 則`}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function RipeningList({ data, selectedKey, onOpen, onShowAll }: {
+  data: KnowledgeMap; selectedKey: string | null;
+  onOpen: (s: MergedSub) => void; onShowAll: () => void;
+}) {
+  const min = data.min_notes;
+  const half = Math.ceil(min / 2);
+  const rows = useMemo(() => ripeningOf(data), [data]);
+
+  if (rows.length === 0) {
+    return (
+      <div className="paper map-empty">
+        <Icon name="sprout" size={22} style={{ color: "var(--ap-text-2)" }} />
+        <p className="map-empty-title">現在沒有快長好的子題</p>
+        <p className="map-empty-sub">
+          一個子題累積到 {half} 則還沒寫進文章的筆記，就會出現在這裡；滿 {min} 則就夠寫一篇。
+        </p>
+        <div className="flex gap-2 justify-center flex-wrap">
+          <Link href="/notes?focus=capture" className="btn btn-soft">去種一則</Link>
+          <button type="button" className="btn btn-ghost" onClick={onShowAll}>看全部子題</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <p className="map-hint">
+        格子數的是還沒寫進文章的筆記，滿 {min} 格就夠寫一篇。點一列看裡面有哪些筆記。
+      </p>
+      <div className="paper map-ripe-list">
+        {rows.map((s) => (
+          <RipeRow key={s.key} sub={s} min={min} selected={s.key === selectedKey} onOpen={onOpen} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ripeningOf(data: KnowledgeMap): MergedSub[] {
+  const min = data.min_notes;
+  const half = Math.ceil(min / 2);
+  const rows: MergedSub[] = [];
+  for (const d of data.domains) {
+    for (const s of mergeSubs(d)) if (s.uncovered >= half) rows.push(s);
+  }
+  // 夠寫一篇的排前面，其次照還沒寫進文章的筆記數
+  return rows.sort((a, b) => {
+    const ra = a.uncovered >= min, rb = b.uncovered >= min;
+    if (ra !== rb) return ra ? -1 : 1;
+    return b.uncovered - a.uncovered || a.name.localeCompare(b.name, "zh-Hant");
+  });
+}
+
+// ─── 全部 ────────────────────────────────────────────────────────────────
+
+/** 一列子題：長條當整列背景（灰＝已寫進文章、淡綠＝還沒寫的），名字壓在上面、不截斷 */
+function BarRow({ sub, domainMax, min, selected, onOpen }: {
+  sub: MergedSub; domainMax: number; min: number; selected: boolean; onOpen: (s: MergedSub) => void;
+}) {
+  const ripe = sub.uncovered >= min;
+  const width = Math.max(2, (sub.total / domainMax) * 100);
+  const merged = sub.parts > 1 ? `，由 ${sub.parts} 個同名子題合併` : "";
+  const label = `${sub.name}：${sub.total} 則，${sub.covered} 則已寫進文章，${sub.uncovered} 則還沒寫${merged}`;
+  return (
+    <button
+      type="button"
+      className="row map-row map-bar-row"
+      aria-current={selected ? "true" : undefined}
+      aria-label={label}
+      title={label}
+      data-subkey={sub.key}
+      onClick={() => onOpen(sub)}
+    >
+      <span className="map-bar" style={{ width: `${width}%` }} aria-hidden="true">
+        {sub.covered > 0 && <span className="map-bar-covered" style={{ flexGrow: sub.covered }} />}
+        {sub.uncovered > 0 && <span className="map-bar-new" style={{ flexGrow: sub.uncovered }} />}
+      </span>
+      <span className={ripe ? "map-bar-name is-ripe" : "map-bar-name"}>{sub.name}</span>
+      <span className={ripe ? "map-bar-count is-ripe" : "map-bar-count"} aria-hidden="true">
+        {sub.uncovered > 0 && <span className="map-dot" />}
+        {ripe ? "夠寫一篇了" : `${sub.total} 則`}
+      </span>
+    </button>
+  );
+}
+
+/** 未達門檻的小子題：只有名字和 8 格 */
+function SmallRow({ sub, min, selected, onOpen }: {
+  sub: MergedSub; min: number; selected: boolean; onOpen: (s: MergedSub) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="row map-row map-small-row"
+      aria-current={selected ? "true" : undefined}
+      data-subkey={sub.key}
+      onClick={() => onOpen(sub)}
+    >
+      <span className="map-small-name">{sub.name}</span>
+      <Pips filled={sub.uncovered} total={min}
+        label={`${sub.total} 則，${sub.uncovered} 則還沒寫進文章`} />
+    </button>
+  );
+}
+
+function DomainCard({ domain, min, draftCount, selectedKey, onOpen }: {
+  domain: MapDomain; min: number; draftCount?: number;
+  selectedKey: string | null; onOpen: (s: MergedSub) => void;
+}) {
+  const merged = useMemo(() => mergeSubs(domain), [domain]);
   // 未達門檻的長尾收起來：每張卡下半排一串「6 則、4 則、3 則⋯」是噪音
   const bigSubs = merged.filter((s) => s.eligible).sort((a, b) => b.total - a.total);
   const smallSubs = merged.filter((s) => !s.eligible).sort((a, b) => b.total - a.total);
   const smallTotal = smallSubs.reduce((n, s) => n + s.total, 0);
   const domainMax = Math.max(...merged.map((s) => s.total), 1);
   const pct = domain.total ? Math.round((domain.covered / domain.total) * 100) : 0;
+  const smallHasSelected = smallSubs.some((s) => s.key === selectedKey);
+
   return (
-    <section className="paper rounded-2xl px-4 py-3.5 flex flex-col">
-      <header className="flex items-baseline justify-between gap-2 mb-2">
-        <h2 className="text-base font-medium m-0" style={{ color: "var(--ap-text)" }}>{domain.name}</h2>
-        <span className="text-xs whitespace-nowrap" style={{ color: "var(--ap-text-2)", fontVariantNumeric: "tabular-nums" }}>
-          {domain.total} 則・{merged.length} 子題・{pct}% 已入文
-        </span>
+    <section className="paper map-domain">
+      <header className="map-domain-head">
+        <h2 className="map-domain-name">{domain.name}</h2>
+        <span className="map-domain-meta">{merged.length} 個子題・{pct}% 已寫進文章</span>
+        {(draftCount ?? 0) > 0 && (
+          <Link href={`/drafts?domain=${domain.idx}`} className="map-domain-link">
+            {draftCount} 篇文章
+          </Link>
+        )}
       </header>
-      <div className="flex-1">
+      <div className="map-domain-rows">
         {bigSubs.map((s) => (
-          <SubRow key={s.idx} sub={s} domainMax={domainMax} minNotes={minNotes} />
+          <BarRow key={s.key} sub={s} domainMax={domainMax} min={min}
+            selected={s.key === selectedKey} onOpen={onOpen} />
         ))}
-        {smallSubs.length > 0 && (
-          <details className="mt-1">
-            <summary
-              className="text-xs cursor-pointer select-none py-1 list-none flex items-center gap-1"
-              style={{ color: "var(--ap-text-2)" }}
-            >
-              <Icon name="unfold_more" style={{ fontSize: 13 }} />
-              另有 {smallSubs.length} 個小子題（共 {smallTotal} 則）未達 {minNotes} 則門檻
-            </summary>
-            {smallSubs.map((s) => (
-              <SubRow key={s.idx} sub={s} domainMax={domainMax} minNotes={minNotes} />
-            ))}
-          </details>
+        {bigSubs.length === 0 && (
+          <p className="map-hint" style={{ padding: "4px 10px" }}>這個領域的子題都還沒滿 {min} 則。</p>
         )}
       </div>
-      {(draftCount ?? 0) > 0 && (
-        <a
-          href={`/drafts?domain=${domain.idx}`}
-          className="mt-2.5 pt-2.5 flex items-center gap-1.5 text-sm font-medium transition-colors hover-lift"
-          style={{ color: "var(--ap-accent-text)", textDecoration: "none", borderTop: "1px solid var(--ap-sep-soft)" }}
-        >
-          <Icon name="article" filled style={{ fontSize: 14 }} />
-          看這個領域的 {draftCount} 篇文章
-          <Icon name="arrow_forward" className="ml-auto" filled style={{ fontSize: 13, opacity: 0.6 }} />
-        </a>
+      {smallSubs.length > 0 && (
+        <details className="map-small" open={smallHasSelected || undefined}>
+          <summary className="map-small-summary">
+            <Icon name="unfold_more" size={13} />
+            還沒滿 {min} 則的小子題・{smallSubs.length} 個（共 {fmt(smallTotal)} 則）
+          </summary>
+          <div className="map-domain-rows">
+            {smallSubs.map((s) => (
+              <SmallRow key={s.key} sub={s} min={min} selected={s.key === selectedKey} onOpen={onOpen} />
+            ))}
+          </div>
+        </details>
       )}
     </section>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+// ─── 頁面 ────────────────────────────────────────────────────────────────
+
+function MapSkeleton({ view }: { view: "ripe" | "all" }) {
+  if (view === "ripe") {
+    return (
+      <div className="paper map-ripe-list" aria-busy="true" aria-label="讀取中">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="map-skel-row">
+            <span className="shimmer map-skel" style={{ width: `${40 + ((i * 17) % 30)}%`, height: 14 }} />
+            <span className="shimmer map-skel" style={{ width: 120, height: 10 }} />
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col gap-0.5 px-4 py-3 flex-1" style={{ minWidth: 120 }}>
-      <div className="title-lg tabular-nums">{value}</div>
-      <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>{label}</div>
+    <div className="map-grid" aria-busy="true" aria-label="讀取中">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="paper map-domain">
+          <span className="shimmer map-skel" style={{ width: "45%", height: 16, marginBottom: 12 }} />
+          {Array.from({ length: 6 }).map((_, j) => (
+            <span key={j} className="shimmer map-skel"
+              style={{ width: `${90 - j * 12}%`, height: 24, marginBottom: 6 }} />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
 
-export default function MapPage() {
-  const { data, isLoading } = useQuery({
+function MapPageInner() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const view: "ripe" | "all" = params.get("view") === "all" ? "all" : "ripe";
+  const dParam = params.get("d");
+  const sParam = params.get("s");
+  const selDomain = dParam !== null && dParam !== "" && Number.isFinite(Number(dParam)) ? Number(dParam) : null;
+  const selName = selDomain !== null && sParam ? sParam : null;
+  const selectedKey = selDomain !== null && selName ? subKey(selDomain, selName) : null;
+
+  const [openNote, setOpenNote] = useState<Note | null>(null);
+
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["leiden-map"],
     queryFn: () => api.leiden.map(),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
 
-  // 每個領域有幾篇草稿（卡片底部入口用）；失敗只是不顯示入口，不影響地圖
+  // 每個領域有幾篇文章（卡片右上入口用）；失敗只是不顯示入口
   const { data: draftDomains } = useQuery({
     queryKey: ["leiden-draft-domains"],
     queryFn: () => api.leiden.draftDomains(),
@@ -134,59 +303,137 @@ export default function MapPage() {
     return m;
   }, [draftDomains]);
 
+  const counts = useMemo(() => {
+    if (!data) return null;
+    const subs = data.domains.reduce((n, d) => n + mergeSubs(d).length, 0);
+    return { subs, ripening: ripeningOf(data).length };
+  }, [data]);
+
+  /** 改網址參數（view、d、s），不捲動、不留歷史 */
+  const setParams = useCallback((patch: Record<string, string | null>) => {
+    const q = new URLSearchParams(params.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) q.delete(k);
+      else q.set(k, v);
+    }
+    const qs = q.toString();
+    router.replace(qs ? `/map?${qs}` : "/map", { scroll: false });
+  }, [params, router]);
+
+  const openSub = useCallback((s: MergedSub) => {
+    setParams({ d: String(s.domainIdx), s: s.name });
+  }, [setParams]);
+  const closeDrawer = useCallback(() => setParams({ d: null, s: null }), [setParams]);
+  const setView = (v: "ripe" | "all") => setParams({ view: v === "all" ? "all" : null });
+
+  // 開筆記前抓全文（照 /notes 的慣例：清單只有摘錄）
+  const openNoteById = useCallback((id: string) => {
+    api.notes.get(id).then(setOpenNote).catch(() => { /* 讀不到就不開 */ });
+  }, []);
+
+  const drawerDomainName = selDomain !== null
+    ? data?.domains.find((d) => d.idx === selDomain)?.name
+    : undefined;
+  const drawerOpen = selDomain !== null && !!selName;
+
   return (
-    <div>
+    <div className="map-page" data-drawer={drawerOpen ? "open" : undefined}>
       <div className="page">
-        <div className="page-head flex-wrap">
+        <div className="map-head">
           <h1 className="page-title">長出</h1>
-          <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>
-            每張卡是一個領域，每列是一個子題。綠色是已寫進文章的筆記比例，條長是子題在領域內的相對大小
-          </span>
+          {data ? (
+            <p className="map-summary">
+              <b>{fmt(data.notes_total)}</b> 則筆記長成 <b>{fmt(data.domains.length)}</b> 個領域、
+              <b>{fmt(counts?.subs ?? 0)}</b> 個子題，其中 <b>{fmt(data.covered_total)}</b> 則已經寫進文章。
+            </p>
+          ) : isLoading ? (
+            <span className="shimmer map-skel" style={{ width: 360, maxWidth: "100%", height: 16 }} />
+          ) : null}
         </div>
 
-        {isLoading || !data ? (
-          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="paper shimmer" style={{ height: 180 }} />
+        <div className="map-toolbar">
+          <div className="seg" role="group" aria-label="要看哪些子題">
+            <button type="button" className="seg-item" aria-pressed={view === "ripe"} onClick={() => setView("ripe")}>
+              快長好了{counts ? <span className="map-seg-count">{counts.ripening}</span> : null}
+            </button>
+            <button type="button" className="seg-item" aria-pressed={view === "all"} onClick={() => setView("all")}>
+              全部{counts ? <span className="map-seg-count">{fmt(counts.subs)}</span> : null}
+            </button>
+          </div>
+          {view === "all" && (
+            <span className="map-legend" aria-label="圖例">
+              <span><i className="map-swatch is-covered" />已寫進文章</span>
+              <span><i className="map-swatch is-new" />還沒寫的新素材</span>
+              <span className="map-legend-note">長度是子題在領域裡的相對大小</span>
+            </span>
+          )}
+        </div>
+
+        {data && data.unassigned_ready > 0 && (
+          <p className="map-notice">
+            另有 {fmt(data.unassigned_ready)} 則筆記還沒排進地圖。下次整理地圖時會自動放進去，領域可能跟著重排。
+          </p>
+        )}
+
+        {isError && !data ? (
+          <div className="paper map-empty">
+            <Icon name="warning" size={22} style={{ color: "var(--ap-text-2)" }} />
+            <p className="map-empty-title">地圖讀不出來</p>
+            <p className="map-empty-sub">可能是後端還沒開好，等幾秒再試一次。</p>
+            <button type="button" className="btn btn-soft" onClick={() => refetch()}>再試一次</button>
+          </div>
+        ) : !data ? (
+          <MapSkeleton view={view} />
+        ) : data.domains.length === 0 ? (
+          <div className="paper map-empty">
+            <Icon name="sprout" size={22} style={{ color: "var(--ap-text-2)" }} />
+            <p className="map-empty-title">地圖還是空的</p>
+            <p className="map-empty-sub">筆記多起來以後，系統會把它們分成領域和子題，畫在這裡。</p>
+            <Link href="/notes?focus=capture" className="btn btn-soft">去種一則</Link>
+          </div>
+        ) : view === "ripe" ? (
+          <RipeningList data={data} selectedKey={selectedKey} onOpen={openSub} onShowAll={() => setView("all")} />
+        ) : (
+          <div className="map-grid">
+            {data.domains.map((d) => (
+              <DomainCard key={d.idx} domain={d} min={data.min_notes} draftCount={draftCounts.get(d.idx)}
+                selectedKey={selectedKey} onOpen={openSub} />
             ))}
           </div>
-        ) : (
-          <>
-            <div className="paper flex flex-wrap mb-3 [&>*+*]:border-l [&>*+*]:border-sep">
-              <Stat value={data.notes_total.toLocaleString()} label="地圖內筆記" />
-              <Stat value={String(data.domains.length)} label="領域" />
-              <Stat value={String(data.domains.reduce((n, d) => n + d.subs.length, 0))} label="子題" />
-              <Stat
-                value={data.covered_total.toLocaleString()}
-                label={`已寫進文章（${data.notes_total ? Math.round((data.covered_total / data.notes_total) * 100) : 0}%）`}
-              />
-            </div>
+        )}
 
-            {data.unassigned_ready > 0 && (
-              <p className="text-sm mb-3 rounded-md px-3 py-2"
-                style={{ background: "var(--ap-fill)", color: "var(--ap-text-body)" }}>
-                另有 {data.unassigned_ready.toLocaleString()} 則筆記還沒進地圖，啟動與每週維護會自動收編（收編後領域會重新洗牌）
-              </p>
-            )}
-
-            <div className="flex gap-4 flex-wrap items-center mb-3 text-sm" style={{ color: "var(--ap-text-2)" }}>
-              <span><span className="inline-block w-3.5 h-2 rounded-full mr-1.5 align-[1px]" style={{ background: "var(--ap-accent)" }} />已寫進文章</span>
-              <span><span className="inline-block w-3.5 h-2 rounded-full mr-1.5 align-[1px]" style={{ background: "var(--ap-fill)", outline: "1px solid var(--ap-sep-soft)" }} />還沒入文</span>
-              <span><span className="inline-block w-3.5 h-2 rounded-full mr-1.5 align-[1px] opacity-45" style={{ background: "var(--ap-fill)", outline: "1px solid var(--ap-sep-soft)" }} />未達 {data.min_notes} 則門檻（不生成）</span>
-            </div>
-
-            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-              {data.domains.map((d) => (
-                <DomainCard key={d.idx} domain={d} minNotes={data.min_notes} draftCount={draftCounts.get(d.idx)} />
-              ))}
-            </div>
-
-            <p className="text-xs mt-6" style={{ color: "var(--ap-text-2)" }}>
-              快照時間 {new Date(data.generated_at).toLocaleString()}・地圖由 Leiden 分群產生，每則筆記只屬於一個子題
-            </p>
-          </>
+        {data && data.domains.length > 0 && (
+          <p className="map-foot">
+            地圖更新於 {parseUTC(data.generated_at).toLocaleString()}。系統照筆記內容自動分組，每則筆記只會放在一個子題裡。
+          </p>
         )}
       </div>
+
+      {drawerOpen && (
+        <SubtopicDrawer
+          domainIdx={selDomain!}
+          name={selName!}
+          domainName={drawerDomainName}
+          onClose={closeDrawer}
+          onOpenNote={openNoteById}
+        />
+      )}
+
+      {openNote && (
+        <NoteDetailModal
+          note={openNote}
+          onClose={() => setOpenNote(null)}
+          onOpenRelated={openNoteById}
+        />
+      )}
     </div>
+  );
+}
+
+export default function MapPage() {
+  return (
+    <Suspense fallback={null}>
+      <MapPageInner />
+    </Suspense>
   );
 }
