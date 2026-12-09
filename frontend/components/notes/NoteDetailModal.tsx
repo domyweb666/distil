@@ -4,9 +4,11 @@ import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, API_PUBLIC_BASE, type Note, type NoteConnection } from "@/lib/api";
+import { api, API_PUBLIC_BASE, type Note, type NoteConnection, type NoteList, type NoteUsage } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
+import { deferDelete } from "@/lib/deferredDelete";
+import { useEscape } from "@/lib/escapeStack";
 import { NoteMarkdownEditor } from "./NoteMarkdownEditor";
 import { NoteStatusDot } from "./NoteStatusDot";
 import { Icon } from "@/components/ui/Icon";
@@ -22,14 +24,88 @@ function friendlyErrorMessage(raw: string): string {
   if (low.includes("api_key") || low.includes("authentication") || low.includes("401") || low.includes("金鑰"))
     return "API 金鑰無效或未設定，請至設定頁更新。";
   if (low.includes("rate_limit") || low.includes("429"))
-    return "API 請求過於頻繁（rate limit），稍後系統會自動重試。";
+    return "送得太快被 AI 服務擋下來了，系統等一下會自己重試。";
   if ((low.includes("404") && (low.includes("not_found") || low.includes("model"))) || low.includes("模型已下架"))
     return "指定的模型已下架或無權限，請至設定頁更新模型。";
   if (low.includes("timeout") || low.includes("timed out") || low.includes("逾時") || low.includes("connection"))
     return "連線逾時，請確認網路與後端服務後重試。";
   if (low.includes("json") && (low.includes("parse") || low.includes("decode") || low.includes("invalid")))
-    return "AI 回傳內容無法解析（非標準 JSON），可嘗試重新分析。";
+    return "AI 回的內容格式不對，重新分析一次通常就好。";
   return raw;
+}
+
+// 關係標籤：後端存英文（connector 的 semantic|conceptual|causal|contrasting|analogical），
+// 舊資料還有「causal|conceptual」「semantic + causal」這類組合值，拆開逐個翻
+const CONNECTION_LABELS: Record<string, string> = {
+  semantic: "意思相近",
+  conceptual: "概念相關",
+  causal: "因果",
+  contrasting: "觀點相反",
+  analogical: "可以類比",
+  complementary: "互相補充",
+  hierarchical: "上下層",
+  methodological: "方法相通",
+  isomorphic: "結構相同",
+  partial: "部分相關",
+};
+
+function connectionLabel(raw: string): string {
+  const parts = raw
+    .toLowerCase()
+    .split(/\s*(?:[|,+/]|_and_|and|-to-|_)\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const out = Array.from(new Set(parts.map((p) => CONNECTION_LABELS[p] ?? "相關")));
+  return out.join("、") || "相關";
+}
+
+/** 「問問這則」帶進 /chat 的問題 */
+function askAboutNoteHref(note: Note): string {
+  const title = note.title?.trim();
+  const q = title
+    ? `我的筆記裡，跟「${title}」有關的還有哪些想法？`
+    : "我的筆記裡，跟這則有關的還有哪些想法？";
+  return `/chat?q=${encodeURIComponent(q)}`;
+}
+
+/** 「⋯」選單：不常用的整理動作收在這裡 */
+function MoreMenu({ children }: { children: (close: () => void) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useEscape(open, close);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  return (
+    <span ref={wrapRef} className="relative inline-flex">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="btn btn-ghost"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="更多動作"
+        title="更多動作"
+      >
+        <Icon name="more_horiz" style={{ fontSize: 18 }} />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="menu pop-in absolute"
+          style={{ bottom: "calc(100% + 6px)", left: 0, zIndex: "var(--z-menu)" }}
+        >
+          {children(close)}
+        </div>
+      )}
+    </span>
+  );
 }
 
 // ─── useNoteSSEPoller ────────────────────────────────────────────────────────
@@ -136,19 +212,18 @@ interface ViewProps {
   note: Note;
   displayTags: string[];
   connections: NoteConnection[] | undefined;
+  usage: NoteUsage | undefined;
   isReanalyzing: boolean;
   isRelinking: boolean;
   busy: boolean;
   normalizing: boolean;
   triggeringRelink: boolean;
-  deleting: boolean;
-  showDeleteConfirm: boolean;
-  onSetShowDeleteConfirm: (v: boolean) => void;
   onEdit: () => void;
   onReanalyze: () => void;
   onNormalizeText: () => void;
   onRelink: () => void;
   onOpenRelated?: (id: string) => void | Promise<void>;
+  onOpenDraft: () => void;
   onDelete: () => void;
 }
 
@@ -156,19 +231,18 @@ function NoteDetailView({
   note,
   displayTags,
   connections,
+  usage,
   isReanalyzing,
   isRelinking,
   busy,
   normalizing,
   triggeringRelink,
-  deleting,
-  showDeleteConfirm,
-  onSetShowDeleteConfirm,
   onEdit,
   onReanalyze,
   onNormalizeText,
   onRelink,
   onOpenRelated,
+  onOpenDraft,
   onDelete,
 }: ViewProps) {
   const body = note.processed_text || note.raw_content;
@@ -210,11 +284,21 @@ function NoteDetailView({
         )}
       </div>
 
+      {/* 長在哪：領域 › 子題 */}
+      {usage?.domain && (
+        <div className="note-eyebrow">
+          <span>{usage.domain.name}</span>
+          {usage.subtopic && (
+            <>
+              <span className="note-eyebrow-sep" aria-hidden="true">›</span>
+              <span>{usage.subtopic.name}</span>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Title */}
-      <h2
-        className="font-medium mb-3"
-        style={{ fontSize: "var(--fs-title)", lineHeight: 1.25, letterSpacing: "-0.01em" }}
-      >
+      <h2 className="note-title-serif">
         {note.title ?? "(無標題)"}
       </h2>
 
@@ -245,7 +329,7 @@ function NoteDetailView({
             擱置說明（API 額度／帳務）
           </div>
           <p className="whitespace-pre-wrap break-words">{friendlyErrorMessage(note.error_message)}</p>
-          <p className="mt-1.5 opacity-80">請加值或檢查設定後，按下方「重新分析」。</p>
+          <p className="mt-1.5 opacity-80">加值或檢查設定後，從下方「⋯」按「重新分析」。</p>
         </div>
       )}
 
@@ -262,16 +346,16 @@ function NoteDetailView({
           <p className="whitespace-pre-wrap break-words">{friendlyErrorMessage(note.error_message)}</p>
           <p className="mt-1.5 opacity-75">
             {/claude cli|claude login|failed to start claude/i.test(note.error_message)
-              ? "修復方式：可直接點「重新分析」，系統會重新嘗試。"
+              ? "從下方「⋯」按「重新分析」，系統會再試一次。"
               : /rate.?limit|429/i.test(note.error_message)
-              ? "速率限制：系統稍後會自動重試，或可手動點「重新分析」。"
+              ? "送得太快被擋了：系統等一下會自己重試，也可以從下方「⋯」按「重新分析」。"
               : /逾時|timeout|timed out/i.test(note.error_message)
               ? "連線逾時：請確認後端服務與網路正常後重試。"
               : /額度|quota|credit|billing/i.test(note.error_message)
               ? "API 額度不足：請至服務商帳戶加值後重試。"
               : /金鑰|api.?key|authentication|401/i.test(note.error_message)
               ? "API 金鑰問題：請至設定頁更新金鑰。"
-              : "可嘗試點「重新分析」；若持續失敗請檢查後端 logs。"}
+              : "可以從下方「⋯」按「重新分析」再試一次；一直失敗的話，到設定頁確認 AI 引擎有接上。"}
           </p>
         </div>
       )}
@@ -283,25 +367,49 @@ function NoteDetailView({
         {body}
       </article>
 
+      {/* 用在這些文章 */}
+      {usage && (usage.drafts.length > 0 || note.status === "ready") && (
+        <div className="mt-10 pt-6 hairline-t">
+          <div className="panel-title mb-2">
+            用在這些文章{usage.drafts.length > 0 ? <span className="tabular-nums"> · {usage.drafts.length}</span> : null}
+          </div>
+          {usage.drafts.length > 0 ? (
+            <div className="note-usage-list">
+              {usage.drafts.map((d) => (
+                <a key={d.id} href={`/drafts#${d.id}`} className="note-usage-item" onClick={onOpenDraft}>
+                  <Icon name="article" style={{ fontSize: 15, color: "var(--ap-text-2)" }} />
+                  <span className="note-usage-title">{d.title}</span>
+                  <span className="note-usage-meta tabular-nums">{formatAgo(d.created_at)}</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>
+              還沒有文章用到這則。
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Related notes */}
       {note.status === "ready" && (
         <div className="mt-10 pt-6 hairline-t">
           <div className="flex items-center justify-between mb-3">
-            <div className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
-              相關筆記{connections && connections.length > 0 ? ` · ${connections.length}` : ""}
+            <div className="panel-title">
+              相關筆記{connections && connections.length > 0 ? <span className="tabular-nums"> · {connections.length}</span> : null}
             </div>
             <button
               onClick={onRelink}
               disabled={triggeringRelink || isRelinking}
-              className="btn btn-ghost btn-sm" title={note.has_embedding ? "重建語意連結" : "生成向量並建立連結"}
+              className="btn btn-ghost btn-sm" title="重新找一次跟這則相關的筆記"
             >
               <Icon name={isRelinking || triggeringRelink ? "autorenew" : "refresh"} style={{ fontSize: 13 }} />
-              {note.has_embedding ? "重新連結" : "生成向量"}
+              {note.has_embedding ? "重新找" : "現在處理"}
             </button>
           </div>
           {!note.has_embedding && !isRelinking && (
             <p className="text-sm mb-3" style={{ color: "var(--ap-text-2)" }}>
-              尚未向量化。後台會自動排隊；久未更新可按上方「生成向量」重試。
+              還沒幫這則找相關筆記，系統會自己排隊處理。等很久都沒動靜，按上面的「現在處理」。
             </p>
           )}
           {(connections ?? []).length > 0 ? (
@@ -320,7 +428,7 @@ function NoteDetailView({
                     <div className="flex items-center gap-1.5 shrink-0">
                       {connection_type && (
                         <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
-                          {connection_type}
+                          {connectionLabel(connection_type)}
                         </span>
                       )}
                       <span className="tabular-nums text-xs tabular-nums" style={{ color: "var(--ap-text-2)" }}>
@@ -337,74 +445,58 @@ function NoteDetailView({
           ) : (
             note.has_embedding && !isRelinking && (
               <p className="text-sm" style={{ color: "var(--ap-text-2)" }}>
-                尚未發現相關筆記。
+                還沒找到相關的筆記。
               </p>
             )
           )}
         </div>
       )}
 
-      {/* Actions */}
-      {!showDeleteConfirm && (
-        <div className="mt-8 pb-2 flex flex-wrap items-center gap-2">
-          <button onClick={onEdit} className="btn btn-ghost">
-            <Icon name="edit" filled style={{ fontSize: 15 }} />
-            編輯
-          </button>
-          <a href="/chat" className="btn btn-ink">
-            <Icon name="chat" filled style={{ fontSize: 16 }} />
-            問 AI 關於這則
-          </a>
-          <button
-            onClick={onNormalizeText}
-            disabled={busy || normalizing}
-            className="btn btn-ghost"
-            title="簡繁統一 + 去除 HTML/CSS，完成後標記「已清理文字」"
-          >
-            <Icon name={normalizing ? "autorenew" : "auto_fix_high"} filled style={{ fontSize: 15 }} />
-            {normalizing ? "清理中⋯" : "清理文字"}
-          </button>
-          <button
-            onClick={onReanalyze}
-            disabled={busy || note.text_cleaned === false}
-            className="btn btn-ghost"
-            title={note.text_cleaned === false ? "請先清理文字後，才能重新分析" : "呼叫 AI，可能產生費用"}
-          >
-            <Icon name={busy ? "autorenew" : "auto_awesome"} filled style={{ fontSize: 15 }} />
-            {busy ? "AI 分析中⋯" : "重新分析"}
-          </button>
-          <button
-            onClick={() => onSetShowDeleteConfirm(true)}
-            className="btn btn-ghost"
-            style={{ color: "var(--ap-danger)" }}
-          >
-            <Icon name="delete" filled style={{ fontSize: 15 }} />
-            刪除
-          </button>
-        </div>
-      )}
-
-      {/* Delete confirm */}
-      {showDeleteConfirm && (
-        <div
-          className="mt-8 px-4 py-3 rounded-lg flex flex-wrap items-center gap-2"
-          style={{ background: "var(--ap-danger-bg)", border: "1px solid var(--sj-danger-line)" }}
+      {/* Actions：常用的擺出來，清理文字、重新分析收進「⋯」 */}
+      <div className="mt-8 pb-2 flex flex-wrap items-center gap-2">
+        <button onClick={onEdit} className="btn btn-ghost">
+          <Icon name="edit" filled style={{ fontSize: 15 }} />
+          編輯
+        </button>
+        <a href={askAboutNoteHref(note)} className="btn btn-ink">
+          <Icon name="chat" filled style={{ fontSize: 16 }} />
+          問問這則
+        </a>
+        <MoreMenu>
+          {(close) => (
+            <>
+              <button
+                role="menuitem"
+                className="menu-item"
+                onClick={() => { close(); onNormalizeText(); }}
+                disabled={busy || normalizing}
+                title="簡體轉繁體，拿掉從網頁帶進來的程式碼殘渣"
+              >
+                <Icon name={normalizing ? "autorenew" : "auto_fix_high"} style={{ fontSize: 16 }} />
+                {normalizing ? "清理中⋯" : "清理文字"}
+              </button>
+              <button
+                role="menuitem"
+                className="menu-item"
+                onClick={() => { close(); onReanalyze(); }}
+                disabled={busy || note.text_cleaned === false}
+                title={note.text_cleaned === false ? "先清理文字，才能重新分析" : "請 AI 重讀這則，會用到 AI 額度"}
+              >
+                <Icon name={busy ? "autorenew" : "auto_awesome"} style={{ fontSize: 16 }} />
+                {busy ? "AI 分析中⋯" : "重新分析"}
+              </button>
+            </>
+          )}
+        </MoreMenu>
+        <button
+          onClick={onDelete}
+          className="btn btn-ghost"
+          style={{ color: "var(--ap-danger)" }}
         >
-          <span className="text-sm font-semibold" style={{ color: "var(--ap-danger)" }}>
-            確定刪除此筆記？此動作無法復原。
-          </span>
-          <div className="flex items-center gap-2 ml-auto">
-            <button onClick={() => onSetShowDeleteConfirm(false)} className="btn btn-ghost">取消</button>
-            <button
-              onClick={onDelete}
-              disabled={deleting}
-              className="btn btn-danger" >
-              <Icon name={deleting ? "autorenew" : "delete"} filled style={{ fontSize: 15 }} />
-              {deleting ? "刪除中⋯" : "確認刪除"}
-            </button>
-          </div>
-        </div>
-      )}
+          <Icon name="delete" filled style={{ fontSize: 15 }} />
+          刪除
+        </button>
+      </div>
     </div>
   );
 }
@@ -543,7 +635,6 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
   const lastSavedRef = useRef(note.raw_content ?? "");
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [isRelinking, setIsRelinking] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [reanalyzeTick, setReanalyzeTick] = useState(0);
 
   // ── SSE-backed polling ───────────────────────────────────────────────────
@@ -595,7 +686,6 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     setRawContent(note.raw_content ?? "");
     lastSavedRef.current = note.raw_content ?? "";
     setTagInput("");
-    setShowDeleteConfirm(false);
     setIsReanalyzing(false);
     setIsRelinking(false);
     setReanalyzeTick(0);
@@ -609,6 +699,12 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     queryFn: () => api.notes.connections(note.id),
     enabled: displayNote.status === "ready" && !isRelinking,
     staleTime: 30_000,
+  });
+
+  const { data: usage } = useQuery({
+    queryKey: ["note-usage", note.id],
+    queryFn: () => api.notes.usage(note.id),
+    staleTime: 60_000,
   });
 
   const { data: noteTags } = useQuery({
@@ -688,14 +784,28 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     onError: (e: Error) => toast(e.message || "重新連結失敗", { tone: "error" }),
   });
 
-  const { mutate: deleteNote, isPending: deleting } = useMutation({
-    mutationFn: () => api.notes.delete(note.id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["notes"] });
-      qc.invalidateQueries({ queryKey: ["notes-stats"] });
-      onClose();
-    },
-  });
+  // 刪除跟清單頁同一套：先關掉、從清單藏起來，6 秒內可復原，時間到才真的刪
+  const requestDelete = useCallback(() => {
+    const id = note.id;
+    deferDelete({
+      message: `已刪除「${note.title?.trim() || "這則筆記"}」`,
+      hide: () => {
+        qc.setQueriesData<NoteList>({ queryKey: ["notes"] }, (old) =>
+          old && Array.isArray(old.items)
+            ? { ...old, items: old.items.filter((n) => n.id !== id), total: Math.max(0, old.total - 1) }
+            : old
+        );
+        onClose();
+      },
+      restore: () => { qc.invalidateQueries({ queryKey: ["notes"] }); },
+      commit: async () => {
+        const res = await api.notes.delete(id);
+        if (!res.ok && res.status !== 404) throw new Error("沒刪成功，已放回去");
+        qc.invalidateQueries({ queryKey: ["notes"] });
+        qc.invalidateQueries({ queryKey: ["notes-stats"] });
+      },
+    });
+  }, [note.id, note.title, qc, onClose]);
 
   const { mutate: assignTag, isPending: assigningTag } = useMutation({
     mutationFn: (name: string) => api.tags.assign([note.id], name),
@@ -759,7 +869,7 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             ) : isRelinking ? (
               <span className="chip chip-accent flex items-center gap-1">
                 <Icon name="hub" filled style={{ fontSize: 13 }} />
-                語意連結更新中⋯
+                正在找相關筆記⋯
               </span>
             ) : (
               <>
@@ -818,20 +928,19 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
             note={displayNote}
             displayTags={displayTags}
             connections={connections}
+            usage={usage}
             isReanalyzing={isReanalyzing}
             isRelinking={isRelinking}
             busy={busy}
             normalizing={normalizing}
             triggeringRelink={triggeringRelink}
-            deleting={deleting}
-            showDeleteConfirm={showDeleteConfirm}
-            onSetShowDeleteConfirm={setShowDeleteConfirm}
             onEdit={() => setEditMode(true)}
             onReanalyze={() => reanalyze()}
             onNormalizeText={() => normalizeText()}
             onRelink={() => relink()}
             onOpenRelated={onOpenRelated}
-            onDelete={() => deleteNote()}
+            onOpenDraft={onClose}
+            onDelete={requestDelete}
           />
         )}
     </Dialog>

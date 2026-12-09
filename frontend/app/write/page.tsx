@@ -92,6 +92,13 @@ export default function TopicWritingPage() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
 
+  // 從問問「寫成文章」進來會帶 ?topic=：只預填題目，不自動送出。
+  // 直接讀 location，免得為了 useSearchParams 整頁包 Suspense
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("topic")?.trim();
+    if (t) setTopic(t);
+  }, []);
+
   const exploreMutation = useMutation({
     mutationFn: () => api.topicWriting.explore({ topic: topic.trim(), source_text: sourceText.trim() }),
     onSuccess: (data) => {

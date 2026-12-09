@@ -1,1 +1,223 @@
 /* 12/09 改版：chat 這一區的樣式。只用 design/ 的代號與 globals.css 的 --sj-*。 */
+
+/* ── 問問：使用者的問題留泡泡，回答直接排在頁面上 ───────────────────────── */
+.chat-user-bubble {
+  max-width: 82%;
+  padding: var(--sp-2_5) var(--sp-4);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg);
+  background: var(--ap-accent);
+  color: var(--ap-accent-on);
+  font-family: var(--rd-font);
+  font-size: var(--rd-body);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.chat-answer {
+  white-space: normal;
+}
+.chat-answer-error {
+  padding: var(--sp-2_5) var(--sp-4);
+  border: 1px solid var(--sj-danger-line);
+  border-radius: var(--r-lg);
+  background: var(--ap-danger-bg);
+  color: var(--ap-danger);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+/* 行內引用膠囊：筆記標題（截斷），平常是內文色，滑過、聚焦才變綠 */
+.chat-prose .chat-note-ref {
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: baseline;
+  font-family: var(--ap-font);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+  background: var(--ap-fill);
+}
+.chat-prose .chat-note-ref:hover,
+.chat-prose .chat-note-ref:focus-visible {
+  color: var(--ap-accent-text);
+  background: var(--ap-accent-bg);
+  outline: none;
+}
+.chat-prose .chat-note-ref:focus-visible {
+  box-shadow: 0 0 0 2px var(--ap-ring);
+}
+
+/* 膠囊的摘要浮層 */
+.chat-cite-pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  pointer-events: none;
+}
+.chat-cite-pop-title {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ap-text);
+  line-height: 1.4;
+}
+.chat-cite-pop-body {
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-cite-pop-hint {
+  font-size: var(--fs-caption);
+  color: var(--ap-text-3);
+}
+
+/* 回答尾列 */
+.chat-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  margin-left: calc(-1 * var(--sp-2));
+}
+.chat-answer-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-small);
+  color: var(--ap-accent-text);
+}
+
+/* ── 右側引用面板 ───────────────────────────────────────────────────────── */
+.chat-cite-panel {
+  width: 360px;
+  flex: 0 0 360px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--ap-surface);
+  border-left: 1px solid var(--ap-sep);
+}
+.chat-cite-panel-head {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-bottom: 1px solid var(--ap-sep-soft);
+}
+.chat-cite-panel-title {
+  flex: 1 1 auto;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ap-text);
+}
+.chat-cite-panel-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+.chat-src {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  text-align: left;
+  border-bottom: 1px solid var(--ap-sep-soft);
+  transition: background var(--dur-fast);
+}
+.chat-src:hover:not(:disabled) {
+  background: var(--ap-fill);
+}
+.chat-src:hover:not(:disabled) .chat-src-title {
+  color: var(--ap-accent-text);
+}
+.chat-src:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ap-ring);
+}
+.chat-src-title {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ap-text);
+  line-height: 1.45;
+}
+.chat-src-body {
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-src-meta {
+  font-size: var(--fs-caption);
+  color: var(--ap-text-2);
+}
+
+/* ── 筆記詳情（NoteDetailModal） ────────────────────────────────────────── */
+.note-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1_5);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.note-eyebrow-sep {
+  color: var(--ap-text-3);
+}
+.note-title-serif {
+  margin: 0 0 var(--sp-3);
+  font-family: var(--rd-font-heading);
+  font-size: var(--rd-h3);
+  font-weight: 600;
+  line-height: var(--rd-lh-heading);
+  color: var(--ap-text);
+}
+.note-usage-list {
+  display: flex;
+  flex-direction: column;
+}
+.note-usage-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2);
+  margin: 0 calc(-1 * var(--sp-2));
+  border-radius: var(--r-md);
+  color: var(--ap-text);
+  font-size: var(--fs-body);
+  transition: background var(--dur-fast);
+}
+.note-usage-item:hover {
+  background: var(--ap-fill);
+  color: var(--ap-accent-text);
+}
+.note-usage-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ap-ring);
+}
+.note-usage-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-usage-meta {
+  flex-shrink: 0;
+  font-size: var(--fs-caption);
+  color: var(--ap-text-2);
+}

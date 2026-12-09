@@ -172,6 +172,8 @@ export const api = {
     },
     connections: (id: string) =>
       fetchAPI<NoteConnection[]>(`/api/v1/notes/${id}/connections`),
+    /** 筆記長在哪個領域／子題、被哪些文章用到（筆記詳情） */
+    usage: (id: string) => fetchAPI<NoteUsage>(`/api/v1/notes/${id}/usage`),
   },
   uploads: {
     file: (file: File) => {
@@ -570,6 +572,12 @@ export type ImportResult = {
   details: ImportDroppedItem[];
   warnings: ImportDroppedItem[];
   note_ids: string[];
+};
+
+export type NoteUsage = {
+  domain: { idx: number; name: string } | null;
+  subtopic: { idx: number; name: string } | null;
+  drafts: { id: string; title: string; draft_type: string; created_at: string }[];
 };
 
 export type NoteConnection = {

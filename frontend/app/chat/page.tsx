@@ -9,6 +9,10 @@ import { chatMarkdownToHtml } from "@/lib/chatMarkdown";
 import { throttleLatest } from "@/lib/throttleLatest";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 import { Icon } from "@/components/ui/Icon";
+import { decorateCitations } from "@/components/chat/citations";
+import { CitePopover, type CiteAnchor } from "@/components/chat/CitePopover";
+import { CitationPanel } from "@/components/chat/CitationPanel";
+import { AnswerActions } from "@/components/chat/AnswerActions";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -89,6 +93,10 @@ function ChatPageInner() {
   const [loadingNoteId, setLoadingNoteId] = useState<string | null>(null);
   const [savingMsgIdx, setSavingMsgIdx] = useState<number | null>(null);
   const [savedMsgIdxs, setSavedMsgIdxs] = useState<Set<number>>(new Set());
+  // 右側引用面板：開著的是第幾則回答的引用
+  const [panelMsgIdx, setPanelMsgIdx] = useState<number | null>(null);
+  // 滑過／聚焦的引用膠囊
+  const [citeAnchor, setCiteAnchor] = useState<CiteAnchor | null>(null);
 
   const openNote = useCallback(async (id: string) => {
     if (!id) return;
@@ -146,6 +154,29 @@ function ChatPageInner() {
 
   const active = convs.find((c) => c.id === activeId) ?? convs[0];
   const messages = active?.messages ?? [];
+
+  // 換對話就收掉引用面板與摘要浮層；存為筆記的勾勾也是按訊息序號記的，一併清掉
+  useEffect(() => {
+    setPanelMsgIdx(null);
+    setCiteAnchor(null);
+    setSavedMsgIdxs(new Set());
+  }, [activeId]);
+
+  const panelNotes = panelMsgIdx !== null ? messages[panelMsgIdx]?.referencedNotes ?? [] : [];
+
+  /** 回答裡的引用膠囊 → 對應的筆記（data-note-idx 是 1-based） */
+  const citeTarget = (msg: ChatMessage, el: EventTarget | null) => {
+    const ref = (el as HTMLElement | null)?.closest?.(".chat-note-ref") as HTMLElement | null;
+    if (!ref) return null;
+    const idx = parseInt(ref.getAttribute("data-note-idx") ?? "", 10);
+    const note = msg.referencedNotes?.[idx - 1];
+    return note?.id ? { ref, note } : null;
+  };
+  const showCite = (msg: ChatMessage, el: EventTarget | null) => {
+    const hit = citeTarget(msg, el);
+    if (!hit) return;
+    setCiteAnchor({ id: hit.note.id, title: hit.note.title ?? "", rect: hit.ref.getBoundingClientRect() });
+  };
 
   // 進頁：讀後端歷史；舊 localStorage 有東西就搬過去（只搬一次）
   useEffect(() => {
@@ -448,22 +479,13 @@ function ChatPageInner() {
           className="shrink-0 px-6 h-11 hairline-b flex items-center gap-2"
           style={{ background: "var(--ap-surface)" }}
         >
-          <Icon name="hub" filled style={{ fontSize: 14, color: "var(--ap-accent-text)" }} />
           {/* 問問是滿版對話介面，跟文章頁、書頁一樣用側面板那級的標題，不佔一整列 */}
           <h1 className="page-title">問問</h1>
-          <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>
-            與你的知識庫對話
-          </span>
           {indexedCount > 0 && (
-            <>
-              <span style={{ color: "var(--ap-border)" }}>·</span>
-              <span className="tabular-nums text-xs" style={{ color: "var(--ap-accent-text)" }}>
-                {indexedCount.toLocaleString()} 則已索引
-              </span>
-            </>
+            <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>
+              已讀過 {indexedCount.toLocaleString()} 則筆記
+            </span>
           )}
-          <div className="flex-1" />
-          <span className="tabular-nums text-xs" style={{ color: "var(--ap-text-2)" }}>問知識庫</span>
         </div>
 
         {/* Messages area */}
@@ -473,6 +495,7 @@ function ChatPageInner() {
           onScroll={(e) => {
             const el = e.currentTarget;
             stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            setCiteAnchor(null);
           }}
         >
           {messages.length === 0 ? (
@@ -490,11 +513,16 @@ function ChatPageInner() {
                   className="rounded-2xl rounded-tl-sm px-4 py-3 text-base"
                   style={{ background: "var(--ap-fill)", color: "var(--ap-text-body)", lineHeight: 1.75 }}
                 >
-                  你好，我是你的知識庫助手。你的{" "}
-                  <span style={{ color: "var(--ap-accent-text)", fontWeight: 600 }}>
-                    {indexedCount > 0 ? indexedCount.toLocaleString() : ""}
-                  </span>{" "}
-                  則筆記都在我的索引裡。問我任何問題，我會從裡面找出最相關的幾則來回答。
+                  {indexedCount > 0 ? (
+                    <>
+                      你的{" "}
+                      <span className="tabular-nums" style={{ color: "var(--ap-accent-text)", fontWeight: 600 }}>
+                        {indexedCount.toLocaleString()}
+                      </span>{" "}
+                      則筆記我都讀過了。
+                    </>
+                  ) : null}
+                  問我問題，我會從裡面找出最相關的幾則來回答，用到哪則會標出來。
                 </div>
               </div>
 
@@ -520,98 +548,68 @@ function ChatPageInner() {
             </div>
           ) : (
             /* ── Messages ── */
-            <div className="max-w-[720px] mx-auto space-y-5">
-              {messages.map((msg, i) => (
-                <div key={i} className={msg.role === "user" ? "flex justify-end" : "flex justify-start gap-3"}>
-                  {msg.role === "assistant" && (
-                    <div
-                      className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mt-0.5"
-                      style={{ background: "var(--ap-accent-bg)" }}
-                    >
-                      <Icon name="auto_awesome" filled style={{ fontSize: 13, color: "var(--ap-accent-text)" }} />
-                    </div>
-                  )}
-                  <div style={{ maxWidth: "82%" }}>
-                    <div
-                      className="rounded-2xl px-4 py-3"
-                      style={{
-                        background: msg.role === "user" ? "var(--ap-accent)" : "var(--ap-fill)",
-                        color: msg.role === "user" ? "var(--ap-accent-on)" : "var(--ap-text-body)",
-                        // 對話是內容，不是介面：用內容字級
-                        fontSize: "var(--rd-body)",
-                        lineHeight: 1.8,
-                        // AI 回答走 markdown 渲染（表格/標題/粗體）；使用者訊息與錯誤訊息維持純文字
-                        whiteSpace: msg.role === "assistant" && !msg.error ? "normal" : "pre-wrap",
-                        borderRadius: msg.role === "user" ? "var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg)" : "var(--r-xs) var(--r-lg) var(--r-lg) var(--r-lg)",
-                        border: msg.error ? "1px solid var(--ap-danger)" : "none",
-                      }}
-                    >
-                      {msg.role === "assistant" && !msg.error ? (
-                        <div
-                          className="chat-prose read-body"
-                          dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(msg.content, !msg.streaming) }}
-                          onClick={(e) => {
-                            const ref = (e.target as HTMLElement).closest(".chat-note-ref");
-                            if (!ref) return;
-                            const idx = parseInt(ref.getAttribute("data-note-idx") ?? "", 10);
-                            const note = msg.referencedNotes?.[idx - 1];
-                            if (note?.id) openNote(note.id);
-                          }}
-                        />
-                      ) : (
-                        msg.content
-                      )}
-                      {msg.streaming && (
-                        <span
-                          className="inline-block w-1.5 h-[1em] ml-0.5 align-middle rounded-sm"
-                          style={{ background: "var(--ap-accent)", animation: "live 1s ease-in-out infinite" }}
-                        />
-                      )}
-                    </div>
-                    {/* Referenced notes */}
-                    {msg.referencedNotes && msg.referencedNotes.length > 0 && (
-                      <div className="mt-2 px-1 space-y-0.5">
-                        <div className="tabular-nums text-xs mb-1" style={{ color: "var(--ap-text-2)" }}>
-                          引用筆記
-                        </div>
-                        {msg.referencedNotes.map((n) => (
-                          <button
-                            key={n.id}
-                            onClick={() => openNote(n.id)}
-                            disabled={loadingNoteId === n.id}
-                            className="w-full text-left text-sm flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors ui-hover"
-                            style={{ color: loadingNoteId === n.id ? "var(--ap-text-3)" : "var(--ap-accent-text)" }}
-                            title="點擊查看筆記內容"
-                          >
-                            <Icon name={loadingNoteId === n.id ? "hourglass_empty" : "sticky_note_2"} className="shrink-0" style={{ fontSize: 12 }} />
-                            <span className="truncate">{n.title ?? "(無標題)"}</span>
-                            <Icon name="open_in_new" className="shrink-0 ml-auto opacity-50" style={{ fontSize: 10 }} />
-                          </button>
-                        ))}
-                      </div>
+            /* 使用者的問題留泡泡；回答直接排在頁面上，不包灰底 */
+            <div className="max-w-[720px] mx-auto space-y-6">
+              {messages.map((msg, i) => msg.role === "user" ? (
+                <div key={i} className="flex justify-end">
+                  <div className="chat-user-bubble">{msg.content}</div>
+                </div>
+              ) : (
+                <div key={i} className="flex justify-start gap-3">
+                  <div
+                    className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center mt-0.5"
+                    style={{ background: "var(--ap-accent-bg)" }}
+                  >
+                    <Icon name="auto_awesome" filled style={{ fontSize: 13, color: "var(--ap-accent-text)" }} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    {msg.error ? (
+                      <div className="chat-answer-error">{msg.content}</div>
+                    ) : (
+                      <div
+                        className="chat-prose chat-answer read-body"
+                        dangerouslySetInnerHTML={{
+                          __html: decorateCitations(chatMarkdownToHtml(msg.content, !msg.streaming), msg.referencedNotes),
+                        }}
+                        onClick={(e) => {
+                          const hit = citeTarget(msg, e.target);
+                          if (hit) { setCiteAnchor(null); openNote(hit.note.id); }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" && e.key !== " ") return;
+                          const hit = citeTarget(msg, e.target);
+                          if (!hit) return;
+                          e.preventDefault();
+                          setCiteAnchor(null);
+                          openNote(hit.note.id);
+                        }}
+                        onMouseOver={(e) => showCite(msg, e.target)}
+                        onMouseOut={(e) => {
+                          if ((e.target as HTMLElement).closest?.(".chat-note-ref")) setCiteAnchor(null);
+                        }}
+                        onFocus={(e) => showCite(msg, e.target)}
+                        onBlur={() => setCiteAnchor(null)}
+                      />
+                    )}
+                    {msg.streaming && (
+                      <span
+                        className="inline-block w-1.5 h-[1em] ml-0.5 align-middle rounded-sm"
+                        style={{ background: "var(--ap-accent)", animation: "live 1s ease-in-out infinite" }}
+                      />
                     )}
 
-                    {/* Save as note button — only for completed assistant messages */}
-                    {msg.role === "assistant" && !msg.streaming && !msg.error && (
-                      <div className="mt-2 px-1 flex items-center gap-1">
-                        {savedMsgIdxs.has(i) ? (
-                          <span className="flex items-center gap-1 tabular-nums text-xs" style={{ color: "var(--ap-accent-text)" }}>
-                            <Icon name="check_circle" filled style={{ fontSize: 12 }} />
-                            已存入筆記，AI 將自動建立連結
-                          </span>
-                        ) : (
-                          <button
-                            onClick={() => saveAsNote(i, msg.content)}
-                            disabled={savingMsgIdx === i}
-                            className="flex items-center gap-1 tabular-nums text-xs px-2 py-0.5 rounded-md transition-colors ui-hover disabled:opacity-50"
-                            style={{ color: "var(--ap-text-2)" }}
-                            title="將這則 AI 回答存入知識庫"
-                          >
-                            <Icon name={savingMsgIdx === i ? "autorenew" : "note_add"} filled style={{ fontSize: 12 }} />
-                            {savingMsgIdx === i ? "儲存中⋯" : "存為筆記"}
-                          </button>
-                        )}
-                      </div>
+                    {/* 尾列：引用、複製、存為筆記、寫成文章——只給完成的回答 */}
+                    {!msg.streaming && !msg.error && (
+                      <AnswerActions
+                        content={msg.content}
+                        question={messages[i - 1]?.role === "user" ? messages[i - 1].content : ""}
+                        refCount={msg.referencedNotes?.length ?? 0}
+                        panelOpen={panelMsgIdx === i}
+                        onTogglePanel={() => setPanelMsgIdx((cur) => (cur === i ? null : i))}
+                        saving={savingMsgIdx === i}
+                        saved={savedMsgIdxs.has(i)}
+                        onSave={() => saveAsNote(i, msg.content)}
+                      />
                     )}
                   </div>
                 </div>
@@ -645,7 +643,7 @@ function ChatPageInner() {
                     send(input);
                   }
                 }}
-                placeholder="問關於你的知識庫的任何問題⋯"
+                placeholder="問問你的筆記⋯"
                 rows={1}
                 className="flex-1 bg-transparent resize-none"
                 style={{ fontSize: "var(--fs-heading)", lineHeight: 1.65, maxHeight: 160, color: "var(--ap-text)", padding: "var(--sp-1) 0" }}
@@ -676,7 +674,19 @@ function ChatPageInner() {
           </div>
         </div>
       </div>
+
+      {/* ── 右側：引用的筆記 ── */}
+      {panelMsgIdx !== null && panelNotes.length > 0 && (
+        <CitationPanel
+          notes={panelNotes}
+          loadingNoteId={loadingNoteId}
+          onOpenNote={openNote}
+          onClose={() => setPanelMsgIdx(null)}
+        />
+      )}
     </div>
+
+    <CitePopover anchor={citeAnchor} />
 
     {/* Note preview modal */}
     {previewNote && (

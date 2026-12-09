@@ -572,6 +572,73 @@ async def get_note_connections(note_id: str, db: AsyncSession = Depends(get_db))
     ]
 
 
+# ── 筆記詳情：長在哪個子題、被哪些文章用到（唯讀）────────────────────
+# 位置與 leiden.py 同一套：leiden_assignments 認當下地圖；文章用 drafts.meta.note_ids 反查。
+_NOTE_PLACE_SQL = """
+SELECT la.domain_idx, la.subtopic_idx, dc.name, sc.name
+FROM leiden_assignments la
+LEFT JOIN leiden_communities dc ON dc.level = 'domain' AND dc.idx = la.domain_idx
+LEFT JOIN leiden_communities sc
+       ON sc.level = 'subtopic' AND sc.domain_idx = la.domain_idx AND sc.idx = la.subtopic_idx
+WHERE la.note_id = :nid
+LIMIT 1
+"""
+
+_NOTE_DRAFTS_SQL = """
+SELECT d.id, d.title, d.draft_type, d.created_at
+FROM drafts d
+WHERE d.meta IS NOT NULL AND json_type(d.meta, '$.note_ids') = 'array'
+  AND d.status NOT IN ('pending', 'archived')
+  AND EXISTS (SELECT 1 FROM json_each(d.meta, '$.note_ids') je WHERE je.value = :nid)
+ORDER BY d.created_at DESC
+LIMIT 50
+"""
+
+
+def build_note_usage(place: tuple | None, draft_rows: list[tuple]) -> dict:
+    """SQL 結果 → usage 回傳格式（純函式，供測試）。
+
+    place: (domain_idx, subtopic_idx, domain_name, subtopic_name) 或 None（還沒進地圖）。
+    名稱空白時補「領域 N／子題 N」，跟 /leiden/map 一致。"""
+    domain = subtopic = None
+    if place is not None:
+        d_idx, s_idx, d_name, s_name = place
+        if d_idx is not None:
+            domain = {"idx": int(d_idx), "name": (d_name or "").strip() or f"領域 {int(d_idx)}"}
+            if s_idx is not None:
+                subtopic = {"idx": int(s_idx), "name": (s_name or "").strip() or f"子題 {int(s_idx)}"}
+    seen: set[str] = set()
+    drafts = []
+    for did, title, dtype, created_at in draft_rows:
+        did = str(did)
+        if did in seen:
+            continue
+        seen.add(did)
+        drafts.append({
+            "id": did,
+            "title": (title or "").strip() or "未命名文章",
+            "draft_type": dtype,
+            "created_at": created_at,
+        })
+    return {"domain": domain, "subtopic": subtopic, "drafts": drafts}
+
+
+@router.get("/{note_id}/usage")
+async def get_note_usage(note_id: str, db: AsyncSession = Depends(get_db)):
+    """這則筆記長在哪個領域／子題、被哪些文章用到。唯讀，不呼叫 LLM。"""
+    from sqlalchemy import text
+
+    exists = (await db.execute(select(Note.id).where(Note.id == str(note_id)))).scalar()
+    if not exists:
+        raise HTTPException(status_code=404, detail="Note not found")
+    place = (await db.execute(text(_NOTE_PLACE_SQL), {"nid": str(note_id)})).first()
+    draft_rows = (await db.execute(text(_NOTE_DRAFTS_SQL), {"nid": str(note_id)})).all()
+    return build_note_usage(
+        tuple(place) if place is not None else None,
+        [tuple(r) for r in draft_rows],
+    )
+
+
 @router.delete("", status_code=204)
 async def delete_notes_bulk(note_ids: list[str], db: AsyncSession = Depends(get_db)):
     """批量刪除多筆筆記"""
