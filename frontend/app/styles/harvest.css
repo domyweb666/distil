@@ -1,1 +1,243 @@
 /* 12/09 改版：harvest 這一區的樣式。只用 design/ 的代號與 globals.css 的 --sj-*。 */
+
+/* ── 自動長文章狀態卡（components/home/AutoGenCard）──────────────────────
+   一般：中性白卡；正在寫：淡綠；失敗：淡紅；額度讓路：淡黃。不用實心色。 */
+.autogen-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+}
+.autogen-icon {
+  flex: none;
+  color: var(--ap-text-2);
+}
+.autogen-card.is-writing {
+  background: var(--ap-accent-bg);
+  border-color: color-mix(in srgb, var(--ap-accent) 25%, transparent);
+}
+.autogen-card.is-writing .autogen-icon {
+  color: var(--ap-accent-text);
+}
+.autogen-card.is-error {
+  background: var(--ap-danger-bg);
+  border-color: var(--sj-danger-line);
+}
+.autogen-card.is-error .autogen-icon {
+  color: var(--ap-danger);
+}
+.autogen-card.is-paused {
+  background: var(--ap-warning-bg);
+  border-color: var(--sj-warning-line);
+}
+.autogen-card.is-paused .autogen-icon {
+  color: var(--ap-warning);
+}
+
+/* ── 竹林（components/home/BambooGrove）────────────────────────────────
+   一根竹筍一個子題；一節＝一則還沒寫進文章的筆記，往上疊。
+   竹節用淡一點的筍綠，可收成的那根才用滿色；沒長出來的節只畫細框。 */
+.grove {
+  padding: 0;
+  overflow: hidden;
+}
+.grove-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-4) var(--sp-5) 0;
+}
+.grove-row {
+  display: grid;
+  margin-top: var(--sp-4);
+}
+.grove-stalk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  color: var(--ap-text);
+  text-decoration: none;
+  outline: none;
+}
+.grove-status {
+  height: 18px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ap-accent-text);
+}
+.grove-shoot {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 3px;
+  padding: var(--sp-1) 0 var(--sp-1_5);
+}
+.grove-shoot i {
+  display: block;
+  width: 22px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--ap-border);
+}
+.grove-shoot i.on {
+  background: color-mix(in srgb, var(--ap-accent) 50%, transparent);
+  box-shadow: none;
+}
+.grove-shoot i.tip {
+  border-radius: 11px 11px 3px 3px;
+}
+.grove-stalk.is-ripe .grove-shoot i.on {
+  background: var(--ap-accent);
+}
+.grove-stalk.is-ripe .grove-shoot i.tip {
+  background: color-mix(in srgb, var(--ap-accent) 70%, transparent);
+}
+/* 土壤：每根各畫一段，格線沒有間距，看起來是一整條 */
+.grove-soil {
+  align-self: stretch;
+  height: 8px;
+  background: color-mix(in srgb, var(--sj-shell) 35%, transparent);
+}
+.grove-label {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2_5) var(--sp-1_5) var(--sp-4);
+  text-align: center;
+  background: color-mix(in srgb, var(--sj-shell) 8%, transparent);
+  transition: background-color var(--dur-fast) ease;
+}
+.grove-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.grove-domain {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.grove-stalk:hover .grove-label {
+  background: color-mix(in srgb, var(--sj-shell) 14%, transparent);
+}
+.grove-stalk:hover .grove-name {
+  color: var(--ap-accent-text);
+}
+.grove-stalk:focus-visible .grove-label {
+  box-shadow: inset var(--ap-ring);
+}
+/* 正在寫的那根：整根輕輕呼吸。動畫效果關閉時 globals.css 會整個停掉 */
+@keyframes grove-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.grove-stalk.is-writing .grove-shoot {
+  animation: grove-breathe 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grove-stalk.is-writing .grove-shoot {
+    animation: none;
+  }
+}
+/* 窄的時候只留前 4 根，免得每根擠成一條線 */
+@media (max-width: 640px) {
+  .grove-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  .grove-stalk:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* ── 種下：一行捕捉框（components/home/Capture）───────────────────────────
+   平常 44px 一行；點進去或打到多行才長高，按鈕固定靠底，長高時不會跑位 */
+.harvest-capture {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-1_5) 0 var(--sp-3);
+}
+.harvest-capture-icon {
+  flex: none;
+  margin-bottom: 13px;
+  color: var(--ap-text-3);
+}
+.harvest-capture textarea.capture {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  padding: 9px 0;
+  font-size: var(--fs-lead);
+  line-height: 1.5;
+  overflow-y: auto;
+}
+.harvest-capture-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 42px;
+}
+.harvest-capture-kbd {
+  display: none;
+}
+.harvest-capture.is-open .harvest-capture-kbd {
+  display: inline-block;
+}
+
+/* ── 文章卡（剛長出來／最近收成）─────────────────────────────────────────── */
+.harvest-cards {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .harvest-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.harvest-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1_5);
+  min-height: 148px;
+  padding: var(--sp-4);
+  color: var(--ap-text);
+  text-decoration: none;
+}
+.harvest-card-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1_5);
+  min-width: 0;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--ap-text-2);
+}
+/* 48 小時內長出來的：淡綠外框，滑過時也留著 */
+.harvest-card.is-fresh,
+.harvest-card.is-fresh:hover {
+  border-color: color-mix(in srgb, var(--ap-accent) 45%, transparent);
+}
+.harvest-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--ap-accent) 70%, transparent);
+}

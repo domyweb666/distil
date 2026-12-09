@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useLayoutEffect, useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import JSZip from "jszip";
 import { api } from "@/lib/api";
@@ -12,8 +12,10 @@ interface CaptureProps {
 }
 
 /**
- * 首頁萬能輸入：打字、貼網址、拖檔案，全部同一個框。
- * 格子是收成頁的主角（02-流程 方案 A）：預設展開、進頁即聚焦、Ctrl+N 從別頁跳來也直接落進格子。
+ * 首頁萬能輸入：打字、貼網址、拖檔案、選檔案，全部同一個框。
+ * 12/09 改版：平常收成一行 44px，點進去或打到多行才長高；進頁游標就在格子裡但不撐開，
+ * Ctrl+N 從別頁跳來也直接落進格子。
+ * textarea 上的 data-capture-input 是給別的頁面找這個框用的，不要拿掉。
  * 打到一半的字存 sessionStorage，換頁、F5、關掉重開（同一個視窗）都還在（審查 #24、#26）。
  */
 const DRAFT_KEY = "sunji-capture-draft";
@@ -42,7 +44,11 @@ export function Capture({ onToast }: CaptureProps) {
   const [val, setVal] = useState("");
   const [dragging, setDragging] = useState(false);
   const [importing, setImporting] = useState(false);
+  // 長高：使用者點進來、Ctrl+N 叫進來時才撐開；進頁時程式自己放的游標不算
+  const [open, setOpen] = useState(false);
+  const quietFocus = useRef(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const mod = useModKey();
 
@@ -52,7 +58,9 @@ export function Capture({ onToast }: CaptureProps) {
       const saved = sessionStorage.getItem(DRAFT_KEY);
       if (saved) setVal(saved);
     } catch { /* 沒有 sessionStorage 就從空的開始 */ }
+    quietFocus.current = true;
     ref.current?.focus();
+    quietFocus.current = false;
   }, []);
 
   // 每打一個字就存；送出後清掉
@@ -65,18 +73,19 @@ export function Capture({ onToast }: CaptureProps) {
 
   // Ctrl+N（AppShell 發出）：已經在收成頁時把游標放回格子；從別頁跳來的靠上面的 mount 聚焦
   useEffect(() => {
-    const h = () => ref.current?.focus();
+    const h = () => { ref.current?.focus(); setOpen(true); };
     window.addEventListener("sunji:capture", h);
     return () => window.removeEventListener("sunji:capture", h);
   }, []);
 
-  // Auto-resize
-  useEffect(() => {
-    if (!ref.current) return;
-    ref.current.style.height = "auto";
-    ref.current.style.height =
-      Math.max(96, Math.min(320, ref.current.scrollHeight)) + "px";
-  }, [val]);
+  // 自動長高：一行時剛好 44px 的框；撐開時至少三行，最多 320 再捲
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const h = el.scrollHeight;
+    el.style.height = Math.min(320, open ? Math.max(h, 88) : h) + "px";
+  }, [val, open]);
 
   const refreshNotes = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["notes"] });
@@ -167,6 +176,11 @@ export function Capture({ onToast }: CaptureProps) {
     [onToast, refreshNotes]
   );
 
+  const onPickFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files?.length) handleDroppedFiles(files).finally(() => { e.target.value = ""; });
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -179,12 +193,11 @@ export function Capture({ onToast }: CaptureProps) {
 
   return (
     <div
-      className="paper field"
-      style={{
-        padding: "var(--sp-4) var(--sp-5)",
-        // 拖檔時換虛線框；平常不寫 outline，讓 .field:focus-within 畫鍵盤／點擊焦點框
-        ...(dragging ? { outline: "2px dashed var(--ap-accent)", outlineOffset: -6 } : {}),
-      }}
+      className={`paper field harvest-capture${open ? " is-open" : ""}`}
+      style={dragging ? { outline: "2px dashed var(--ap-accent)", outlineOffset: -4 } : undefined}
+      // 拖檔時換虛線框；平常不寫 outline，讓 .field:focus-within 畫鍵盤／點擊焦點框
+      // 焦點移到框裡的按鈕不算離開，不然按下去的瞬間框縮回去、按鈕跟著跑掉
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       // 游標滑過框裡的子元素也會觸發 dragleave；只有真的離開整個框才收虛線（審查 #50）
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
@@ -194,32 +207,51 @@ export function Capture({ onToast }: CaptureProps) {
         if (e.dataTransfer.files?.length) handleDroppedFiles(e.dataTransfer.files);
       }}
     >
-          <textarea
-            ref={ref}
-            value={val}
-            onChange={(e) => setVal(e.target.value)}
-            onKeyDown={onKeyDown}
-            className="capture"
-            placeholder={dragging ? "放開就匯入⋯" : "放置想法、貼網址、拖檔案⋯"}
-            style={{ minHeight: 72 }}
-          />
-          <div className="flex items-center justify-between mt-3 pt-3 hairline-t">
-            <span className="text-sm" style={{ color: "var(--ap-text-2)" }}>
-              {importing ? "檔案匯入中⋯" : "文字、網址、PDF、Markdown、ZIP 都吃"}
-            </span>
-            <div className="flex items-center gap-3">
-              <span className="kbd">{mod}+Enter</span>
-              <button
-                type="button"
-                onClick={submit}
-                disabled={!val.trim() || busy}
-                className="btn btn-ink"
-              >
-                <Icon name={isUrl ? "link" : "sprout"} size={16} />
-                {busy ? "種下中⋯" : isUrl ? "種下網址" : "種下"}
-              </button>
-            </div>
-          </div>
+      <Icon name="sprout" size={16} className="harvest-capture-icon" />
+      <textarea
+        ref={ref}
+        data-capture-input
+        rows={1}
+        value={val}
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={onKeyDown}
+        onFocus={() => { if (!quietFocus.current) setOpen(true); }}
+        onPointerDown={() => setOpen(true)}
+        className="capture"
+        aria-label="種下一則筆記"
+        placeholder={dragging ? "放開就匯入⋯" : importing ? "檔案匯入中⋯" : "種一則新的：文字、網址、檔案都可以"}
+      />
+      <div className="harvest-capture-actions">
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          hidden
+          onChange={onPickFiles}
+          accept=".md,.markdown,.txt,.pdf,.png,.jpg,.jpeg,.webp,.gif,.zip,.enex,.json,.csv,.docx,.rtf,.html,.htm"
+        />
+        <button
+          type="button"
+          className="btn-icon"
+          aria-label="選檔案匯入（PDF、Markdown、ZIP 等）"
+          title="選檔案匯入"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+        >
+          <Icon name="upload_file" size={16} />
+        </button>
+        <span className="kbd harvest-capture-kbd">{mod}+Enter</span>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!val.trim() || busy}
+          // 有字才是這一刻的主要動作，空的時候用淡綠，把實心綠讓給頁上別的主動作
+          className={`btn ${val.trim() ? "btn-ink" : "btn-soft"}`}
+        >
+          <Icon name={isUrl ? "link" : "sprout"} size={16} />
+          {busy ? "種下中⋯" : isUrl ? "種下網址" : "種下"}
+        </button>
+      </div>
     </div>
   );
 }
