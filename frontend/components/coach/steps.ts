@@ -22,7 +22,7 @@ export const TOUR_ID = "tour.v1";
 export const TOUR_STEPS: CoachStep[] = [
   {
     id: "capture", target: "home.capture", route: "/harvest",
-    title: "嗨，我是小筍",
+    title: "從這一格開始",
     body: "想記的東西丟進這一格就好。打字、貼網址、拖檔案我都收。",
   },
   {

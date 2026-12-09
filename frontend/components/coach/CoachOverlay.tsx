@@ -2,10 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Mascot } from "@/components/mascot/Mascot";
 import { Icon } from "@/components/ui/Icon";
 import { useEscape } from "@/lib/escapeStack";
-import type { MascotAction, PointDir } from "@/components/mascot/pose";
 import type { CoachStep } from "./steps";
 
 /**
@@ -94,7 +92,6 @@ function placeCard(hole: Rect | null, cardH: number, vw: number, vh: number): { 
   return { left: clampX((vw - W) / 2), top: clampY(vh), side: "center" };
 }
 
-const POINT_AT: Record<Side, PointDir> = { right: "left", left: "right", below: "up", above: "down", center: "up" };
 
 export function CoachOverlay({
   step, index, total, showSkip, closing, onNext, onSkip, onMissing,
@@ -262,7 +259,6 @@ export function CoachOverlay({
   const mask = `rgba(0, 0, 0, ${dark ? STYLE.maskDark : STYLE.maskLight})`;
   const move = reduce || !sliding ? "none" : `left ${STYLE.move}, top ${STYLE.move}, width ${STYLE.move}, height ${STYLE.move}`;
 
-  const action: MascotAction = total > 1 && index === 0 ? "wave" : total > 1 && index === total - 1 ? "bow" : "point";
   const visible = entered && !closing;
 
   const handleNext = () => { if (type.done) onNext(); else type.finish(); };
@@ -339,7 +335,6 @@ export function CoachOverlay({
           className="flex gap-3 min-h-0"
           style={{ animation: "coach-in 0.18s ease-out" }}
         >
-          <Mascot action={action} dir={POINT_AT[card.side]} size={92} />
           <div className="flex-1 min-w-0 flex flex-col gap-1.5" style={{ overflowY: "auto" }}>
             {total > 1 && (
               <div className="flex items-center" style={{ gap: 4, height: 14 }}>

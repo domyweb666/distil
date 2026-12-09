@@ -774,7 +774,7 @@ export default function SettingsPage() {
           </div>
           <div className="flex-1">
             <div className="text-base font-medium" style={{ color: "var(--ap-text)" }}>重看導覽</div>
-            <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>讓小筍再帶你走一遍，五步就結束。</div>
+            <div className="text-sm mt-0.5" style={{ color: "var(--ap-text-2)" }}>再帶你走一遍，五步就結束。</div>
           </div>
           <Icon name="chevron_right" className="shrink-0" size={16} style={{ color: "var(--ap-text-3)" }} />
         </button>

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_PUBLIC_BASE } from "@/lib/api";
 import { useEscape } from "@/lib/escapeStack";
-import { Mascot } from "@/components/mascot/Mascot";
 
 /**
  * 工具列右邊的系統狀態：帶字的膠囊（12/09 改版：原本 8px 沒標籤的點看不出在講什麼）。
@@ -133,10 +132,6 @@ export function SystemStatusLight() {
           className="popover pop-in absolute right-0 top-[40px] w-[300px] p-4"
           style={{ zIndex: "var(--z-dropdown)", transformOrigin: "top right" }}
         >
-          {/* 暫停＝打瞌睡、斷線＝抓頭；正常時不出場，面板維持精簡 */}
-          {(level === "warn" || level === "down") && (
-            <Mascot action={level === "warn" ? "sleep" : "oops"} size={110} className="mx-auto mb-2" />
-          )}
           <div className="flex items-center gap-2 mb-3">
             <span style={{ width: 8, height: 8, borderRadius: "50%", background: DOT_COLOR[level] }} />
             <span className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>

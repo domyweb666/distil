@@ -13,7 +13,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Book, type BookChapterItem } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { Icon } from "@/components/ui/Icon";
-import { Mascot } from "@/components/mascot/Mascot";
 import { Dialog } from "@/components/ui/Dialog";
 import { InlineEdit } from "@/components/ui/InlineEdit";
 import { ask } from "@/lib/confirm";
@@ -160,7 +159,6 @@ export default function BooksPage() {
 
         {(books ?? []).filter((b) => !hiddenBookIds.has(b.id)).length === 0 && (
           <div className="px-2 py-6 text-base leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
-            <Mascot action="shrug" size={104} className="mx-auto mb-3" />
             還沒有書。按「新書」選一個領域，AI 會把該領域的文章編排成一本書的目錄，
             你調整後再逐章生成。
           </div>
@@ -352,7 +350,7 @@ function BookDetail({
   if (book.status === "outline_generating") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <Mascot action="think" size={150} />
+        <Icon name="progress_activity" size={28} className="animate-spin" style={{ color: "var(--ap-accent)" }} />
         <div className="text-base" style={{ color: "var(--ap-text-body)" }}>
           架構師正在讀「{book.domain_name}」的所有文章、編排目錄⋯
         </div>
@@ -364,7 +362,7 @@ function BookDetail({
   if (book.status === "error") {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-        <Mascot action="oops" size={150} />
+        <Icon name="error" size={28} style={{ color: "var(--ap-danger)" }} />
         <div className="text-sm leading-relaxed max-w-md" style={{ color: "var(--ap-text-body)" }}>
           {book.last_error || "目錄生成失敗"}
         </div>
