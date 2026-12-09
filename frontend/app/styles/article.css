@@ -95,12 +95,16 @@
 
 /* ── 中欄：一排工具列 ─────────────────────────────────────────────────── */
 .art-toolbar {
+  /* 毛玻璃與容器查詢都會讓工具列自成一層；抬到工具列那級，下拉選單才蓋得過下面的文章與格式列 */
+  position: relative;
+  z-index: var(--z-toolbar);
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1_5);
-  height: 44px;
-  padding: 0 var(--sp-2);
+  min-height: 44px;
+  padding: var(--sp-1_5) var(--sp-2);
   background: var(--ap-material);
   backdrop-filter: var(--ap-blur);
   -webkit-backdrop-filter: var(--ap-blur);
@@ -113,7 +117,8 @@
   background: var(--ap-sep-soft);
 }
 .art-path {
-  flex: 1 1 auto;
+  /* 基準 0：路徑再長也只吃剩下的空間，不會把右邊的按鈕擠到第二排 */
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -377,12 +382,18 @@ button.art-source:focus-visible .art-source-title {
   color: var(--ap-text-2);
 }
 
-/* 中欄窄的時候（貼半邊、兩側欄都開）：工具列只留圖示，不擠成兩排 */
+/* 中欄窄的時候（貼半邊、兩側欄都開）：工具列只留圖示，盡量不擠成兩排。
+   再窄（中欄拖到很小）才讓按鈕換到第二排，總比被右邊切掉好 */
 .art-toolbar {
   container-type: inline-size;
 }
 @container (max-width: 640px) {
   .art-tb-label {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .art-tb-name {
     display: none;
   }
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type KnowledgeMap, type MapDomain, type Note } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { Pips } from "@/components/growth/Pips";
@@ -11,6 +11,7 @@ import { SubtopicDrawer } from "@/components/growth/SubtopicDrawer";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 import { STAGE_LABEL, stageOf } from "@/lib/growth";
 import { parseUTC } from "@/lib/time";
+import { toast } from "@/lib/toast";
 
 /** 同一領域裡同名的子題（不同叢集撞名）合併成一個；parts＝合併了幾個叢集 */
 type MergedSub = {
@@ -203,6 +204,12 @@ function DomainCard({ domain, min, draftCount, selectedKey, onOpen }: {
   const domainMax = Math.max(...merged.map((s) => s.total), 1);
   const pct = domain.total ? Math.round((domain.covered / domain.total) * 100) : 0;
   const smallHasSelected = smallSubs.some((s) => s.key === selectedKey);
+  // 收合狀態自己管：選到裡面的子題就打開，但選取離開時不收起來（使用者自己展開的要留著，
+  // 抽屜關掉時焦點才還得回裡面那一列）。手動開合由 onToggle 同步回來。
+  const [smallOpen, setSmallOpen] = useState(smallHasSelected);
+  useEffect(() => {
+    if (smallHasSelected) setSmallOpen(true);
+  }, [smallHasSelected]);
 
   return (
     <section className="paper map-domain">
@@ -225,7 +232,8 @@ function DomainCard({ domain, min, draftCount, selectedKey, onOpen }: {
         )}
       </div>
       {smallSubs.length > 0 && (
-        <details className="map-small" open={smallHasSelected || undefined}>
+        <details className="map-small" open={smallOpen}
+          onToggle={(e) => setSmallOpen(e.currentTarget.open)}>
           <summary className="map-small-summary">
             <Icon name="unfold_more" size={13} />
             還沒滿 {min} 則的小子題・{smallSubs.length} 個（共 {fmt(smallTotal)} 則）
@@ -282,6 +290,13 @@ function MapPageInner() {
   const selectedKey = selDomain !== null && selName ? subKey(selDomain, selName) : null;
 
   const [openNote, setOpenNote] = useState<Note | null>(null);
+  const qc = useQueryClient();
+
+  /** 筆記改過或刪掉後，抽屜和地圖的數字要重抓（筆記詳情只會刷新筆記自己的快取） */
+  const refreshMap = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ["leiden-subtopic"] });
+    qc.invalidateQueries({ queryKey: ["leiden-map"] });
+  }, [qc]);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["leiden-map"],
@@ -328,8 +343,19 @@ function MapPageInner() {
 
   // 開筆記前抓全文（照 /notes 的慣例：清單只有摘錄）
   const openNoteById = useCallback((id: string) => {
-    api.notes.get(id).then(setOpenNote).catch(() => { /* 讀不到就不開 */ });
-  }, []);
+    api.notes.get(id).then(setOpenNote).catch(() => {
+      // 多半是剛被刪掉、清單還是舊的：提示一聲並重抓
+      toast("打不開這則筆記，可能已經刪掉了。清單重新整理過了。", { tone: "info" });
+      refreshMap();
+    });
+  }, [refreshMap]);
+
+  // 關掉筆記時重抓一次；刪除要等 6 秒復原期過了才真的刪，所以稍後再抓一次
+  const closeNote = useCallback(() => {
+    setOpenNote(null);
+    refreshMap();
+    window.setTimeout(refreshMap, 7000);
+  }, [refreshMap]);
 
   const drawerDomainName = selDomain !== null
     ? data?.domains.find((d) => d.idx === selDomain)?.name
@@ -422,7 +448,7 @@ function MapPageInner() {
       {openNote && (
         <NoteDetailModal
           note={openNote}
-          onClose={() => setOpenNote(null)}
+          onClose={closeNote}
           onOpenRelated={openNoteById}
         />
       )}

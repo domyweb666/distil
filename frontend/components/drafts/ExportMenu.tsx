@@ -117,11 +117,12 @@ export function ExportButton({ draftId }: { draftId: string }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label="匯出"
         className="btn btn-ghost"
         title="匯出這篇：Markdown、Word、PDF"
       >
         <Icon name="download" size={16} />
-        匯出
+        <span className="art-tb-label">匯出</span>
         <Icon name="expand_more" size={14} />
       </button>
       {open && (

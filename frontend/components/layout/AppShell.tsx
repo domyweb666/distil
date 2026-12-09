@@ -21,6 +21,11 @@ const EDITABLE_SELECTOR = 'input, textarea, [contenteditable="true"], [contented
 
 const SIDEBAR_KEY = "sunji-sidebar-collapsed";
 
+/** 目前的路徑，去掉結尾斜線（桌面版靜態匯出開了 trailingSlash，網址會是 /notes/）。 */
+function currentPath(): string {
+  return window.location.pathname.replace(/\/$/, "") || "/";
+}
+
 /**
  * 全 app 快捷鍵（寫在側欄的慢路旁邊）：Ctrl+K 搜尋、Ctrl+1–4 切頁、Ctrl+N 種下一則。
  * 殼層行為（.uiux-win/04-互動/技術選型決定.md 多米勾「補」的）也掛這裡：
@@ -74,22 +79,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // ── 記住停在哪一頁：重開時 app/page.tsx 讀回去 ──
   //    不用 useSearchParams（root layout 下會逼靜態匯出包 Suspense），直接讀 location
+  //    只做一次的參數不記：/chat?q= 重開會再問一次 AI（重複對話、白花額度），?focus= 會再搶一次焦點
   useEffect(() => {
     if (!pathname) return;
-    rememberPath(window.location.pathname + window.location.search);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("focus");
+    if (currentPath() === "/chat") params.delete("q");
+    const qs = params.toString();
+    rememberPath(window.location.pathname + (qs ? `?${qs}` : ""));
   }, [pathname]);
 
-  // 新筆記（Ctrl+N、工具列最右那顆）：這頁有捕捉框（種下、收成）就直接把游標放進去；
-  // 別頁跳到種下頁，帶 ?focus=capture 讓種下頁掛好後自己聚焦（不用計時器賽跑）
+  // 新筆記（Ctrl+N、工具列最右那顆）：這頁有捕捉框（種下、收成）就發 sunji:capture，
+  // 捕捉框聽到會聚焦＋撐開（已經有游標時只呼叫 focus() 不會觸發 onFocus，框撐不開）；
+  // 別頁跳到種下頁，帶 ?focus=capture 讓種下頁掛好後自己叫捕捉框（不用計時器賽跑）
   const capture = useCallback(() => {
-    const p = window.location.pathname;
+    const p = currentPath();
     if (p === "/notes" || p === "/harvest" || p === "/") {
-      const el = document.querySelector<HTMLElement>("[data-capture-input]");
-      if (el) el.focus();
-      else window.dispatchEvent(new CustomEvent("sunji:capture"));  // 捕捉框還沒加屬性時的退路
+      document.querySelector<HTMLElement>("[data-capture-input]")?.focus();
+      window.dispatchEvent(new CustomEvent("sunji:capture"));
     } else {
       router.push("/notes?focus=capture");
     }
+  }, [router]);
+
+  // 同一頁換網址參數不會重新掛載頁面（例如已經在問問，又從 Ctrl+K 選「用 AI 找」）。
+  // 等網址真的換好再把頁面整個重掛，頁面才讀得到新參數。最多等一秒，等不到也照重掛
+  const [pageEpoch, setPageEpoch] = useState(0);
+  const remountTo = useCallback((href: string) => {
+    const target = new URL(href, window.location.origin);
+    const want = target.searchParams.toString();
+    const wantPath = target.pathname.replace(/\/$/, "") || "/";
+    router.push(href);
+    let frames = 0;
+    const tick = () => {
+      const here = new URLSearchParams(window.location.search).toString();
+      if ((currentPath() === wantPath && here === want) || ++frames > 60) {
+        setPageEpoch((n) => n + 1);
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }, [router]);
 
   // ── 鍵盤 ──
@@ -145,11 +175,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
       <Sidebar collapsed={collapsed} />
 
-      <main className={`app-main${collapsed ? " is-rail" : ""}`}>
+      <main key={pageEpoch} className={`app-main${collapsed ? " is-rail" : ""}`}>
         {children}
       </main>
 
-      <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} onRemountTo={remountTo} />
       <Toaster />
       <ConfirmHost />
       {articleReadyDraft && <ArticleReadyBanner draft={articleReadyDraft} onDismiss={dismissArticleReady} />}

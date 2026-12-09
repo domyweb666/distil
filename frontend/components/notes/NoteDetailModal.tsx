@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { toast } from "@/lib/toast";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, API_PUBLIC_BASE, type Note, type NoteConnection, type NoteList, type NoteUsage } from "@/lib/api";
 import { formatAgo } from "@/lib/time";
 import { useAutosave } from "@/lib/useAutosave";
@@ -57,6 +57,57 @@ function connectionLabel(raw: string): string {
     .filter(Boolean);
   const out = Array.from(new Set(parts.map((p) => CONNECTION_LABELS[p] ?? "相關")));
   return out.join("、") || "相關";
+}
+
+// ─── 延後刪除：藏起來的筆記 ─────────────────────────────────────────────────
+//
+// 6 秒復原期間，筆記清單隨時可能被重新抓（背景分析每 2 秒觸發一次）。
+// 只改一次快取不夠，抓回來的新資料也要先濾掉，否則刪掉的筆記會在復原期間又冒出來。
+// 掛在模組層：彈窗關掉（元件卸載）後照樣有效。
+
+const hiddenNoteIds = new Set<string>();
+let unsubscribeHidden: (() => void) | null = null;
+const HIDDEN_FILTER_KEYS = new Set(["notes", "search"]);
+
+function stripHiddenNotes(old: unknown): unknown {
+  if (!old || hiddenNoteIds.size === 0) return old;
+  const isHidden = (x: unknown) =>
+    !!x && typeof x === "object" && hiddenNoteIds.has(String((x as { id?: unknown }).id ?? ""));
+  if (Array.isArray(old)) {
+    const next = old.filter((x) => !isHidden(x));
+    return next.length === old.length ? old : next;
+  }
+  const list = old as Partial<NoteList>;
+  if (Array.isArray(list.items)) {
+    const items = list.items.filter((x) => !isHidden(x));
+    if (items.length === list.items.length) return old;
+    const removed = list.items.length - items.length;
+    return { ...list, items, total: Math.max(0, (list.total ?? 0) - removed) };
+  }
+  return old;
+}
+
+function hideNoteEverywhere(qc: QueryClient, id: string) {
+  hiddenNoteIds.add(id);
+  HIDDEN_FILTER_KEYS.forEach((k) => {
+    qc.setQueriesData({ queryKey: [k] }, (old: unknown) => stripHiddenNotes(old));
+  });
+  if (unsubscribeHidden) return;
+  unsubscribeHidden = qc.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "success") return;
+    if (!HIDDEN_FILTER_KEYS.has(String(event.query.queryKey[0]))) return;
+    const data = event.query.state.data;
+    const next = stripHiddenNotes(data);
+    if (next !== data) qc.setQueryData(event.query.queryKey, next);
+  });
+}
+
+function unhideNote(id: string) {
+  hiddenNoteIds.delete(id);
+  if (hiddenNoteIds.size === 0 && unsubscribeHidden) {
+    unsubscribeHidden();
+    unsubscribeHidden = null;
+  }
 }
 
 /** 「問問這則」帶進 /chat 的問題 */
@@ -784,25 +835,42 @@ export function NoteDetailModal({ note, onClose, onOpenRelated, onNotePatched }:
     onError: (e: Error) => toast(e.message || "重新連結失敗", { tone: "error" }),
   });
 
-  // 刪除跟清單頁同一套：先關掉、從清單藏起來，6 秒內可復原，時間到才真的刪
+  // 刪除跟清單頁同一套：先關掉、從清單藏起來，6 秒內可復原，時間到才真的刪。
+  // 6 秒內重新整理或關掉視窗（pagehide）就當場送出，免得「說已刪除其實沒刪」。
   const requestDelete = useCallback(() => {
     const id = note.id;
+    let state: "pending" | "sent" | "undone" = "pending";
+    const send = (keepalive: boolean) => {
+      if (state !== "pending") return undefined;
+      state = "sent";
+      window.removeEventListener("pagehide", onPageHide);
+      return api.notes.delete(id, { keepalive });
+    };
+    const onPageHide = () => { void send(true)?.catch(() => {}); };
+    window.addEventListener("pagehide", onPageHide);
     deferDelete({
       message: `已刪除「${note.title?.trim() || "這則筆記"}」`,
       hide: () => {
-        qc.setQueriesData<NoteList>({ queryKey: ["notes"] }, (old) =>
-          old && Array.isArray(old.items)
-            ? { ...old, items: old.items.filter((n) => n.id !== id), total: Math.max(0, old.total - 1) }
-            : old
-        );
+        hideNoteEverywhere(qc, id);
         onClose();
       },
-      restore: () => { qc.invalidateQueries({ queryKey: ["notes"] }); },
+      restore: () => {
+        if (state === "pending") state = "undone";
+        window.removeEventListener("pagehide", onPageHide);
+        unhideNote(id);
+        qc.invalidateQueries({ queryKey: ["notes"] });
+        qc.invalidateQueries({ queryKey: ["search"] });
+      },
       commit: async () => {
-        const res = await api.notes.delete(id);
-        if (!res.ok && res.status !== 404) throw new Error("沒刪成功，已放回去");
+        const req = send(false);
+        if (req) {
+          const res = await req;
+          if (!res.ok && res.status !== 404) throw new Error("沒刪成功，已放回去");
+        }
+        unhideNote(id);
         qc.invalidateQueries({ queryKey: ["notes"] });
         qc.invalidateQueries({ queryKey: ["notes-stats"] });
+        qc.invalidateQueries({ queryKey: ["search"] });
       },
     });
   }, [note.id, note.title, qc, onClose]);

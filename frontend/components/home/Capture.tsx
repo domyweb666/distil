@@ -9,6 +9,8 @@ import { useModKey } from "@/lib/kbd";
 
 interface CaptureProps {
   onToast?: (msg: string, ok?: boolean) => void;
+  /** 格子裡有沒有字。有字時「種下」換成實心綠，頁上其他實心綠按鈕要讓開 */
+  onFilledChange?: (filled: boolean) => void;
 }
 
 /**
@@ -40,7 +42,7 @@ function urlSourceType(url: string): string {
   return /(?:youtube\.com|youtu\.be)\//.test(url) ? "youtube" : "url";
 }
 
-export function Capture({ onToast }: CaptureProps) {
+export function Capture({ onToast, onFilledChange }: CaptureProps) {
   const [val, setVal] = useState("");
   const [dragging, setDragging] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -70,6 +72,11 @@ export function Capture({ onToast }: CaptureProps) {
       else sessionStorage.removeItem(DRAFT_KEY);
     } catch { /* 存不了就只活在這一頁 */ }
   }, [val]);
+
+  const filled = val.trim().length > 0;
+  useEffect(() => { onFilledChange?.(filled); }, [filled, onFilledChange]);
+  // 離開頁面時把「有字」收回，免得別的元件以為還要讓位
+  useEffect(() => () => onFilledChange?.(false), [onFilledChange]);
 
   // Ctrl+N（AppShell 發出）：已經在收成頁時把游標放回格子；從別頁跳來的靠上面的 mount 聚焦
   useEffect(() => {
@@ -185,6 +192,12 @@ export function Capture({ onToast }: CaptureProps) {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       submit();
+      return;
+    }
+    // Ctrl+N 由 AppShell 接手，它對已經有游標的格子呼叫 focus() 不會再觸發 onFocus，
+    // 所以進頁時安靜放進來的游標要在這裡撐開。不擋事件，讓 AppShell 照常處理
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "n") {
+      setOpen(true);
     }
   };
 
@@ -221,7 +234,12 @@ export function Capture({ onToast }: CaptureProps) {
         aria-label="種下一則筆記"
         placeholder={dragging ? "放開就匯入⋯" : importing ? "檔案匯入中⋯" : "種一則新的：文字、網址、檔案都可以"}
       />
-      <div className="harvest-capture-actions">
+      <div
+        className="harvest-capture-actions"
+        // Mac 版（WKWebView）與 Safari 點按鈕不會把焦點交給按鈕，textarea 失焦時 relatedTarget 是 null，
+        // 框會在放開滑鼠前縮回去、按鈕跟著跑掉而按不到。按下時不搶焦點，游標留在格子裡，click 照常觸發
+        onMouseDown={(e) => e.preventDefault()}
+      >
         <input
           ref={fileRef}
           type="file"

@@ -20,3 +20,8 @@ def test_fallback_to_index_when_name_missing():
 def test_nothing_matches():
     assert pick_subtopic_indices(ROWS, "不存在", 99) == []
     assert pick_subtopic_indices(ROWS, None, None) == []
+
+
+def test_unnamed_subtopic_resolves_by_label():
+    # 地圖把沒名字的子題顯示成「子題 N」；抽屜拿這個標籤回來也要對得到
+    assert pick_subtopic_indices(ROWS, "子題 3", None) == [3]

@@ -428,6 +428,38 @@ function WritingPartner({
         <div ref={bottomRef} />
       </div>
 
+      {/* 聊過一輪後上面的建議會收起來；續寫與快速動作留一排小按鈕，隨時還按得到 */}
+      {chatHistory.length > 0 && (
+        <div className="shrink-0 px-3 pt-2 flex flex-wrap gap-1.5">
+          <button
+            onClick={() => send(CONTINUE_PROMPT)}
+            disabled={streaming}
+            className="btn btn-soft btn-sm"
+            title="接著文章的結尾往下寫一段"
+          >
+            <Icon name="add" style={{ fontSize: 14, color: "var(--ap-text-2)" }} />
+            接著往下寫一段
+          </button>
+          {QUICK_ACTIONS.map(({ k, l, icon }) => {
+            const running = quickActionRunning === k;
+            const busy = quickActionRunning !== null;
+            return (
+              <button
+                key={k}
+                onClick={() => onQuickAction(k)}
+                disabled={busy}
+                className="btn btn-soft btn-sm"
+                title="先在文章裡選取一段文字，再按這裡改寫替換"
+                style={{ opacity: busy && !running ? 0.5 : 1 }}
+              >
+                <Icon name={running ? "hourglass_top" : icon} style={{ fontSize: 14, color: "var(--ap-text-2)" }} />
+                {running ? "改寫中⋯" : l}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Chat input */}
       <div className="shrink-0 px-3 py-3 hairline-t">
         <div
@@ -673,6 +705,12 @@ export default function DraftsPage() {
     window.addEventListener("hashchange", applyHash);
     return () => window.removeEventListener("hashchange", applyHash);
   }, []);
+  // 反過來也要同步：在清單點了別篇，網址的 #id 跟著換。
+  // 不然頁內連結（引用卡→筆記→用在這些文章、相關文章）指回舊的那篇時，#id 沒變、hashchange 不觸發，點了沒反應
+  useEffect(() => {
+    if (!activeId || window.location.hash.slice(1) === activeId) return;
+    window.history.replaceState(window.history.state, "", `#${activeId}`);
+  }, [activeId]);
 
   // 領域篩選：/drafts?domain=N（知識地圖的領域卡入口）。
   // 歸戶對照表由後端以 meta.note_ids 對當前地圖投票算出，跨領域草稿會掛在多個領域。
@@ -1535,9 +1573,22 @@ export default function DraftsPage() {
                 {domainIdx !== null
                   ? "這個領域還沒有這類文章。換個分類，或取消領域篩選。"
                   : seg === "compilation"
-                    ? <>還沒有綜述。同一個領域的文章夠多時，<br />可以從「⋯」合成一篇。</>
+                    ? <>還沒有綜述。同一個領域的文章夠多時，<br />可以把它們合成一篇。</>
                     : <>還沒有文章。同一個主題的筆記種夠多，<br />文章會自己長在這裡。</>}
               </p>
+              {/* 綜述的生成鈕平常在工具列「⋯」，可是沒選文章時工具列不在，這裡補一個入口 */}
+              {domainIdx === null && seg === "compilation" && (
+                <button
+                  onClick={() => generateCompilation()}
+                  disabled={compiling || genActive}
+                  className="btn mt-3"
+                  title="把同一個領域的多篇文章合成一篇領域綜述"
+                >
+                  <Icon name={compiling ? "progress_activity" : "library_books"} size={16}
+                    style={{ animation: compiling ? "spin 1s linear infinite" : undefined }} />
+                  {compiling ? "準備合成⋯" : "生成領域綜述"}
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -1622,13 +1673,17 @@ export default function DraftsPage() {
                 )}
                 {draftPath.domain && (
                   <>
-                    <button
-                      className="art-path-link"
-                      onClick={() => applyDomain(draftPath.domain!.idx)}
-                      title="清單只看這個領域的文章"
-                    >
-                      {draftPath.domain.name}
-                    </button>
+                    {draftPath.domain.idx !== null ? (
+                      <button
+                        className="art-path-link"
+                        onClick={() => { const i = draftPath.domain?.idx; if (typeof i === "number") applyDomain(i); }}
+                        title="清單只看這個領域的文章"
+                      >
+                        {draftPath.domain.name}
+                      </button>
+                    ) : (
+                      <span title="這個領域在知識地圖重新整理後換了樣子，這裡只留當時的名字">{draftPath.domain.name}</span>
+                    )}
                     {draftPath.subtopic && <> › {draftPath.subtopic}</>}
                   </>
                 )}
@@ -1935,13 +1990,23 @@ export default function DraftsPage() {
             <p className="text-base mb-4" style={{ color: "var(--ap-text-2)", maxWidth: 320 }}>
               從左邊挑一篇，或用現有的筆記寫一篇新的。
             </p>
-            <button onClick={() => generateDraft()} disabled={generating || genActive}
-              className="btn btn-ink"
-              title="掃一次筆記夠多的主題，把還沒寫的寫成文章">
-              <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} size={16}
-                style={{ animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
-              {genActive ? "正在生成⋯" : generating ? "準備開始⋯" : "生成新文章"}
-            </button>
+            {seg === "compilation" ? (
+              <button onClick={() => generateCompilation()} disabled={compiling || genActive}
+                className="btn btn-ink"
+                title="把同一個領域的多篇文章合成一篇領域綜述">
+                <Icon name={compiling ? "progress_activity" : "library_books"} size={16}
+                  style={{ animation: compiling ? "spin 1s linear infinite" : undefined }} />
+                {compiling ? "準備合成⋯" : "生成領域綜述"}
+              </button>
+            ) : (
+              <button onClick={() => generateDraft()} disabled={generating || genActive}
+                className="btn btn-ink"
+                title="掃一次筆記夠多的主題，把還沒寫的寫成文章">
+                <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} size={16}
+                  style={{ animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
+                {genActive ? "正在生成⋯" : generating ? "準備開始⋯" : "生成新文章"}
+              </button>
+            )}
           </div>
         )}
       </div>

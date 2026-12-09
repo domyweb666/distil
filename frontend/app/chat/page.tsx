@@ -222,6 +222,52 @@ function ChatPageInner() {
     return () => window.clearTimeout(t);
   }, [convs, loaded, streaming]);
 
+  // 離開前補存：上面的存檔要等 600ms、串流中也不存，這段時間內換頁或重新整理，
+  // 剛問的問題和回答一半的內容就會整段不見。離開（pagehide、切到別頁卸載、
+  // 按「寫成文章」）時把還沒存的立刻送出；回答到一半的先標成「已停止」存下來。
+  const convsRef = useRef(convs);
+  convsRef.current = convs;
+  const flushUnsaved = useCallback((keepalive: boolean) => {
+    const jobs: Promise<unknown>[] = [];
+    for (const c of convsRef.current) {
+      if (c.messages.length === 0 || savedRef.current.get(c.id) === c) continue;
+      const settled: Conversation = {
+        ...c,
+        messages: c.messages.map((m) =>
+          m.streaming
+            ? { role: m.role, content: m.content.trim() ? `${m.content.trimEnd()}
+
+（已停止）` : "（已停止）" }
+            : m
+        ),
+      };
+      savedRef.current.set(c.id, c);
+      jobs.push(
+        api.chat
+          .saveConversation(settled.id, {
+            title: settled.title,
+            messages: settled.messages,
+            updated_at: settled.updatedAt,
+          }, { keepalive })
+          .catch(() => { savedRef.current.delete(c.id); })
+      );
+    }
+    return Promise.allSettled(jobs);
+  }, []);
+  useEffect(() => {
+    const onPageHide = () => { void flushUnsaved(true); };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      void flushUnsaved(false);
+    };
+  }, [flushUnsaved]);
+  // 「寫成文章」：先存好再走，最多等 1.5 秒
+  const flushBeforeLeave = useCallback(
+    () => Promise.race([flushUnsaved(false), new Promise((r) => window.setTimeout(r, 1500))]),
+    [flushUnsaved]
+  );
+
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -609,6 +655,7 @@ function ChatPageInner() {
                         saving={savingMsgIdx === i}
                         saved={savedMsgIdxs.has(i)}
                         onSave={() => saveAsNote(i, msg.content)}
+                        onBeforeLeave={flushBeforeLeave}
                       />
                     )}
                   </div>

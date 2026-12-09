@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -104,7 +104,7 @@ export default function HarvestPage() {
   });
 
   // 自動長文章的即時狀態：狀態卡與竹林的「正在寫」共用。寫的時候 5 秒看一次，平常 30 秒
-  const { data: autoStatus } = useQuery({
+  const { data: autoStatus, dataUpdatedAt: autoStatusAt } = useQuery({
     queryKey: ["auto-generation-status"],
     queryFn: () => api.drafts.getAutoGenerationStatus(),
     staleTime: 5_000,
@@ -135,7 +135,12 @@ export default function HarvestPage() {
   const weekCount = useMemo(() => live.filter((d) => daysAgo(d.created_at) < 7).length, [live]);
   const daysSinceLast = live.length > 0 ? Math.floor(daysAgo(live[0].created_at)) : null;
 
-  // 快長好的子題：同領域同名的子題合併（長出頁也這樣合，抽屜用「領域＋名字」定址）
+  // 種下框有字時「種下」是實心綠，狀態卡的按鈕要讓開（一頁只留一個實心綠）
+  const [captureFilled, setCaptureFilled] = useState(false);
+
+  // 快長好的子題：同領域同名的子題合併成一列（長出頁也這樣合，抽屜用「領域＋名字」定址）。
+  // 合併時取「最接近長出文章的那一組」的數字，不加總：自動長文章是一組一組算夠不夠寫，
+  // 兩組各 5 則加起來 10 則也不會長出文章，加總會讓竹子看起來熟了卻永遠收不成
   const ripening = useMemo<GroveTopic[]>(() => {
     if (!knowledgeMap) return [];
     const min = knowledgeMap.min_notes;
@@ -145,7 +150,7 @@ export default function HarvestPage() {
         const key = `${d.idx}|${s.name}`;
         const prev = merged.get(key);
         const uncovered = s.total - s.covered;
-        if (prev) prev.uncovered += uncovered;
+        if (prev) prev.uncovered = Math.max(prev.uncovered, uncovered);
         else merged.set(key, { key, name: s.name, domain: d.name, domainIdx: d.idx, uncovered });
       }
     }
@@ -187,7 +192,7 @@ export default function HarvestPage() {
       </header>
 
       <div className="flex flex-col gap-6">
-        <AutoGenCard status={autoStatus} minNotes={minNotes} />
+        <AutoGenCard status={autoStatus} minNotes={minNotes} fetchedAt={autoStatusAt} yieldPrimary={captureFilled} />
 
         <div className="grid gap-6 items-start nav:grid-cols-[minmax(0,1fr)_300px]">
           <div className="flex flex-col gap-6 min-w-0">
@@ -196,7 +201,10 @@ export default function HarvestPage() {
             <section aria-label="種下一則筆記" className="flex flex-col gap-3">
               <SetupBanner />
               <div data-coach="home.capture">
-                <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
+                <Capture
+                  onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })}
+                  onFilledChange={setCaptureFilled}
+                />
               </div>
             </section>
 

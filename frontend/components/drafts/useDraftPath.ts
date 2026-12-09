@@ -6,7 +6,8 @@ import { api, type Draft, type DraftDomains } from "@/lib/api";
 
 /** 文章的「領域 › 子題」路徑。拿不到就是 null，畫面上整段省略。 */
 export type DraftPath = {
-  domain: { idx: number; name: string } | null;
+  /** idx 是當前地圖的領域編號；null = 只知道名字、對不到當前地圖（不能拿來篩清單） */
+  domain: { idx: number | null; name: string } | null;
   subtopic: string | null;
   /** 子題裡的筆記 id（引用卡用來判斷某則來源是不是同一個子題） */
   subNoteIds: Set<string>;
@@ -56,11 +57,17 @@ export function useDraftPath(draft: Draft | null | undefined, domains: DraftDoma
       }
     }
 
-    // 領域綜述的 meta 直接記著領域名
+    // 領域綜述的 meta 記著生成當下的領域編號與名字。編號一樣會被 Leiden 重建洗牌，
+    // 所以拿當前地圖對：編號＋名字都對得上最好，其次只認名字
     const metaName = draft.meta?.domain_name;
     const metaIdx = draft.meta?.domain_idx;
-    if (draft.draft_type === "compilation" && typeof metaName === "string" && typeof metaIdx === "number") {
-      return { domain: { idx: metaIdx, name: metaName }, subtopic: null, subNoteIds: new Set() };
+    const isCompilation = draft.draft_type === "compilation" && typeof metaName === "string" && metaName.trim() !== "";
+    if (isCompilation) {
+      const list = domains?.domains ?? [];
+      const cur =
+        list.find((d) => d.idx === metaIdx && d.name === metaName) ??
+        list.find((d) => d.name === metaName);
+      if (cur) return { domain: { idx: cur.idx, name: cur.name }, subtopic: null, subNoteIds: new Set() };
     }
 
     // 其他：草稿領域歸戶表。跨好幾個領域的不挑，免得挑錯
@@ -68,6 +75,11 @@ export function useDraftPath(draft: Draft | null | undefined, domains: DraftDoma
     if (idxs && idxs.length === 1) {
       const d = domains?.domains.find((x) => x.idx === idxs[0]);
       if (d) return { domain: { idx: d.idx, name: d.name }, subtopic: null, subNoteIds: new Set() };
+    }
+
+    // 綜述對不到當前地圖：照樣顯示存著的名字，但不給點（舊編號會篩到別的領域）
+    if (isCompilation) {
+      return { domain: { idx: null, name: metaName as string }, subtopic: null, subNoteIds: new Set() };
     }
     return EMPTY;
   }, [draft, pd, sub, noteIds, domains]);

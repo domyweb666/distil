@@ -4,7 +4,7 @@
 覆蓋定義與 leiden_draft 的去重一致（drafts.meta.note_ids 聯集）。
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
@@ -143,7 +143,7 @@ async def get_knowledge_map(db: AsyncSession = Depends(get_db)):
         g["covered"] += int(cov)
         g["subs"].append({
             "idx": int(s),
-            "name": sub_name or f"子題 {s}",
+            "name": subtopic_label(int(s), sub_name),
             "total": int(total),
             "covered": int(cov),
             "eligible": int(total) >= DEFAULT_MIN_NOTES,
@@ -159,8 +159,14 @@ async def get_knowledge_map(db: AsyncSession = Depends(get_db)):
         "AND NOT EXISTS (SELECT 1 FROM leiden_assignments la WHERE la.note_id = n.id)"
     ))).scalar() or 0)
 
+    # 地圖上次重新分組的時間：重建時 leiden_communities 整批刪掉重寫，created_at 是
+    # utcnow（沒帶時區標記的 UTC，前端 parseUTC 會補 Z）。還沒建過就退回現在（帶 +00:00）。
+    rebuilt_at = (await db.execute(text(
+        "SELECT MAX(created_at) FROM leiden_communities"
+    ))).scalar()
+
     return {
-        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "generated_at": rebuilt_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "min_notes": DEFAULT_MIN_NOTES,
         "notes_total": sum(g["total"] for g in out),
         "covered_total": sum(g["covered"] for g in out),
@@ -172,13 +178,20 @@ async def get_knowledge_map(db: AsyncSession = Depends(get_db)):
 # ── 子題抽屜（長出頁點子題）──────────────────────────────
 # 子題沒有穩定 id：Leiden 重建會讓 domain_idx/subtopic_idx 洗牌，前端又把同一領域
 # 裡同名的子題合併顯示。所以用「領域編號＋子題名」定址；名稱對不到才退回子題編號。
+# 還沒命名的子題在地圖上顯示成「子題 N」，定址時要用同一個標籤比對。
+
+def subtopic_label(idx: int, name: str | None) -> str:
+    """子題顯示名：沒命名的用「子題 N」（/map 與 /subtopic 共用，兩邊才對得上）。"""
+    return name or f"子題 {idx}"
+
 
 def pick_subtopic_indices(rows: list[tuple[int, str]], name: str | None, sub: int | None) -> list[int]:
     """(subtopic_idx, name) 清單 → 要合併顯示的子題編號（純函式，供測試）。
 
-    有給名稱且對得到 → 同名的全部；否則有給編號且存在 → 只有那一個；都對不到 → []。"""
+    有給名稱且對得到（沒命名的子題以「子題 N」比對）→ 同名的全部；
+    否則有給編號且存在 → 只有那一個；都對不到 → []。"""
     if name:
-        hit = [idx for idx, n in rows if (n or "") == name]
+        hit = [idx for idx, n in rows if subtopic_label(idx, n) == name]
         if hit:
             return sorted(hit)
     if sub is not None and any(idx == sub for idx, _ in rows):
@@ -192,9 +205,12 @@ async def get_subtopic(domain: int, name: str | None = None, sub: int | None = N
     """一個子題的內容：筆記（標出還沒寫進文章的）、用到這些筆記的文章。唯讀。"""
     from app.workers.tasks.leiden_draft import DEFAULT_MIN_NOTES
 
+    # 子題清單跟 /map 同源（從 assignments 出發、名稱 LEFT JOIN），缺命名列的子題也找得到
     sub_rows = (await db.execute(text(
-        "SELECT idx, COALESCE(name, '') FROM leiden_communities "
-        "WHERE level = 'subtopic' AND domain_idx = :d"
+        "SELECT DISTINCT la.subtopic_idx, COALESCE(sc.name, '') FROM leiden_assignments la "
+        "LEFT JOIN leiden_communities sc ON sc.level = 'subtopic' "
+        "     AND sc.domain_idx = la.domain_idx AND sc.idx = la.subtopic_idx "
+        "WHERE la.domain_idx = :d"
     ), {"d": domain})).all()
     idxs = pick_subtopic_indices([(int(i), n) for i, n in sub_rows], name, sub)
     dom_name = (await db.execute(text(
@@ -222,16 +238,19 @@ async def get_subtopic(domain: int, name: str | None = None, sub: int | None = N
         ORDER BY cov ASC, n.created_at DESC
     """), {"d": domain})).all()
 
+    # 文章清單跟上面 covered 同一把尺：只算 Leiden 文章（缺漏／矛盾／洞見歸「AI 發現」），
+    # 讓位歸檔的舊版也列（它的筆記仍算已寫進文章），前端標成舊版、不給連結。
     draft_rows = (await db.execute(text(f"""
         SELECT d.id, d.title, d.draft_type, d.status, d.created_at, COUNT(*) AS hits
         FROM drafts d, json_each(d.meta, '$.note_ids') AS je
         JOIN leiden_assignments la ON la.note_id = je.value
         WHERE d.meta IS NOT NULL AND json_type(d.meta, '$.note_ids') = 'array'
-          AND d.status NOT IN ('pending', 'archived')
+          AND d.cluster_id IS NULL AND d.draft_type = 'article'
+          AND d.status != 'pending'
           AND la.domain_idx = :d AND la.subtopic_idx IN ({marks})
         GROUP BY d.id, d.title, d.draft_type, d.status, d.created_at
         HAVING hits >= 2
-        ORDER BY hits DESC, d.created_at DESC
+        ORDER BY (d.status = 'archived') ASC, hits DESC, d.created_at DESC
         LIMIT 20
     """), {"d": domain})).all()
 

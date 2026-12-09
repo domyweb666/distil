@@ -117,8 +117,9 @@ export const api = {
       fetchAPI<Note>("/api/v1/notes", { method: "POST", body: JSON.stringify(body) }),
     update: (id: string, body: { raw_content?: string }) =>
       fetchAPI<Note>(`/api/v1/notes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    delete: (id: string) =>
-      fetch(`${API_BASE}/api/v1/notes/${id}`, { method: "DELETE" }),
+    // keepalive：離開頁面（pagehide）時送出的刪除不會被瀏覽器砍掉
+    delete: (id: string, opts?: { keepalive?: boolean }) =>
+      fetch(`${API_BASE}/api/v1/notes/${id}`, { method: "DELETE", keepalive: !!opts?.keepalive }),
     deleteBulk: (ids: string[]) =>
       fetch(`${API_BASE}/api/v1/notes`, {
         method: "DELETE",
@@ -440,12 +441,20 @@ export const api = {
   chat: {
     /** 問問的對話歷史（存後端 SQLite；桌面版 localStorage 跟埠走，不能當儲存處） */
     listConversations: () => fetchAPI<ChatConversationRecord[]>("/api/v1/chat/conversations"),
-    saveConversation: (id: string, body: { title: string; messages: ChatConversationRecord["messages"]; updated_at: string }) =>
-      fetch(`${API_BASE}/api/v1/chat/conversations/${id}`, {
+    // keepalive：離開頁面時補存用；瀏覽器限制 keepalive 本文約 64KB，太大就退回一般請求
+    saveConversation: (
+      id: string,
+      body: { title: string; messages: ChatConversationRecord["messages"]; updated_at: string },
+      opts?: { keepalive?: boolean },
+    ) => {
+      const payload = JSON.stringify(body);
+      return fetch(`${API_BASE}/api/v1/chat/conversations/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      }),
+        body: payload,
+        keepalive: !!opts?.keepalive && payload.length < 15_000, // 中文一字 3 bytes，抓保守一點
+      });
+    },
     deleteConversation: (id: string) =>
       fetch(`${API_BASE}/api/v1/chat/conversations/${id}`, { method: "DELETE" }),
   },
@@ -656,6 +665,7 @@ export type MapDomain = {
 };
 
 export type KnowledgeMap = {
+  /** 地圖上次重新分組的時間（UTC；舊資料沒時區標記，用 parseUTC 讀） */
   generated_at: string;
   min_notes: number;
   notes_total: number;

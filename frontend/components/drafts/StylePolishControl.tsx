@@ -35,6 +35,16 @@ export function StylePolishControl({
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   useEscape(menuOpen, () => setMenuOpen(false));
+  // 點外面關：聽整頁的 mousedown。工具列有毛玻璃與容器查詢，fixed 的透明墊片只會蓋住工具列那一條，點文章關不掉
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [menuOpen]);
   const [progress, setProgress] = useState(0);
   const [remainSec, setRemainSec] = useState(0);
   const initedRef = useRef(false);
@@ -91,11 +101,7 @@ export function StylePolishControl({
   const canRun = hasContent && !applying && !!current;
 
   return (
-    <div className="relative shrink-0 flex items-center">
-      {menuOpen && (
-        // 點外面關：透明一層墊在選單底下，走 z 階梯的下拉那級，不再自己挑 19／20（審查 C6）
-        <div className="fixed inset-0" style={{ zIndex: "calc(var(--z-dropdown) - 1)" }} onClick={() => setMenuOpen(false)} />
-      )}
+    <div className="relative shrink-0 flex items-center" ref={wrapRef}>
 
       <div
         className="flex items-center rounded-md overflow-hidden h-8"
@@ -107,10 +113,12 @@ export function StylePolishControl({
           disabled={applying}
           className="flex items-center gap-1 pl-2.5 pr-1.5 h-full ui-hover"
           style={{ fontSize: "var(--fs-body)", color: "var(--ap-text-body)", maxWidth: 150 }}
-          title="切換要用的寫作風格"
+          title={current ? `切換要用的寫作風格（現在是「${current.name}」）` : "切換要用的寫作風格"}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
         >
           <Icon name="brush" size={16} style={{ color: "var(--ap-accent-text)" }} />
-          <span className="truncate">{current ? current.name : "選風格"}</span>
+          <span className="truncate art-tb-name">{current ? current.name : "選風格"}</span>
           <Icon name="expand_more" style={{ fontSize: 14 }} />
         </button>
 

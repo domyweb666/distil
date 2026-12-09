@@ -140,13 +140,22 @@ export function SubtopicDrawer({
               {data.drafts.length === 0 ? (
                 <p className="map-drawer-none">還沒長出文章。</p>
               ) : (
-                data.drafts.map((d) => (
-                  <Link key={d.id} href={`/drafts#${d.id}`} className="map-nrow row">
-                    <Icon name="article" size={14} style={{ color: "var(--ap-text-2)" }} />
-                    <span className="map-nrow-title is-strong">{d.title || "沒有標題的文章"}</span>
-                    <span className="map-nrow-meta">{formatAgo(d.created_at)}</span>
-                  </Link>
-                ))
+                data.drafts.map((d) =>
+                  d.status === "archived" ? (
+                    // 舊版：已被新文章取代、文章頁不再列出，所以不給連結；留著是因為它的筆記仍算已寫進文章
+                    <div key={d.id} className="map-nrow is-covered">
+                      <Icon name="article" size={14} style={{ color: "var(--ap-text-3)" }} />
+                      <span className="map-nrow-title">{d.title || "沒有標題的文章"}</span>
+                      <span className="map-nrow-meta">舊版，已被新文章取代</span>
+                    </div>
+                  ) : (
+                    <Link key={d.id} href={`/drafts#${d.id}`} className="map-nrow row">
+                      <Icon name="article" size={14} style={{ color: "var(--ap-text-2)" }} />
+                      <span className="map-nrow-title is-strong">{d.title || "沒有標題的文章"}</span>
+                      <span className="map-nrow-meta">{formatAgo(d.created_at)}</span>
+                    </Link>
+                  )
+                )
               )}
             </section>
 

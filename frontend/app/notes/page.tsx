@@ -75,21 +75,32 @@ function NotesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  /* ── /notes?focus=capture：別頁按「新筆記」或 Ctrl+N 跳來，游標直接落進捕捉框 ──
-     找不到 data-capture-input（捕捉框還是舊版）就退回捕捉框自己聽的 sunji:capture 事件。
+  /* ── /notes?focus=capture：別頁按「新筆記」或 Ctrl+N 跳來，游標直接落進捕捉框並撐開 ──
+     捕捉框掛上時已經安靜聚焦過，再呼叫 focus() 不會觸發 onFocus、框撐不開，
+     所以發它自己聽的 sunji:capture 事件（聚焦＋撐開）。
      聚焦完把參數清掉，重新整理或上一頁不會再搶一次焦點。 */
   const focusParam = searchParams.get("focus");
   useEffect(() => {
     if (focusParam !== "capture") return;
     const raf = requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>("[data-capture-input]");
-      if (el) el.focus();
-      else window.dispatchEvent(new CustomEvent("sunji:capture"));
+      document.querySelector<HTMLElement>("[data-capture-input]")?.focus();
+      window.dispatchEvent(new CustomEvent("sunji:capture"));
       if (!searchParams.get("id")) router.replace("/notes", { scroll: false });
     });
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusParam]);
+
+  /* ── 平常進種下頁是來翻筆記、篩選的：捕捉框掛上時會自己搶游標（收成頁要這樣），
+     這頁把它還回去，免得打的字跑進新筆記、框一直亮著聚焦光圈。
+     只看進頁那一刻：?focus=capture 或之後按 Ctrl+N 才放進格子。
+     子元件的 effect 先跑，所以這裡跑的時候捕捉框已經聚焦好了 */
+  useEffect(() => {
+    if (searchParams.get("focus") === "capture") return;
+    const el = document.querySelector<HTMLElement>("[data-capture-input]");
+    if (el && document.activeElement === el) el.blur();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ── Deep link: /notes?id=<noteId> opens the detail modal (e.g. from GlobalSearch) ── */
   const deepLinkId = searchParams.get("id");
@@ -332,7 +343,7 @@ function NotesPageContent() {
         </div>
       </div>
 
-      {/* ── 種下頁也能種：跟收成頁同一個捕捉框；Ctrl+N 在這頁會聚焦它 ── */}
+      {/* ── 種下頁也能種：跟收成頁同一個捕捉框；進頁不搶游標，Ctrl+N 在這頁才聚焦它 ── */}
       <Capture onToast={(msg, ok = true) => toast(msg, { tone: ok ? "ok" : "error" })} />
 
       {/* ── 一列：只找筆記的搜尋框（全站搜尋在頂部工具列）＋篩選 ── */}

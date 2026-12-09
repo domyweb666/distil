@@ -14,6 +14,7 @@ export function AnswerActions({
   saving,
   saved,
   onSave,
+  onBeforeLeave,
 }: {
   content: string;
   /** 這則回答對應的使用者問題（寫成文章時預填題目） */
@@ -24,7 +25,16 @@ export function AnswerActions({
   saving: boolean;
   saved: boolean;
   onSave: () => void;
+  /** 換頁前要先做完的事（例如把對話存好） */
+  onBeforeLeave?: () => Promise<unknown>;
 }) {
+  // 「寫成文章」會整頁換走：先等對話存好再走（新分頁開啟就不用等）
+  const goWrite = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!onBeforeLeave || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    try { await onBeforeLeave(); } catch { /* 存不成也照樣走，pagehide 還會再補一次 */ }
+    window.location.href = writeHref;
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(stripCitationMarks(content));
@@ -71,7 +81,7 @@ export function AnswerActions({
           {saving ? "儲存中⋯" : "存為筆記"}
         </button>
       )}
-      <a href={writeHref} className="btn btn-soft btn-sm" title="用這個問題當題目寫一篇文章">
+      <a href={writeHref} onClick={goWrite} className="btn btn-soft btn-sm" title="用這個問題當題目寫一篇文章">
         <Icon name="edit" style={{ fontSize: 14 }} />
         寫成文章
       </a>

@@ -67,9 +67,11 @@ function Kbd({ children }: { children: React.ReactNode }) {
 interface GlobalSearchProps {
   open: boolean;
   onClose: () => void;
+  /** 換到 href 並把頁面整個重掛（同一頁只換參數時，頁面才讀得到新參數）。AppShell 給 */
+  onRemountTo?: (href: string) => void;
 }
 
-export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
+export function GlobalSearch({ open, onClose, onRemountTo }: GlobalSearchProps) {
   const mod = useModKey();
   const [q, setQ] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
@@ -87,7 +89,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     return () => window.clearTimeout(t);
   }, [q]);
 
-  const { data: notesData } = useQuery({
+  const { data: notesData, isFetching: notesFetching } = useQuery({
     queryKey: ["search-notes", debouncedQ],
     queryFn: () => api.search.query(debouncedQ),
     enabled: open && debouncedQ.trim().length >= 2,
@@ -95,17 +97,31 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
     placeholderData: (prev) => prev,
   });
 
-  const { data: draftsData } = useQuery({
+  const { data: draftsData, isFetching: draftsFetching } = useQuery({
     queryKey: ["search-drafts"],
     queryFn: () => api.drafts.listAll("article"),
     enabled: open && debouncedQ.trim().length >= 2,
     staleTime: 60_000,
   });
 
+  // 結果還在路上（打字後的 200 ms＋查詢）時按 Enter：先記著，結果到了再開目前那一列。
+  // 不然那段時間清單只剩「用 AI 找」，想開筆記卻跑去問問、還花了 AI 額度
+  const settling = q.trim() !== debouncedQ.trim() || notesFetching || draftsFetching;
+  const [enterQueued, setEnterQueued] = useState(false);
+  const runsRef = useRef<(() => void)[]>([]);
+  const activeRef = useRef(0);
+  useEffect(() => {
+    if (!enterQueued || settling) return;
+    setEnterQueued(false);
+    runsRef.current[activeRef.current]?.();
+  }, [enterQueued, settling]);
+
   useEffect(() => {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 50);
       setQ("");
+      setActiveIdx(0);
+      setEnterQueued(false);
       setRecent(loadRecent());
     }
   }, [open]);
@@ -113,6 +129,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const close = useCallback(() => {
     onClose();
     setQ("");
+    setEnterQueued(false);
   }, [onClose]);
 
 
@@ -132,6 +149,19 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
       go(href);
     },
     [q, go]
+  );
+
+  // 交給問問：已經在問問頁時只換參數不會重掛，問題不會送出，要請 AppShell 整頁重掛
+  const goAsk = useCallback(
+    (href: string) => {
+      const here = window.location.pathname.replace(/\/$/, "");
+      if (here !== "/chat" || !onRemountTo) { goResult(href); return; }
+      const term = q.trim();
+      if (term) saveRecent(term);
+      close();
+      onRemountTo(href);
+    },
+    [q, goResult, close, onRemountTo]
   );
 
   // 快速動作：跳頁，或「重看導覽」直接開始引導
@@ -162,16 +192,25 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const total = notes.length + drafts.length;
   // 交給問問去找：帶 ?q= 進去，問題已經填好
   const aiHref = `/chat?q=${encodeURIComponent(q.trim())}`;
-  // 畫面上能用 ↑↓ 走到的每一列，依畫面順序排成一條；Enter 執行目前那一列
+  // 最近搜尋：選了就把字填回搜尋框
+  const pickRecent = (s: string) => { setQ(s); setActiveIdx(0); inputRef.current?.focus(); };
+  // 畫面上能用 ↑↓ 走到的每一列排成一條；Enter 執行目前那一列。
+  // 空的時候從第一個快速動作開始，最近搜尋排在快速動作後面：畫面上它在快速動作上方，
+  // 所以從第一個快速動作按 ↑ 正好走到最後一筆最近搜尋，繞一圈的順序跟畫面一致
   const runs: (() => void)[] = !query
-    ? QUICK_ACTIONS.map((a) => () => runQuick(a))
+    ? [
+        ...QUICK_ACTIONS.map((a) => () => runQuick(a)),
+        ...recent.map((s) => () => pickRecent(s)),
+      ]
     : [
         ...notes.map((n) => () => goResult(`/notes?id=${n.id}`)),
         ...drafts.map((d) => () => goResult(`/drafts#${d.id}`)),
-        () => goResult(aiHref),
+        () => goAsk(aiHref),
       ];
   const aiIdx = notes.length + drafts.length;
   const active = Math.min(activeIdx, Math.max(0, runs.length - 1));
+  runsRef.current = runs;
+  activeRef.current = active;
 
   const onInputKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || runs.length === 0) return;
@@ -182,7 +221,8 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
       listRef.current?.querySelector(`#gs-opt-${next}`)?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") {
       e.preventDefault();
-      runs[active]();
+      if (query && settling) setEnterQueued(true);
+      else runs[active]();
     }
   };
 
@@ -205,7 +245,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           <input
             ref={inputRef}
             value={q}
-            onChange={(e) => { setQ(e.target.value); setActiveIdx(0); }}
+            onChange={(e) => { setQ(e.target.value); setActiveIdx(0); setEnterQueued(false); }}
             onKeyDown={onInputKey}
             role="combobox"
             aria-expanded={runs.length > 0}
@@ -226,17 +266,25 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 <>
                   <div className="gs-group-label">最近搜尋</div>
                   <div className="mb-2">
-                    {recent.map((s) => (
+                    {recent.map((s, k) => {
+                      const i = QUICK_ACTIONS.length + k;
+                      return (
                       <button
                         key={s}
-                        onClick={() => { setQ(s); setActiveIdx(0); }}
+                        id={`gs-opt-${i}`}
+                        role="option"
+                        aria-selected={i === active}
                         tabIndex={-1}
-                        className="w-full text-left px-3 py-2 rounded-lg ui-hover flex items-center gap-2.5"
+                        onClick={() => pickRecent(s)}
+                        onMouseMove={() => setActiveIdx(i)}
+                        className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2.5"
+                        style={optStyle(i)}
                       >
                         <Icon name="history" size={15} style={{ color: "var(--ap-text-3)" }} />
                         <span className="text-sm">{s}</span>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -330,7 +378,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                 role="option"
                 aria-selected={aiIdx === active}
                 tabIndex={-1}
-                onClick={() => goResult(aiHref)}
+                onClick={() => goAsk(aiHref)}
                 onMouseMove={() => setActiveIdx(aiIdx)}
                 className="w-full text-left px-3 py-2.5 rounded-lg flex items-center gap-2.5 text-sm"
                 style={optStyle(aiIdx)}
