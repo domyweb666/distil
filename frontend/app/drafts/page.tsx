@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useMemo, useEffect, memo, type CSSProperties } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect, memo } from "react";
 import { toast } from "@/lib/toast";
 import { useEscape } from "@/lib/escapeStack";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +10,9 @@ import { useAutosave } from "@/lib/useAutosave";
 import { NoteDetailModal } from "@/components/notes/NoteDetailModal";
 import { StylePolishControl, estimatePolishSeconds } from "@/components/drafts/StylePolishControl";
 import { VersionHistoryDialog } from "@/components/drafts/VersionHistoryDialog";
+import { ExportButton, ExportMenuItems } from "@/components/drafts/ExportMenu";
+import { CitationCard } from "@/components/drafts/CitationCard";
+import { useDraftPath, draftLead } from "@/components/drafts/useDraftPath";
 import {
   markdownToHtmlBody,
   splitDraftContent,
@@ -31,40 +34,6 @@ import { ContextMenu } from "@/components/ui/ContextMenu";
 import { throttleLatest } from "@/lib/throttleLatest";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
-
-// 匯出格式（瀏覽器下載，使用者自行拖到雲端；docx 拖進 Google Drive 會自動轉 Google Docs）
-const EXPORT_FORMATS = [
-  { fmt: "docx", label: "Word（.docx）" },
-  { fmt: "md", label: "Markdown（.md）" },
-  { fmt: "txt", label: "純文字（.txt）" },
-  { fmt: "html", label: "網頁（.html）" },
-] as const;
-
-/** 匯出格式連結清單，右鍵選單與工具列下拉共用；itemClassName/itemStyle 讓兩處各保留原樣式。 */
-function ExportMenuItems({ draftId, itemClassName, itemStyle, iconSize = 15, onPick }: {
-  draftId: string;
-  itemClassName: string;
-  itemStyle?: CSSProperties;
-  iconSize?: number;
-  onPick?: () => void;
-}) {
-  return (
-    <>
-      {EXPORT_FORMATS.map(({ fmt, label }) => (
-        <a
-          key={fmt}
-          href={api.drafts.exportUrl(draftId, fmt)}
-          download
-          className={itemClassName}
-          style={itemStyle}
-          onClick={onPick}
-        >
-          <Icon name="download" size={iconSize} />{label}
-        </a>
-      ))}
-    </>
-  );
-}
 
 // tiptap-markdown 沒附 TS 型別，包一層存取 markdown 序列化
 type MarkdownStorage = { markdown: { getMarkdown: () => string } };
@@ -115,17 +84,9 @@ function listTitle(d: DraftListItem): string {
   return m?.[1] ? m[1] : t;
 }
 
-// 每種草稿類型一個顏色，讓列表一眼分得出文章/缺漏/矛盾/連結。
-// 配色沿用探索面板：缺漏＝紫、矛盾＝橘，與 discoveries 一致。
-function typeChipClass(t: DraftType | "topic_writer"): string {
-  switch (t) {
-    case "topic_writer":  return "chip-ink";      // 深色＝使用者主動發起
-    case "gap":           return "chip-gap";      // 紫
-    case "contradiction": return "chip-warn";     // 橘
-    case "insight":       return "chip-ink";      // 深色
-    case "compilation":   return "chip-comp";     // 藍＝領域綜述（子題文章往上合成）
-    default:              return "chip-accent";   // 文章＝綠
-  }
+// 類型 chip 一律中性灰（12/09 綠色減量）；一般文章不掛 chip，只有別種才標出來。
+function showTypeChip(d: Pick<DraftListItem, "draft_type" | "meta">): boolean {
+  return d.draft_type !== "article" || isTopicWriter(d);
 }
 
 // 左側草稿清單的單筆項目。memo 化：只有 isActive / preview / draft 變動才重繪，
@@ -144,39 +105,29 @@ const DraftListRow = memo(function DraftListRow({
       onClick={() => onSelect(d.id)}
       onContextMenu={(e) => onCtx(e, d)}
       aria-current={isActive ? "true" : undefined}
-      className="row block text-left rounded-md px-2.5 py-2 mx-2 mb-0.5"
-      style={{ width: "calc(100% - var(--sp-4))", color: "var(--ap-text)" }}>
-      <div className="flex items-center gap-1.5 mb-1">
-        <span className={`chip ${typeChipClass(isTopicWriter(d) ? "topic_writer" : d.draft_type)}`}>
-          {draftLabel(d)}
-        </span>
+      className="row art-row">
+      <span className="art-row-title" title={d.title ?? undefined}>
+        {listTitle(d)}
+      </span>
+      {preview && <span className="art-row-preview">{preview}</span>}
+      <span className="art-row-meta">
+        {showTypeChip(d) && <span className="chip">{draftLabel(d)}</span>}
         {d.is_stale && (
           <span className="chip chip-warn"
-            title="來源子題文章已新增或重生，可重新生成這篇綜述">
+            title="這個領域的子題文章有新增或重寫過，可以重新生成這篇綜述">
             來源已更新
           </span>
         )}
         {looksLikeFailedGeneration(d) && (
           <span className="chip chip-warn"
-            title="這篇開頭像是 AI 對你說的話，不是文章——多半是生成失敗的殘留，建議右鍵刪除後重新生成">
+            title="這篇開頭像是 AI 對你說的話，不像文章，多半是生成失敗留下來的。建議右鍵刪掉再重新生成">
             疑似生成失敗
           </span>
         )}
-        <span className="tabular-nums text-xs ml-auto" style={{ color: "var(--ap-text-2)" }}>
-          {formatAgo(d.updated_at)}
+        <span>
+          {formatAgo(d.updated_at)}・{d.draft_type === "compilation" ? `${d.note_count} 篇來源文章` : `${d.note_count} 則來源`}
         </span>
-      </div>
-      <div className="text-base font-medium leading-snug" title={d.title ?? undefined}>
-        {listTitle(d)}
-      </div>
-      {preview && (
-        <div className="text-sm mt-0.5 leading-normal line-clamp-2" style={{ color: "var(--ap-text-2)" }}>
-          {preview}
-        </div>
-      )}
-      <div className="tabular-nums text-xs mt-1" style={{ color: "var(--ap-text-2)" }}>
-        {d.draft_type === "compilation" ? `${d.note_count} 篇來源文章` : `${d.note_count} 則來源`}
-      </div>
+      </span>
     </button>
   );
 });
@@ -211,7 +162,8 @@ function RelatedArticlesSection({ draftId }: { draftId: string }) {
                 {r.title ?? "(無標題)"}
               </p>
               <p className="tabular-nums text-xs mt-0.5" style={{ color: "var(--ap-text-2)" }}>
-                {r.cluster_label} · {Math.round(r.similarity * 100)}% 相似
+                {/* 主題沒名字時後端回 id 前 8 碼，那種不給人看 */}
+                {r.cluster_label && !/^[0-9a-f-]{8}$/i.test(r.cluster_label) ? `${r.cluster_label} · ` : ""}{Math.round(r.similarity * 100)}% 相似
               </p>
             </div>
             <Icon name="arrow_forward" className="shrink-0 mt-0.5" filled style={{ fontSize: 13, color: "var(--ap-text-3)" }} />
@@ -238,8 +190,7 @@ function WritingPartner({
   bodyHtml,
   gapCount = 0,
   contraCount = 0,
-  continueNonce = 0,
-  pendingAsk = null,
+  focusNonce = 0,
   onQuickAction,
   quickActionRunning = null,
 }: {
@@ -247,8 +198,8 @@ function WritingPartner({
   bodyHtml: string;
   gapCount?: number;
   contraCount?: number;
-  continueNonce?: number;
-  pendingAsk?: { text: string; nonce: number } | null;
+  /** 每 +1 一次就把游標放進提問框（選字浮動條的「問 AI⋯」、工具列打開夥伴時用） */
+  focusNonce?: number;
   onQuickAction: (action: string) => void;
   quickActionRunning?: string | null;
 }) {
@@ -257,6 +208,14 @@ function WritingPartner({
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // 換篇時元件會重掛；只認掛上之後才變的 nonce，免得一換篇就搶走游標
+  const seenFocusNonce = useRef(focusNonce);
+  useEffect(() => {
+    if (focusNonce === seenFocusNonce.current) return;
+    seenFocusNonce.current = focusNonce;
+    inputRef.current?.focus();
+  }, [focusNonce]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -340,17 +299,6 @@ function WritingPartner({
     }
   }, [draft, streaming]);
 
-  // 「請 AI 繼續寫」按鈕（在編輯器底部）會 bump continueNonce；這裡收到後送出續寫 prompt
-  const sendRef = useRef(send);
-  sendRef.current = send;
-  useEffect(() => {
-    if (continueNonce > 0) sendRef.current(CONTINUE_PROMPT);
-  }, [continueNonce]);
-  // 底部提問框送來的問題
-  useEffect(() => {
-    if (pendingAsk) sendRef.current(pendingAsk.text);
-  }, [pendingAsk]);
-
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
@@ -403,6 +351,15 @@ function WritingPartner({
           <div className="px-4 pt-4 pb-2 shrink-0">
             <p className="panel-title mb-2">AI 建議</p>
             <div className="space-y-1.5">
+              {/* 原本在文章底部的「請 AI 繼續寫」搬到這裡（12/09 改稿入口收成兩個） */}
+              <button
+                onClick={() => send(CONTINUE_PROMPT)}
+                className="paper hover-lift w-full text-left px-3 py-2 text-base flex items-center gap-2"
+                style={{ color: "var(--ap-text-body)" }}
+              >
+                <Icon name="add" size={16} style={{ color: "var(--ap-text-2)" }} />
+                接著往下寫一段
+              </button>
               {["改寫並強調關鍵論點", "找出邏輯缺口並補強", "加入更多具體例子"].map((s) => (
                 <button
                   key={s}
@@ -477,13 +434,17 @@ function WritingPartner({
           className="field flex items-end gap-2 rounded-lg pl-3 pr-1 py-1"
           style={{ background: "var(--ap-fill)" }}
         >
+          <label htmlFor="ask-draft" className="sr-only">問這篇文章</label>
           <textarea
+            id="ask-draft"
+            ref={inputRef}
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(chatInput); }
             }}
-            placeholder="問 AI 關於這篇文章⋯"
+            placeholder="問這篇文章，或叫 AI 改哪一段⋯"
             rows={1}
             className="flex-1 bg-transparent resize-none text-base"
             style={{ lineHeight: 1.6, maxHeight: 80, padding: "var(--sp-1_5) 0" }}
@@ -533,10 +494,8 @@ function ToolbarBtn({
 
 function FormatToolbar({ editor }: { editor: TiptapEditor }) {
   return (
-    <div
-      className="shrink-0 flex items-center gap-0.5 px-2 hairline-b"
-      style={{ height: 38, background: "var(--ap-surface)" }}
-    >
+    // 12/09：不再固定佔一排，改成編輯正文時浮在閱讀面頂端（外層 .art-format-dock 控制顯示）
+    <div role="toolbar" aria-label="文字格式">
       <ToolbarBtn
         title="粗體 (Ctrl+B)"
         active={editor.isActive("bold")}
@@ -562,14 +521,14 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
       <div className="w-px h-4 mx-1 shrink-0" style={{ background: "var(--ap-sep-soft)" }} />
 
       <ToolbarBtn
-        title="標題 2"
+        title="標題 2 (Ctrl+Alt+2)"
         active={editor.isActive("heading", { level: 2 })}
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
       >
         <span className="font-bold" style={{ fontSize: "var(--fs-small)" }}>H2</span>
       </ToolbarBtn>
       <ToolbarBtn
-        title="標題 3"
+        title="標題 3 (Ctrl+Alt+3)"
         active={editor.isActive("heading", { level: 3 })}
         onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
       >
@@ -579,21 +538,21 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
       <div className="w-px h-4 mx-1 shrink-0" style={{ background: "var(--ap-sep-soft)" }} />
 
       <ToolbarBtn
-        title="引用"
+        title="引用 (Ctrl+Shift+B)"
         active={editor.isActive("blockquote")}
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
       >
         <Icon name="format_quote" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
-        title="項目清單"
+        title="項目清單 (Ctrl+Shift+8)"
         active={editor.isActive("bulletList")}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
         <Icon name="format_list_bulleted" style={{ fontSize: 16 }} />
       </ToolbarBtn>
       <ToolbarBtn
-        title="程式碼"
+        title="程式碼 (Ctrl+E)"
         active={editor.isActive("code")}
         onClick={() => editor.chain().focus().toggleCode().run()}
       >
@@ -620,11 +579,18 @@ function FormatToolbar({ editor }: { editor: TiptapEditor }) {
 
 // ─── main page ─────────────────────────────────────────────────────────────────
 
-const TYPE_FILTERS: { k: DraftFilter; l: string }[] = [
-  { k: "all",           l: "全部"   },
-  { k: "article",       l: "文章"   },
+// 左欄分段（12/09）：預設只看文章。缺漏、矛盾、抽象連結不是文章，只在「全部」出現，
+// 「全部」底下再用小膠囊細分，原本七種篩選都還在。
+type ListSeg = "articles" | "compilation" | "all";
+const LIST_SEGS: { k: ListSeg; l: string }[] = [
+  { k: "articles",    l: "文章" },
+  { k: "compilation", l: "綜述" },
+  { k: "all",         l: "全部" },
+];
+const ALL_SUBFILTERS: { k: DraftFilter; l: string }[] = [
+  { k: "all",           l: "不限"   },
+  { k: "article",       l: "一般文章" },
   { k: "topic_writer",  l: "主題寫作" },
-  { k: "compilation",   l: "領域綜述" },
   { k: "gap",           l: "缺漏"   },
   { k: "contradiction", l: "矛盾"   },
   { k: "insight",       l: "抽象連結" },
@@ -693,6 +659,8 @@ function ResizeHandle({
 }
 
 export default function DraftsPage() {
+  const [seg, setSeg] = useState<ListSeg>("articles");
+  // 「全部」底下的細分；只在 seg === "all" 時作用
   const [filter, setFilter] = useState<DraftFilter>("all");
   const [activeId, setActiveId] = useState<string | null>(null);
   // 支援深層連結 /drafts#<draft_id>
@@ -719,12 +687,19 @@ export default function DraftsPage() {
     url.searchParams.delete("domain");
     window.history.replaceState(null, "", url.toString());
   }, []);
+  // 工具列路徑「領域 › 子題」也要用，所以一律載入（以前只在領域篩選時才抓）
   const { data: draftDomains } = useQuery({
     queryKey: ["leiden-draft-domains"],
     queryFn: () => api.leiden.draftDomains(),
-    enabled: domainIdx !== null,
     staleTime: 60_000,
   });
+  // 點路徑上的領域：清單只留這個領域的文章（跟知識地圖的 /drafts?domain=N 同一套）
+  const applyDomain = useCallback((idx: number) => {
+    setDomainIdx(idx);
+    const url = new URL(window.location.href);
+    url.searchParams.set("domain", String(idx));
+    window.history.replaceState(null, "", url.toString());
+  }, []);
   // null = 不篩選（沒選領域或對照表還沒載入，先顯示全部）
   const domainSet = useMemo(() => {
     if (domainIdx === null || !draftDomains) return null;
@@ -738,7 +713,6 @@ export default function DraftsPage() {
     ? null
     : draftDomains?.domains.find((d) => d.idx === domainIdx)?.name ?? null;
   const [showAI, setShowAI] = useState(false);
-  const [continueNonce, setContinueNonce] = useState(0);
   const [showLeft, setShowLeft] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
   const [wordGoal, setWordGoal] = useState(0); // 0 = 關閉；其餘為目標字數
@@ -780,6 +754,12 @@ export default function DraftsPage() {
   }, []);
 
   const [sourceNote, setSourceNote] = useState<Note | null>(null);
+  const openSourceNote = useCallback(async (noteId: string) => {
+    if (!noteId) return;
+    try {
+      setSourceNote(await api.notes.get(noteId));
+    } catch { /* noteId may be empty */ }
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; draft: DraftListItem } | null>(null);
   const [autoSaved, setAutoSaved] = useState(false);
@@ -873,22 +853,25 @@ export default function DraftsPage() {
 
   // 刪除不跳確認框：先從清單藏起來、toast 給 6 秒「復原」，時間到才真的送 DELETE（W2-12）
   const [hiddenDraftIds, setHiddenDraftIds] = useState<Set<string>>(new Set());
+  const listFor = useCallback((f: DraftFilter): DraftListItem[] => {
+    if (f === "all") return allDrafts;
+    if (f === "article") return regularArticles;
+    if (f === "topic_writer") return topicDrafts;
+    if (f === "compilation") return compilationsF;
+    if (f === "gap") return gapsF;
+    if (f === "contradiction") return contrasF;
+    return insightsF;
+  }, [allDrafts, regularArticles, topicDrafts, compilationsF, gapsF, contrasF, insightsF]);
+
   const visibleDrafts = useMemo(() => {
-    let list: DraftListItem[];
-    if (filter === "all") list = allDrafts;
-    else if (filter === "article") list = regularArticles;
-    else if (filter === "topic_writer") list = topicDrafts;
-    else if (filter === "compilation") list = compilationsF;
-    else if (filter === "gap") list = gapsF;
-    else if (filter === "contradiction") list = contrasF;
-    else list = insightsF;
+    const list = seg === "articles" ? articlesF : seg === "compilation" ? compilationsF : listFor(filter);
     return hiddenDraftIds.size ? list.filter((d) => !hiddenDraftIds.has(d.id)) : list;
-  }, [filter, allDrafts, regularArticles, topicDrafts, compilationsF, gapsF, contrasF, insightsF, hiddenDraftIds]);
+  }, [seg, filter, articlesF, compilationsF, listFor, hiddenDraftIds]);
 
   // 清單增量渲染：679 篇一次塞進 DOM 會頓，先出 80 筆，捲到底自動補
   const LIST_BATCH = 80;
   const [listLimit, setListLimit] = useState(LIST_BATCH);
-  useEffect(() => { setListLimit(LIST_BATCH); }, [filter, domainIdx]);
+  useEffect(() => { setListLimit(LIST_BATCH); }, [seg, filter, domainIdx]);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const hasMoreDrafts = visibleDrafts.length > listLimit;
@@ -952,6 +935,44 @@ export default function DraftsPage() {
     () => (typeof window !== "undefined" ? parseDraftSourceItems(sourcesBlock) : []),
     [sourcesBlock]
   );
+  const detailForActive = activeDetail && activeDetail.id === activeDraftId ? activeDetail : null;
+  const draftPath = useDraftPath(detailForActive, draftDomains);
+  const lead = draftLead(detailForActive);
+
+  // 引用卡：點正文 [n] 原地打開。位置相對於閱讀面的捲動容器
+  const [cite, setCite] = useState<{ index: number; top: number; left: number } | null>(null);
+  const citeAnchorRef = useRef<HTMLElement | null>(null);
+  const closeCite = useCallback(() => {
+    citeAnchorRef.current?.classList.remove("is-cite-open");
+    citeAnchorRef.current = null;
+    setCite(null);
+  }, []);
+  useEffect(() => { closeCite(); }, [activeDraftId, closeCite]);
+  /** 打開第 index 則來源的引用卡；anchor 是被點的 [n]（沒有就對齊 fallback 元素） */
+  const openCite = useCallback((index: number, anchor: HTMLElement | null) => {
+    const host = scrollRef.current;
+    if (!host || !anchor) return;
+    citeAnchorRef.current?.classList.remove("is-cite-open");
+    if (anchor.classList.contains("footnote-ref")) {
+      anchor.classList.add("is-cite-open");
+      citeAnchorRef.current = anchor;
+    } else {
+      citeAnchorRef.current = null;
+    }
+    const r = anchor.getBoundingClientRect();
+    const h = host.getBoundingClientRect();
+    const CARD_W = 360;
+    const left = Math.max(12, Math.min(r.left - h.left + r.width / 2 - CARD_W / 2, h.width - CARD_W - 12));
+    setCite({ index, top: r.bottom - h.top + host.scrollTop + 8, left });
+  }, []);
+  // 編輯器的 handleClick 只建立一次，用 ref 拿最新的來源清單
+  const footnoteClickRef = useRef<(n: number, el: HTMLElement) => boolean>(() => false);
+  footnoteClickRef.current = (n, el) => {
+    const i = sourceItems.findIndex((it) => it.refIndex === n);
+    if (i < 0) return false;
+    openCite(i, el);
+    return true;
+  };
 
   const { mutate: saveDraft, isPending: saving } = useMutation({
     mutationFn: ({ content, title }: { content?: string; title?: string }) =>
@@ -985,12 +1006,14 @@ export default function DraftsPage() {
     content: bodyRaw,
     immediatelyRender: false,
     editorProps: {
-      // 攔截正文裡 [n] 註腳（現在是 decoration，不是 <a>）的點擊，捲到對應來源卡
+      // 攔截正文裡 [n] 註腳（現在是 decoration，不是 <a>）的點擊：原地打開引用卡；
+      // 來源區解析不到這一則時，退回舊行為捲到對應來源
       handleClick(_view, _pos, event) {
         const ref = (event.target as HTMLElement).closest(".footnote-ref") as HTMLElement | null;
         if (!ref) return false;
         event.preventDefault();
         const n = ref.getAttribute("data-footnote");
+        if (n && footnoteClickRef.current(Number(n), ref)) return true;
         if (n && scrollRef.current) {
           const el = document.getElementById(`source-ref-${n}`);
           if (el) {
@@ -1100,15 +1123,15 @@ export default function DraftsPage() {
       if (res.queued > 0) {
         genStartedRef.current = Date.now();
         setGenActive(true);
-        showToast(`已開始生成 ${res.queued} 篇文章（背景進行，每篇約 30–60 秒），完成會自動出現在列表`, undefined, 8000);
+        showToast(`開始寫 ${res.queued} 篇文章，每篇大約 30 到 60 秒，寫好會自己出現在清單`, undefined, 8000);
       } else if (res.eligible_pairs === 0) {
-        showToast(`目前沒有達標的領域子題（子題筆記需 ≥ ${res.min_notes} 則）`);
+        showToast(`現在沒有夠寫一篇的子題：一個子題要有 ${res.min_notes} 則以上還沒寫過的筆記`);
       } else {
-        showToast("符合條件的領域子題都已生成過文章了");
+        showToast("夠寫的子題都已經寫成文章了");
       }
     },
     onError: () => {
-      showToast("文章生成失敗，請確認後端服務正常", undefined, 5000);
+      showToast("文章生成失敗：連不上筍記的背景服務，等一下再試", undefined, 5000);
     },
   });
 
@@ -1119,21 +1142,21 @@ export default function DraftsPage() {
       if (res.queued > 0) {
         genStartedRef.current = Date.now();
         setGenActive(true);
-        showToast(`開始合成「${res.domain_name || "領域"}」的綜述（${res.articles} 篇子題文章，背景進行）`, undefined, 8000);
+        showToast(`開始把「${res.domain_name || "這個領域"}」的 ${res.articles} 篇文章合成一篇綜述，寫好會出現在清單`, undefined, 8000);
       } else if (res.reason === "no_eligible_domain") {
-        showToast("還沒有領域累積出足夠的子題文章（門檻可在 config 調 compilation_min_articles）", undefined, 6000);
+        showToast("還沒有哪個領域的文章夠多，可以合成綜述。等文章再多長幾篇", undefined, 6000);
       } else if (res.skipped === "up_to_date") {
-        showToast("各領域的綜述都是最新的，來源文章沒變不重複生成");
+        showToast("每個領域的綜述都是最新的，來源文章沒變，不重寫");
       } else if (res.skipped === "inflight") {
-        showToast("這個領域的綜述正在合成中，等它完成就會出現在列表");
+        showToast("這個領域的綜述正在寫，寫好就會出現在清單");
       } else if (res.skipped?.startsWith("articles<")) {
-        showToast(`「${res.domain_name || "該領域"}」的子題文章還不夠（需 ${res.skipped.split("<")[1]} 篇以上）`);
+        showToast(`「${res.domain_name || "這個領域"}」的文章還不夠，要 ${res.skipped.split("<")[1]} 篇以上才能合成綜述`);
       } else {
-        showToast("目前沒有可合成的領域");
+        showToast("現在沒有可以合成綜述的領域");
       }
     },
     onError: () => {
-      showToast("領域綜述生成失敗，請確認後端服務正常", undefined, 5000);
+      showToast("綜述生成失敗：連不上筍記的背景服務，等一下再試", undefined, 5000);
     },
   });
 
@@ -1286,7 +1309,7 @@ export default function DraftsPage() {
         // 404 = 後端重啟、job 註冊表歸零；再輪詢也不會有結果
         if (err instanceof Error && (err.message.includes("找不到這個改寫任務") || err.message.includes("找不到這個潤飾任務"))) {
           setStyleJob(null);
-          showToast("後端已重啟，改寫狀態遺失。可從「版本」確認這篇有沒有套用成功");
+          showToast("筍記剛重新啟動，改寫進度沒接上。可以從「版本」看這篇有沒有改好");
         }
       }
     }, 15_000);
@@ -1346,16 +1369,23 @@ export default function DraftsPage() {
     return () => window.removeEventListener("sunji:save", h);
   }, []);
 
-  // 底部「問這篇文章」：送出就打開右欄並把問題交給寫作夥伴
-  const [askDraftText, setAskDraftText] = useState("");
-  const [pendingAsk, setPendingAsk] = useState<{ text: string; nonce: number } | null>(null);
-  const submitAsk = useCallback(() => {
-    const t = askDraftText.trim();
-    if (!t) return;
+  // 底部提問框搬進寫作夥伴（12/09）：要問就打開夥伴、游標直接進它的提問框
+  const [partnerFocusNonce, setPartnerFocusNonce] = useState(0);
+  const openPartnerAndAsk = useCallback(() => {
     setShowAI(true);
-    setPendingAsk((p) => ({ text: t, nonce: (p?.nonce ?? 0) + 1 }));
-    setAskDraftText("");
-  }, [askDraftText]);
+    setPartnerFocusNonce((n) => n + 1);
+  }, []);
+
+  // 格式列只在編輯正文時浮出來
+  const [editorFocused, setEditorFocused] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const onFocus = () => setEditorFocused(true);
+    const onBlur = () => setEditorFocused(false);
+    editor.on("focus", onFocus);
+    editor.on("blur", onBlur);
+    return () => { editor.off("focus", onFocus); editor.off("blur", onBlur); };
+  }, [editor]);
 
   // 快速動作：對編輯器選取的段落做 AI 改寫，結果直接替換選取範圍
   const [quickActionRunning, setQuickActionRunning] = useState<string | null>(null);
@@ -1431,17 +1461,17 @@ export default function DraftsPage() {
         style={{ width: showLeft ? leftWidth : 0, background: "var(--ap-surface-2)", overflow: "hidden" }}
       >
         {/* 欄首：名字與篇數 */}
-        <div className="px-4 h-11 shrink-0 flex items-center gap-2">
+        <div className="art-list-head">
           <h1 className="page-title">文章</h1>
-          <span className="text-sm tabular-nums" style={{ color: "var(--ap-text-2)" }}>{visibleDrafts.length.toLocaleString()} 篇</span>
+          <span className="art-list-count">{visibleDrafts.length.toLocaleString()} 篇</span>
         </div>
 
-        {/* 領域篩選籤（從知識地圖的領域卡進來時出現） */}
-        {domainIdx !== null && (
-          <div className="px-3 pb-2 shrink-0">
+        <div className="px-3 pb-2.5 shrink-0 flex flex-col gap-2 hairline-b">
+          {/* 領域篩選籤（從知識地圖的領域卡、或工具列路徑上的領域進來時出現） */}
+          {domainIdx !== null && (
             <div
               className="flex items-center gap-1.5 rounded-md pl-2.5 pr-1 h-7 text-sm"
-              style={{ background: "var(--ap-accent-bg)", color: "var(--ap-accent-deep)" }}
+              style={{ background: "var(--ap-fill)", color: "var(--ap-text-body)" }}
             >
               <Icon name="map" className="shrink-0" size={14} />
               <span className="flex-1 truncate" title={domainName ?? undefined}>
@@ -1457,26 +1487,39 @@ export default function DraftsPage() {
                 <Icon name="close" size={14} />
               </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Type filter */}
-        <div className="px-3 pb-2 flex gap-1 flex-wrap shrink-0 hairline-b">
-          {TYPE_FILTERS.map(({ k, l }) => {
-            const count = k === "all" ? allDrafts.length
-              : k === "article" ? regularArticles.length
-              : k === "topic_writer" ? topicDrafts.length
-              : k === "compilation" ? compilationsF.length
-              : k === "gap" ? gapsF.length
-              : k === "contradiction" ? contrasF.length
-              : insightsF.length;
-            return (
-              <button aria-pressed={filter === k} key={k} onClick={() => setFilter(k)}
-                className="chip-toggle" >
-                {l}{count > 0 ? ` · ${count}` : ""}
-              </button>
-            );
-          })}
+          {/* 分段：文章（預設）／綜述／全部 */}
+          <div className="seg art-seg" role="group" aria-label="清單類型">
+            {LIST_SEGS.map(({ k, l }) => {
+              const count = k === "articles" ? articlesF.length : k === "compilation" ? compilationsF.length : allDrafts.length;
+              return (
+                <button
+                  key={k}
+                  className="seg-item"
+                  aria-pressed={seg === k}
+                  onClick={() => setSeg(k)}
+                  title={`${l}：${count.toLocaleString()} 篇`}
+                >
+                  {l}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 「全部」底下再細分 */}
+          {seg === "all" && (
+            <div className="art-subfilters" role="group" aria-label="細分類型">
+              {ALL_SUBFILTERS.map(({ k, l }) => {
+                const count = listFor(k).length;
+                return (
+                  <button aria-pressed={filter === k} key={k} onClick={() => setFilter(k)} className="chip-toggle">
+                    {l}{count > 0 ? ` · ${count}` : ""}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Draft items */}
@@ -1491,7 +1534,9 @@ export default function DraftsPage() {
               <p className="text-sm leading-relaxed" style={{ color: "var(--ap-text-2)" }}>
                 {domainIdx !== null
                   ? "這個領域還沒有這類文章。換個分類，或取消領域篩選。"
-                  : <>還沒有文章。同一個主題的筆記種夠多，<br />文章會自己長在這裡。</>}
+                  : seg === "compilation"
+                    ? <>還沒有綜述。同一個領域的文章夠多時，<br />可以從「⋯」合成一篇。</>
+                    : <>還沒有文章。同一個主題的筆記種夠多，<br />文章會自己長在這裡。</>}
               </p>
             </div>
           ) : (
@@ -1519,22 +1564,20 @@ export default function DraftsPage() {
           )}
         </div>
 
-        {/* Generate button */}
-        <div className="shrink-0 p-2 hairline-t flex flex-col gap-1.5">
-          <button onClick={() => generateDraft()} disabled={generating || genActive}
-            className="btn btn-ink w-full"
-            title="掃一次筆記夠多的主題，把還沒寫的寫成文章">
-            <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} size={16}
-              style={{ animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
-            {genActive
-              ? `生成中⋯${genStatus?.generated_session ? `（已生成 ${genStatus.generated_session} 篇）` : "（背景進行）"}`
-              : generating ? "啟動生成⋯" : "生成新文章"}
-          </button>
-          <button onClick={() => generateCompilation()} disabled={compiling || genActive}
-            className="btn btn-soft w-full" title="把同一領域的多篇子題文章往上合成一篇領域級長文">
-            <Icon name={compiling ? "progress_activity" : "library_books"} size={16} />
-            {compiling ? "啟動合成⋯" : "生成領域綜述"}
-          </button>
+        {/* 欄尾：生成進度（按鈕搬到工具列的「⋯」）與 AI 發現的入口 */}
+        <div className="art-list-foot">
+          {(genActive || generating || compiling) && (
+            <span role="status" className="flex items-center gap-1.5">
+              <Icon name="progress_activity" size={14} style={{ animation: "spin 1s linear infinite" }} />
+              {genActive
+                ? `正在生成${genStatus?.generated_session ? `，已寫好 ${genStatus.generated_session} 篇` : "⋯"}`
+                : "準備開始⋯"}
+            </span>
+          )}
+          <a href="/discoveries">
+            缺漏、矛盾、抽象連結在 AI 發現
+            <Icon name="arrow_forward" size={12} />
+          </a>
         </div>
       </div>
 
@@ -1545,20 +1588,16 @@ export default function DraftsPage() {
       />
 
       {/* ── Center panel ── */}
-      <div className="flex-1 flex flex-col overflow-hidden" style={{ background: "var(--ap-surface)" }}>
+      <div className="flex-1 flex flex-col overflow-hidden art-paper">
         {activeDraft ? (
           <>
-            {/* ── Toolbar ── */}
-            <div
-              role="toolbar"
-              aria-label="文章工具列"
-              className="shrink-0 px-2 py-1.5 hairline-b flex items-center gap-1.5 flex-wrap"
-              style={{ background: "var(--ap-surface)", minHeight: 44 }}
-            >
+            {/* ── 一排工具列：路徑、改寫成我的風格、版本、匯出、⋯、寫作夥伴 ── */}
+            <div role="toolbar" aria-label="文章工具列" className="art-toolbar">
               {/* Left panel toggle */}
               <button
                 onClick={() => setShowLeft((v) => !v)}
                 title={showLeft ? "收起文章清單" : "展開文章清單"}
+                aria-label={showLeft ? "收起文章清單" : "展開文章清單"}
                 className="btn-icon" >
                 <Icon name={showLeft ? "left_panel_close" : "left_panel_open"} style={{ fontSize: 16 }} />
               </button>
@@ -1567,53 +1606,39 @@ export default function DraftsPage() {
               <button aria-pressed={focusMode}
                 onClick={() => (focusMode ? exitFocus() : enterFocus())}
                 title={focusMode ? "退出專注模式 (Esc)" : "專注模式：收起兩側欄"}
+                aria-label="專注模式"
                 className="btn-icon" >
                 <Icon name={focusMode ? "fullscreen_exit" : "fullscreen"} style={{ fontSize: 16 }} />
               </button>
 
-              {/* Divider */}
-              <div className="shrink-0 w-px h-4" style={{ background: "var(--ap-sep-soft)" }} />
+              <div className="art-toolbar-sep" />
 
-              {/* cluster / type */}
-              {activeDraft.cluster_id && (
-                <span className="text-sm font-medium truncate" style={{ color: "var(--ap-text-body)", maxWidth: 140 }}>
-                  {activeDraft.cluster_id}
-                </span>
-              )}
-              {(activeDraft.draft_type !== "article" || isTopicWriter(activeDraft)) && (
-                <span className={`chip shrink-0 ${typeChipClass(isTopicWriter(activeDraft) ? "topic_writer" : activeDraft.draft_type)}`} style={{ fontSize: "var(--fs-caption)" }}>
-                  {isTopicWriter(activeDraft) ? "主題寫作" : typeLabel(activeDraft.draft_type)}
-                </span>
-              )}
-
-              <span className="hidden mid:inline tabular-nums text-xs shrink-0" style={{ color: "var(--ap-text-2)" }}>
-                引用 {activeDraft.note_count} 則
-              </span>
-              <button
-                onClick={cycleWordGoal}
-                className="hidden mid:inline tabular-nums text-xs shrink-0 rounded px-1 ui-hover"
-                style={{ color: wordGoal && wordCount >= wordGoal ? "var(--ap-accent-text)" : "var(--ap-text-2)" }}
-                title="點擊切換字數目標（關閉 / 600 / 1200 / 2400）"
-              >
-                · {wordCount.toLocaleString()}{wordGoal ? ` / ${wordGoal.toLocaleString()}` : ""} 字{wordGoal && wordCount >= wordGoal ? " ✓" : ""}
-              </button>
-
-              {/* Auto-save */}
-              <div className="flex items-center gap-1 shrink-0">
-                {/* 自動存檔要安靜（W2-12）：打字中是中性的「編輯中⋯」，存好閃一下綠；存檔失敗才由 toast 說 */}
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{
-                    background: autoSaved ? "var(--ap-accent)" : "var(--ap-border-strong)",
-                    transition: "background var(--dur-slow)",
-                  }}
-                />
-                <span className="tabular-nums text-xs" style={{ color: autoSaved ? "var(--ap-accent-text)" : "var(--ap-text-2)" }}>
-                  {autoSaved ? "已儲存" : dirty ? "編輯中⋯" : "已儲存"}
-                </span>
+              {/* 路徑：領域 › 子題（拿不到就省略）；不是一般文章的再標類型 */}
+              <div className="art-path">
+                {showTypeChip(activeDraft) && (
+                  <span className="chip" style={{ marginRight: "var(--sp-1_5)" }}>
+                    {isTopicWriter(activeDraft) ? "主題寫作" : typeLabel(activeDraft.draft_type)}
+                  </span>
+                )}
+                {draftPath.domain && (
+                  <>
+                    <button
+                      className="art-path-link"
+                      onClick={() => applyDomain(draftPath.domain!.idx)}
+                      title="清單只看這個領域的文章"
+                    >
+                      {draftPath.domain.name}
+                    </button>
+                    {draftPath.subtopic && <> › {draftPath.subtopic}</>}
+                  </>
+                )}
               </div>
 
-              <div className="flex-1" />
+              {/* 自動存檔要安靜（W2-12）：打字中是中性的「編輯中⋯」，存好閃一下綠；存檔失敗才由 toast 說 */}
+              <span className={`art-saved${autoSaved ? " is-fresh" : ""}`}>
+                <span className="art-saved-dot" />
+                <span className="art-tb-label">{autoSaved ? "已儲存" : dirty ? "編輯中⋯" : "已儲存"}</span>
+              </span>
 
               {/* 風格潤飾：當前風格可下拉切換，按鈕直接用當前風格重寫 */}
               <div data-coach="drafts.polish" className="shrink-0 flex items-center">
@@ -1631,40 +1656,57 @@ export default function DraftsPage() {
                 className="btn btn-ghost shrink-0" title="版本歷史：還原到改寫前或先前的版本"
               >
                 <Icon name="history" size={16} />
-                版本
+                <span className="art-tb-label">版本</span>
               </button>
 
-              {/* 改寫選取：看得見的入口；Ctrl+. 是同一件事的快路 */}
-              <button
-                onClick={() => toggleSelToolbar()}
-                className="btn btn-ghost btn-soft shrink-0" style={selToolbarOpen ? undefined : { background: "transparent" }} title="改寫選取的文字　Ctrl+."
-                aria-keyshortcuts="Control+Period"
-                aria-pressed={selToolbarOpen}
-              >
-                <Icon name="auto_awesome" size={16} />
-                改寫選取
-              </button>
+              {/* 匯出：從「⋯」拿出來（12/09） */}
+              <ExportButton draftId={activeDraft.id} />
 
-              {/* 更多：匯出、刪除（刪除不跟常用鈕相鄰，W2-3） */}
+              {/* 更多：生成、改寫選取、刪除（刪除不跟常用鈕相鄰，W2-3） */}
               <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
                   onClick={() => setMoreOpen((v) => !v)}
                   aria-label="更多動作"
+                  aria-haspopup="menu"
                   aria-expanded={moreOpen}
-                  className="btn-icon" title="更多：匯出、刪除"
+                  className="btn-icon" title="更多：生成新文章、改寫選取的文字、刪除"
                 >
                   <Icon name="more_horiz" style={{ fontSize: 16 }} />
                 </button>
                 {moreOpen && (
                   <div className="absolute right-0 top-full pt-1" style={{ zIndex: "var(--z-dropdown)" }}>
-                    <div role="menu" className="menu pop-in" style={{ width: 200, transformOrigin: "top right" }}>
-                      <div className="menu-label">匯出</div>
-                      <ExportMenuItems
-                        draftId={activeDraft.id}
-                        itemClassName="menu-item"
-                        iconSize={16}
-                        onPick={() => setMoreOpen(false)}
-                      />
+                    <div role="menu" className="menu pop-in" style={{ width: 232, transformOrigin: "top right" }}>
+                      <button
+                        role="menuitem"
+                        className="menu-item"
+                        disabled={generating || genActive}
+                        title="掃一次筆記夠多的主題，把還沒寫的寫成文章"
+                        onClick={() => { setMoreOpen(false); generateDraft(); }}
+                      >
+                        <Icon name="auto_awesome" size={16} />
+                        {genActive ? "正在生成⋯" : generating ? "準備開始⋯" : "生成新文章"}
+                      </button>
+                      <button
+                        role="menuitem"
+                        className="menu-item"
+                        disabled={compiling || genActive}
+                        title="把同一個領域的多篇文章合成一篇領域綜述"
+                        onClick={() => { setMoreOpen(false); generateCompilation(); }}
+                      >
+                        <Icon name="library_books" size={16} />
+                        {compiling ? "準備合成⋯" : "生成領域綜述"}
+                      </button>
+                      <div className="menu-divider" />
+                      <button
+                        role="menuitem"
+                        className="menu-item"
+                        aria-keyshortcuts="Control+Period"
+                        onClick={() => { setMoreOpen(false); toggleSelToolbar(); }}
+                      >
+                        <Icon name="edit_note" size={16} />
+                        改寫選取的文字
+                        <span className="art-menu-hint">Ctrl+.</span>
+                      </button>
                       <div className="menu-divider" />
                       <button
                         role="menuitem"
@@ -1679,26 +1721,21 @@ export default function DraftsPage() {
                 )}
               </div>
 
-              {/* Divider */}
-              <div className="shrink-0 w-px h-4" style={{ background: "var(--ap-sep-soft)" }} />
-
-              {/* Right panel toggle */}
-              <button aria-pressed={showAI}
+              {/* 寫作夥伴：問這篇文章、快速改寫都在這裡 */}
+              <button
+                aria-pressed={showAI}
                 onClick={() => setShowAI((v) => !v)}
-                title={showAI ? "收起 AI 助手" : "展開 AI 助手"}
-                className="btn-icon" >
-                <Icon name={showAI ? "right_panel_close" : "right_panel_open"} style={{ fontSize: 16 }} />
+                title={showAI ? "收起寫作夥伴" : "打開寫作夥伴：問這篇文章、請 AI 改寫"}
+                className="btn btn-ghost shrink-0" >
+                <Icon name={showAI ? "right_panel_close" : "right_panel_open"} size={16} />
+                <span className="art-tb-label">寫作夥伴</span>
               </button>
             </div>
-
-            {/* Format toolbar (TipTap) */}
-            {editor && <FormatToolbar editor={editor} />}
 
             {/* Article body */}
             <div
               ref={scrollRef}
-              className="flex-1 overflow-y-auto relative px-4"
-              style={{ scrollBehavior: "smooth", background: "var(--ap-bg)" }}
+              className="art-scroll"
               onClick={(e) => {
                 // Intercept anchor-link clicks inside the scroll container.
                 // Without this, clicking <a href="#source-ref-N"> triggers
@@ -1717,6 +1754,13 @@ export default function DraftsPage() {
                 }
               }}
             >
+              {/* 格式列（TipTap）：編輯正文時才浮出來 */}
+              {editor && (
+                <div className={`art-format-dock${editorFocused ? " is-on" : ""}`}>
+                  <FormatToolbar editor={editor} />
+                </div>
+              )}
+
               {/* 選取浮動工具條 */}
               {selRect && selToolbarOpen && (
                 <div
@@ -1741,162 +1785,163 @@ export default function DraftsPage() {
                     );
                   })}
                   <button
-                    onClick={() => { setShowAI(true); setSelToolbarOpen(false); }}
+                    onClick={() => { openPartnerAndAsk(); setSelToolbarOpen(false); }}
                     className="toast-action whitespace-nowrap"
                   >
                     問 AI⋯
                   </button>
                 </div>
               )}
-              {/* Paper content area */}
-              <div
-                className="paper-flat mx-auto my-6"
-                style={{ maxWidth: 760 }}
-              >
-                <div className="px-10 pt-8 pb-10">
-                  {/* Title */}
-                  <h1
-                    ref={titleRef}
-                    contentEditable
-                    suppressContentEditableWarning
-                    className="article-title"
-                    onInput={() => setDirty(true)}
-                    // 標題是一行：Enter 確定（失焦就存）、Escape 還原、貼上時把換行壓成空白（審查 #29）
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        e.currentTarget.blur();
-                      } else if (e.key === "Escape") {
-                        e.preventDefault();
-                        e.currentTarget.textContent = activeTitle || "(無標題文章)";
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    onPaste={(e) => {
-                      e.preventDefault();
-                      const text = e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, " ");
-                      document.execCommand("insertText", false, text);
-                    }}
-                    onBlur={(e) => {
-                      if (!activeDraft) return;
-                      const newTitle = e.currentTarget.textContent?.trim() ?? "";
-                      if (newTitle !== (activeDraft.title ?? "")) saveDraft({ title: newTitle });
-                    }}
-                  />
 
-                  {/* Meta row */}
-                  <div className="flex items-center gap-2 mb-8 tabular-nums text-sm" style={{ color: "var(--ap-text-2)" }}>
-                    <span>更新於 {formatAgo(activeDraft.updated_at)}</span>
-                    {wordCount > 0 && <><span>·</span><span>{wordCount.toLocaleString()} 字</span></>}
-                    {activeDraft.note_count > 0 && <><span>·</span><span>{activeDraft.note_count} 則來源</span></>}
-                  </div>
-
-                  {/* TipTap content editor */}
-                  <EditorContent
-                    editor={editor}
-                    className="draft-prose read-body tiptap-editor"
-                  />
-
-                  {/* + 請 AI 繼續寫 */}
-                  <div className="mt-8 flex justify-center">
-                    <button
-                      onClick={() => { setShowAI(true); setContinueNonce((n) => n + 1); }}
-                      className="btn btn-dashed" >
-                      <Icon name="add" size={16} />
-                      請 AI 繼續寫
-                    </button>
-                  </div>
-                </div>
-
-                {/* 來源筆記 section */}
-                {sourceItems.length > 0 && (
-                  <div className="px-10 pb-10 pt-2">
-                    <div className="hairline-t pt-8">
-                      <h2 className="section-title mb-4">來源筆記</h2>
-                      <div className="paper overflow-hidden">
-                        {sourceItems.map((item, si) => (
-                          <div
-                            key={item.refIndex}
-                            id={`source-ref-${item.refIndex}`}
-                            onClick={async () => {
-                              if (!item.noteId) return;
-                              try {
-                                const note = await api.notes.get(item.noteId);
-                                setSourceNote(note);
-                              } catch { /* noteId may be empty */ }
-                            }}
-                            className={item.noteId ? "row cursor-pointer" : ""}
-                            title={item.noteId ? "打開這則筆記" : undefined}
-                            style={{
-                              borderTop: si > 0 ? "1px solid var(--ap-sep-soft)" : "none",
-                              scrollMarginTop: 80,
-                            }}
-                          >
-                            <div className="px-4 py-2.5">
-                              <div className="flex items-start gap-2.5">
-                                <span className="tabular-nums text-xs font-semibold shrink-0 mt-0.5" style={{ color: "var(--ap-accent-text)", minWidth: 24 }}>
-                                  [{item.refIndex}]
-                                </span>
-                                <div className="flex-1 min-w-0">
-                                  <div className="font-medium text-base" style={{ color: "var(--ap-text)" }}>
-                                    {item.title}
-                                  </div>
-                                  {item.preview && (
-                                    <p className="text-sm mt-0.5 leading-normal" style={{ color: "var(--ap-text-2)" }}>
-                                      「{item.preview.slice(0, 140)}⋯」
-                                    </p>
-                                  )}
-                                </div>
-                                {item.noteId && (
-                                  <Icon name="open_in_new" className="shrink-0 mt-0.5" size={14} style={{ color: "var(--ap-text-3)" }} />
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 底部提問：隨時可以問這篇文章，不用先打開右欄 */}
-            <div className="shrink-0 px-4 pb-3 pt-2 hairline-t" style={{ background: "var(--ap-surface)" }}>
-              <form
-                onSubmit={(e) => { e.preventDefault(); submitAsk(); }}
-                className="field mx-auto flex items-center gap-2 rounded-lg pl-4 pr-1 h-10"
-                style={{ maxWidth: 760, background: "var(--ap-fill)" }}
-              >
-                <label htmlFor="ask-draft" className="sr-only">問 AI 關於這篇文章</label>
-                <input
-                  id="ask-draft"
-                  value={askDraftText}
-                  onChange={(e) => setAskDraftText(e.target.value)}
-                  placeholder="問這篇文章，或叫 AI 改哪一段⋯"
-                  className="flex-1 min-w-0 bg-transparent text-base"
+              {/* 引用卡：點 [n] 原地打開 */}
+              {cite && sourceItems.length > 0 && (
+                <CitationCard
+                  items={sourceItems}
+                  index={Math.min(cite.index, sourceItems.length - 1)}
+                  pos={{ top: cite.top, left: cite.left }}
+                  path={draftPath}
+                  onIndex={(i) => setCite((c) => (c ? { ...c, index: i } : c))}
+                  onClose={closeCite}
+                  onOpenNote={(id) => { closeCite(); void openSourceNote(id); }}
                 />
-                <button
-                  type="submit"
-                  aria-label="送出"
-                  disabled={!askDraftText.trim()}
-                  className="btn-send" >
-                  <Icon name="arrow_upward" size={16} />
-                </button>
-              </form>
+              )}
+
+              <article className="art-column">
+                {/* eyebrow：領域 › 子題，拿不到就省略 */}
+                {draftPath.domain && (
+                  <span className="art-eyebrow">
+                    {draftPath.domain.name}{draftPath.subtopic ? ` › ${draftPath.subtopic}` : ""}
+                  </span>
+                )}
+
+                {/* Title */}
+                <h1
+                  ref={titleRef}
+                  contentEditable
+                  suppressContentEditableWarning
+                  className="article-title"
+                  onInput={() => setDirty(true)}
+                  // 標題是一行：Enter 確定（失焦就存）、Escape 還原、貼上時把換行壓成空白（審查 #29）
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.currentTarget.textContent = activeTitle || "(無標題文章)";
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const text = e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, " ");
+                    document.execCommand("insertText", false, text);
+                  }}
+                  onBlur={(e) => {
+                    if (!activeDraft) return;
+                    const newTitle = e.currentTarget.textContent?.trim() ?? "";
+                    if (newTitle !== (activeDraft.title ?? "")) saveDraft({ title: newTitle });
+                  }}
+                />
+
+                {/* 導言：有摘要才放 */}
+                {lead && <p className="art-lead">{lead}</p>}
+
+                {/* Meta row：更新時間、字數（點了切換字數目標）、來源數（點了打開引用卡） */}
+                <p className="art-meta">
+                  <span>更新於 {formatAgo(activeDraft.updated_at)}</span>
+                  <span aria-hidden="true">・</span>
+                  <button
+                    onClick={cycleWordGoal}
+                    className={`art-meta-btn${wordGoal && wordCount >= wordGoal ? " is-goal-met" : ""}`}
+                    title="點一下切換字數目標（關閉 / 600 / 1200 / 2400）"
+                  >
+                    {wordCount.toLocaleString()}{wordGoal ? ` / ${wordGoal.toLocaleString()}` : ""} 字{wordGoal && wordCount >= wordGoal ? " ✓" : ""}
+                  </button>
+                  {activeDraft.note_count > 0 && (
+                    <>
+                      <span aria-hidden="true">・</span>
+                      {sourceItems.length > 0 ? (
+                        <button
+                          data-cite-trigger
+                          className="art-meta-sources"
+                          onClick={(e) => openCite(0, e.currentTarget)}
+                          title="一則一則看這篇用到的筆記"
+                        >
+                          {activeDraft.note_count} 則來源
+                        </button>
+                      ) : (
+                        <span>{activeDraft.draft_type === "compilation" ? `${activeDraft.note_count} 篇來源文章` : `${activeDraft.note_count} 則來源`}</span>
+                      )}
+                    </>
+                  )}
+                </p>
+
+                <hr className="art-rule" />
+
+                {/* TipTap content editor */}
+                <EditorContent
+                  editor={editor}
+                  className="draft-prose read-body tiptap-editor"
+                />
+
+                {/* 來源筆記：字用內文色，滑過才變綠 */}
+                {sourceItems.length > 0 && (
+                  <section className="art-sources" aria-labelledby="art-sources-title">
+                    <h2 id="art-sources-title" className="section-title mb-3">來源筆記</h2>
+                    {sourceItems.map((item) => {
+                      const inner = (
+                        <>
+                          <span className="art-source-num">[{item.refIndex}]</span>
+                          <span className="flex-1 min-w-0">
+                            <span className="art-source-title block">{item.title}</span>
+                            {item.preview && (
+                              <span className="art-source-preview block">「{item.preview.slice(0, 140)}⋯」</span>
+                            )}
+                          </span>
+                          {item.noteId && (
+                            <Icon name="open_in_new" className="shrink-0 mt-0.5" size={14} style={{ color: "var(--ap-text-3)" }} />
+                          )}
+                        </>
+                      );
+                      return item.noteId ? (
+                        <button
+                          key={item.refIndex}
+                          id={`source-ref-${item.refIndex}`}
+                          className="art-source row"
+                          title="打開這則筆記"
+                          onClick={() => void openSourceNote(item.noteId)}
+                        >
+                          {inner}
+                        </button>
+                      ) : (
+                        <div key={item.refIndex} id={`source-ref-${item.refIndex}`} className="art-source">
+                          {inner}
+                        </div>
+                      );
+                    })}
+                  </section>
+                )}
+              </article>
             </div>
 
-            {/* 存檔頁尾已拿掉（審查 #28）：自動存檔 1.2 秒後自己寫回，頁尾出現又消失讓版面每停一下跳 50 px。
-                「捨棄」改成「更多」選單裡的「還原到上次儲存」（revertToSaved）。 */}
+            {/* 底部提問框搬進寫作夥伴（12/09）。存檔頁尾已拿掉（審查 #28）：自動存檔 1.2 秒後自己寫回。 */}
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-12">
             <Icon name="auto_stories" className="mb-3" size={28} style={{ color: "var(--ap-text-3)" }} />
             <h2 className="title-lg mb-1">選一篇文章來讀</h2>
-            <p className="text-base" style={{ color: "var(--ap-text-2)", maxWidth: 320 }}>
-              從左邊挑一篇，或按「生成新文章」用現有的筆記寫一篇。
+            <p className="text-base mb-4" style={{ color: "var(--ap-text-2)", maxWidth: 320 }}>
+              從左邊挑一篇，或用現有的筆記寫一篇新的。
             </p>
+            <button onClick={() => generateDraft()} disabled={generating || genActive}
+              className="btn btn-ink"
+              title="掃一次筆記夠多的主題，把還沒寫的寫成文章">
+              <Icon name={genActive || generating ? "progress_activity" : "auto_awesome"} size={16}
+                style={{ animation: genActive || generating ? "spin 1s linear infinite" : undefined }} />
+              {genActive ? "正在生成⋯" : generating ? "準備開始⋯" : "生成新文章"}
+            </button>
           </div>
         )}
       </div>
@@ -1919,8 +1964,7 @@ export default function DraftsPage() {
             bodyHtml={bodyHtml}
             gapCount={clusterInsights.gapCount}
             contraCount={clusterInsights.contraCount}
-            continueNonce={continueNonce}
-            pendingAsk={pendingAsk}
+            focusNonce={partnerFocusNonce}
             onQuickAction={handleQuickAction}
             quickActionRunning={quickActionRunning}
           />
