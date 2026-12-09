@@ -13,6 +13,7 @@ import "./styles/harvest.css";
 import "./styles/map.css";
 import "./styles/article.css";
 import "./styles/chat.css";
+import "./styles/shell.css";
 import { Providers } from "./providers";
 import { AppShell } from "@/components/layout/AppShell";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
