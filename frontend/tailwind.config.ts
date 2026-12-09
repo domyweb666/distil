@@ -45,6 +45,7 @@ const config: Config = {
         small: v("fs-small"),
         body: v("fs-body"),
         heading: v("fs-heading"),
+        lead: v("fs-lead"),
         title: v("fs-title"),
         xs: v("fs-caption"),
         sm: v("fs-small"),

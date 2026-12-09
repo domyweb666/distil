@@ -196,6 +196,13 @@ export const api = {
     map: () => fetchAPI<KnowledgeMap>("/api/v1/leiden/map"),
     /** 每篇草稿屬於哪些領域（meta.note_ids 對當前地圖投票；跨領域草稿掛多個領域） */
     draftDomains: () => fetchAPI<DraftDomains>("/api/v1/leiden/draft-domains"),
+    /** 一個子題的筆記與文章（長出頁子題抽屜）。用「領域編號＋子題名」定址，名稱對不到才用子題編號 */
+    subtopic: (domain: number, name?: string, sub?: number) => {
+      const q = new URLSearchParams({ domain: String(domain) });
+      if (name) q.set("name", name);
+      if (sub !== undefined) q.set("sub", String(sub));
+      return fetchAPI<SubtopicDetail>(`/api/v1/leiden/subtopic?${q}`);
+    },
   },
   drafts: {
     list: (type?: DraftType, page = 1, size = 100) =>
@@ -648,6 +655,23 @@ export type KnowledgeMap = {
   /** ready 但還沒進地圖的筆記數（啟動/每週維護會自動收編） */
   unassigned_ready: number;
   domains: MapDomain[];
+};
+
+// ─── 子題抽屜（GET /leiden/subtopic）──────────────────────
+export type SubtopicDetail = {
+  /** false＝地圖重建後對不到這個子題了 */
+  found: boolean;
+  domain: { idx: number; name: string };
+  name: string;
+  subtopic_idxs?: number[];
+  min_notes: number;
+  total: number;
+  /** 還沒寫進文章的筆記數（跟生成條件同一把尺） */
+  uncovered: number;
+  /** 還沒寫進文章的排前面，其次新到舊 */
+  notes: { id: string; title: string | null; excerpt: string; created_at: string; covered: boolean }[];
+  /** 用到這個子題至少 2 則筆記的文章，用得多的排前面 */
+  drafts: { id: string; title: string | null; draft_type: string; status: string; created_at: string; notes_used: number }[];
 };
 
 // ─── 草稿領域歸戶（GET /leiden/draft-domains）──────────────

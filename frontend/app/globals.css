@@ -15,6 +15,18 @@
         不走介面五階，照 domyweb 文章頁字體規格
    ========================================================================= */
 
+/* ── 12/09 改版：介面字級補一階、最淡灰字加深、焦點光暈加重 ─────────────────
+   先在筍記這邊蓋掉設計系統的值；確定好看之後要回 domy-design 的
+   tokens/desktop.json 改、重產 design/，再把這段刪掉。 */
+:root {
+  --fs-lead: 16px;                /* 卡片標題、清單主文字 */
+  --ap-text-3: #7c7c80;           /* 原 #8e8e93 只有 3.26:1 */
+  --ap-ring: 0 0 0 3px color-mix(in srgb, var(--ap-accent) 45%, transparent);
+}
+:root[data-theme='dark'] {
+  --ap-text-3: #8a8a90;
+}
+
 :root {
   /* ── 筍記自己功能的顏色（設計系統規矩 4：app 功能色留在 app）──
      -bg／-line 用 color-mix 從主色推，深色自動跟著走 */
@@ -144,11 +156,17 @@ textarea:focus-visible,
   outline: none !important;
   box-shadow: none !important;
 }
-textarea:focus:not(.field),
-textarea:focus-visible:not(.field),
-input:focus:not(.field),
-input:focus-visible:not(.field) {
-  outline: none !important;
+/* 不在 .field 裡的輸入框：以前把焦點整個關掉，鍵盤使用者看不到游標在哪。
+   改成跟 .field 一樣的光暈；包在自己容器裡、容器已經畫焦點的，加 .no-ring 關掉 */
+textarea:focus-visible:not(.field):not(.no-ring),
+input:focus-visible:not(.field):not(.no-ring):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  outline: none;
+  box-shadow: var(--ap-ring);
+}
+.field textarea:focus-visible,
+.field input:focus-visible,
+.search-field input:focus-visible,
+.no-ring:focus-visible {
   box-shadow: none !important;
 }
 
@@ -162,7 +180,7 @@ input:focus-visible:not(.field) {
    .panel-title   側欄清單、側面板頂端的小標 */
 .page-title {
   margin: 0;
-  font-size: var(--fs-heading);
+  font-size: var(--fs-title);
   font-weight: 600;
   line-height: 1.3;
   color: var(--ap-text);
@@ -294,15 +312,34 @@ input:focus-visible:not(.field) {
 .nav-item:hover {
   background: var(--ap-fill);
 }
+/* 選中：淡綠底、深綠字、左側 3px 綠豎條。實心綠只留給每頁的主要動作 */
 .nav-item[aria-current="page"] {
+  position: relative;
+  background: var(--ap-accent-bg);
+  color: var(--ap-accent-deep);
+  font-weight: 600;
+}
+.nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
   background: var(--ap-accent);
-  color: var(--ap-accent-on);
-  font-weight: 500;
 }
 .nav-item[aria-current="page"] .kbd {
-  background: rgba(255, 255, 255, 0.22);
-  box-shadow: none;
-  color: var(--ap-accent-on);
+  color: var(--ap-accent-deep);
+}
+/* 快捷鍵膠囊平常收起來，滑過才出現（title 裡也寫著） */
+.app-sidebar .nav-item .kbd {
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease;
+}
+.app-sidebar .nav-item:hover .kbd,
+.app-sidebar .nav-item:focus-visible .kbd {
+  opacity: 1;
 }
 .nav-label {
   flex: 1;
@@ -1321,4 +1358,34 @@ textarea.capture::placeholder {
   color: var(--ap-text-3);
   pointer-events: none;
   height: 0;
+}
+
+/* ── 8 格進度（components/growth/Pips）──────────────────────────────────── */
+.pips {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.pips .pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ap-border-strong);
+}
+.pips .pip.on {
+  background: color-mix(in srgb, var(--ap-accent) 55%, transparent);
+  box-shadow: none;
+}
+.pips.is-ripe .pip.on {
+  background: var(--ap-accent);
+}
+.pips-lg {
+  gap: 5px;
+}
+.pips-lg .pip {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
 }

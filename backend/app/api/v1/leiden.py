@@ -167,3 +167,86 @@ async def get_knowledge_map(db: AsyncSession = Depends(get_db)):
         "unassigned_ready": unassigned,
         "domains": out,
     }
+
+
+# ── 子題抽屜（長出頁點子題）──────────────────────────────
+# 子題沒有穩定 id：Leiden 重建會讓 domain_idx/subtopic_idx 洗牌，前端又把同一領域
+# 裡同名的子題合併顯示。所以用「領域編號＋子題名」定址；名稱對不到才退回子題編號。
+
+def pick_subtopic_indices(rows: list[tuple[int, str]], name: str | None, sub: int | None) -> list[int]:
+    """(subtopic_idx, name) 清單 → 要合併顯示的子題編號（純函式，供測試）。
+
+    有給名稱且對得到 → 同名的全部；否則有給編號且存在 → 只有那一個；都對不到 → []。"""
+    if name:
+        hit = [idx for idx, n in rows if (n or "") == name]
+        if hit:
+            return sorted(hit)
+    if sub is not None and any(idx == sub for idx, _ in rows):
+        return [sub]
+    return []
+
+
+@router.get("/subtopic")
+async def get_subtopic(domain: int, name: str | None = None, sub: int | None = None,
+                       db: AsyncSession = Depends(get_db)):
+    """一個子題的內容：筆記（標出還沒寫進文章的）、用到這些筆記的文章。唯讀。"""
+    from app.workers.tasks.leiden_draft import DEFAULT_MIN_NOTES
+
+    sub_rows = (await db.execute(text(
+        "SELECT idx, COALESCE(name, '') FROM leiden_communities "
+        "WHERE level = 'subtopic' AND domain_idx = :d"
+    ), {"d": domain})).all()
+    idxs = pick_subtopic_indices([(int(i), n) for i, n in sub_rows], name, sub)
+    dom_name = (await db.execute(text(
+        "SELECT name FROM leiden_communities WHERE level = 'domain' AND idx = :d"
+    ), {"d": domain})).scalar()
+    if not idxs:
+        return {"found": False, "domain": {"idx": domain, "name": dom_name or f"領域 {domain}"},
+                "name": name or "", "min_notes": DEFAULT_MIN_NOTES,
+                "total": 0, "uncovered": 0, "notes": [], "drafts": []}
+
+    marks = ",".join(str(i) for i in idxs)
+    note_rows = (await db.execute(text(f"""
+        WITH covered AS (
+            SELECT DISTINCT je.value AS nid
+            FROM drafts, json_each(drafts.meta, '$.note_ids') AS je
+            WHERE cluster_id IS NULL AND draft_type = 'article' AND meta IS NOT NULL
+              AND json_type(drafts.meta, '$.note_ids') = 'array'
+        )
+        SELECT n.id, n.title, substr(COALESCE(n.summary, n.processed_text, n.raw_content, ''), 1, 120),
+               n.created_at, (c.nid IS NOT NULL) AS cov
+        FROM leiden_assignments la
+        JOIN notes n ON n.id = la.note_id
+        LEFT JOIN covered c ON c.nid = la.note_id
+        WHERE la.domain_idx = :d AND la.subtopic_idx IN ({marks})
+        ORDER BY cov ASC, n.created_at DESC
+    """), {"d": domain})).all()
+
+    draft_rows = (await db.execute(text(f"""
+        SELECT d.id, d.title, d.draft_type, d.status, d.created_at, COUNT(*) AS hits
+        FROM drafts d, json_each(d.meta, '$.note_ids') AS je
+        JOIN leiden_assignments la ON la.note_id = je.value
+        WHERE d.meta IS NOT NULL AND json_type(d.meta, '$.note_ids') = 'array'
+          AND d.status NOT IN ('pending', 'archived')
+          AND la.domain_idx = :d AND la.subtopic_idx IN ({marks})
+        GROUP BY d.id, d.title, d.draft_type, d.status, d.created_at
+        HAVING hits >= 2
+        ORDER BY hits DESC, d.created_at DESC
+        LIMIT 20
+    """), {"d": domain})).all()
+
+    names = [n for i, n in sub_rows if int(i) in idxs and n]
+    notes = [{"id": str(i), "title": t, "excerpt": (ex or "").strip(), "created_at": ca, "covered": bool(cv)}
+             for i, t, ex, ca, cv in note_rows]
+    return {
+        "found": True,
+        "domain": {"idx": domain, "name": dom_name or f"領域 {domain}"},
+        "name": names[0] if names else (name or f"子題 {idxs[0]}"),
+        "subtopic_idxs": idxs,
+        "min_notes": DEFAULT_MIN_NOTES,
+        "total": len(notes),
+        "uncovered": sum(1 for n in notes if not n["covered"]),
+        "notes": notes,
+        "drafts": [{"id": str(i), "title": t, "draft_type": dt, "status": st, "created_at": ca, "notes_used": int(h)}
+                   for i, t, dt, st, ca, h in draft_rows],
+    }

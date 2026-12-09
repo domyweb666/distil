@@ -17,9 +17,18 @@ export const NAV_ALL = [
   { id: "chat",    href: "/chat",    icon: "chat",         label: "問問", key: "4" },
 ] satisfies { id: string; href: string; icon: IconName; label: string; key: string }[];
 
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/harvest") return pathname === "/" || pathname.startsWith("/harvest") || pathname.startsWith("/drafts");
-  return pathname.startsWith(href);
+/** 側欄外的頁面歸到它在「筆記的一生」裡屬於的那一站，進去後側欄還是有一項亮著 */
+const OWNED_BY: Record<string, string[]> = {
+  "/harvest": ["/harvest", "/drafts", "/books", "/write"],
+  "/notes": ["/notes", "/import"],
+  "/map": ["/map", "/discoveries"],
+  "/chat": ["/chat"],
+  "/settings": ["/settings", "/writing-styles", "/guide"],
+};
+
+export function isActive(pathname: string, href: string): boolean {
+  if (href === "/harvest" && pathname === "/") return true;
+  return (OWNED_BY[href] ?? [href]).some((p) => pathname === p || pathname.startsWith(p + "/"));
 }
 
 function NavItem({
@@ -52,7 +61,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
         <NavItem key={href} coach={`nav.${id}`} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} mod={mod} />
       ))}
       <div className="flex-1" />
-      <NavItem coach="nav.settings" href="/settings" icon="settings" label="設定" active={pathname.startsWith("/settings")} mod={mod} />
+      <NavItem coach="nav.settings" href="/settings" icon="settings" label="設定" active={isActive(pathname, "/settings")} mod={mod} />
     </aside>
   );
 }
