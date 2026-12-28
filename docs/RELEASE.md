@@ -147,6 +147,22 @@ xattr -cr /Applications/筍記.app
 
 **本機開著 dev server 時不要跑 `next build`。** 就算靜態匯出走的是 `.next-export`，這次跑完之後 dev server 送出來的頁面沒有 CSS 也沒有 JS，要停掉 dev server、刪 `frontend/.next`、重開才好。出包前要在本機驗建置，先把 dev server 關掉。
 
+## v1.4.0：支援對話
+
+設定裡多了「支援對話」，可以直接寫訊息給多米，回覆也在同一頁看。沒按過「同意並傳送」就不連網。
+
+**送出的東西改了，官網要一起改。** 隱私權政策在 `domyweb.org/tools/sunji/privacy/` 第 8 節，2026-12-28 已經先上線。
+
+**裝置代碼存在 `~/.ainote/support-chat.json`**，備份檔不含它。刪掉就找不回以前的對話。
+
+**本機打包前要重裝一次後端套件**：`httpx` 改成 `httpx[socks]`，舊的 `.venv` 沒有 `socksio`，會漏打包。
+
+**設定頁的版本號改成建置時讀 `tauri.conf.json`**，之後不用手改。
+
+**推 `v*` tag 會直接公開 Release，不是草稿。** 只想先試裝，到 Actions 頁手動觸發，安裝檔在 artifacts，留 7 天。
+
+**這版出包前沒驗過的**：Mac 實機、真的 SOCKS 代理、真的注音輸入。
+
 ## v1.3.0：12/09 介面改版（方向 B）
 
 收成頁換成竹林和自動長文章狀態卡，長出頁的子題能點開看筆記，文章頁加了引用卡，問問加了引用膠囊，火柴人全站拿掉。完整清單在 `docs/ui_redesign_research_2026-12-09.md` 第七節。
