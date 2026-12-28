@@ -15,6 +15,7 @@ import { ArticleReadyBanner } from "@/components/home/ArticleReadyBanner";
 import { api } from "@/lib/api";
 import { applyTheme, isTheme, readCachedTheme, THEME_EVENT, type Theme } from "@/lib/theme";
 import { isDesktopShell, rememberPath } from "@/lib/shell";
+import { checkUnread } from "@/lib/support/store";
 
 /** 右鍵落在這些地方就放行 WebView2 預設選單（剪下、複製、貼上要用）。 */
 const EDITABLE_SELECTOR = 'input, textarea, [contenteditable="true"], [contenteditable=""], [data-native-context-menu]';
@@ -76,6 +77,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       mq.removeEventListener("change", onSystem);
     };
   }, []);
+
+  // ── 支援對話：啟動、視窗回到前景時看有沒有新回覆（有節流；沒傳過訊息的人後端不會連網）──
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden) void checkUnread(() => router.push("/support"));
+    };
+    check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [router]);
 
   // ── 記住停在哪一頁：重開時 app/page.tsx 讀回去 ──
   //    不用 useSearchParams（root layout 下會逼靜態匯出包 Suspense），直接讀 location

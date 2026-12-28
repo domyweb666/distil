@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { useCoach } from "@/components/coach/CoachProvider";
 import { api } from "@/lib/api";
 import { ask } from "@/lib/confirm";
+import { useSupportUnread } from "@/lib/support/store";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
 import { AutoGenerationCard, AUTO_GEN_ANCHOR } from "./AutoGeneration";
 
@@ -110,7 +111,8 @@ const SECTIONS: { title: string; icon: IconName; anchor?: string }[] = [
   { title: "備份與還原", icon: "history" },
   { title: "整合服務", icon: "extension" },
   { title: "關於", icon: "info" },
-  { title: "聯絡作者", icon: "chat" },
+  // 支援對話頁的「‹ 設定」連到 /settings#contact
+  { title: "聯絡作者", icon: "chat", anchor: "contact" },
 ];
 const sectionId = (title: string) => {
   const i = SECTIONS.findIndex((x) => x.title === title);
@@ -375,6 +377,33 @@ function BackupCard() {
         資料庫幾百 MB 的話，打包和匯入各要幾十秒，別關視窗。備份檔含你的全部筆記內容，放雲端請放在自己帳號的私人資料夾。
       </p>
     </div>
+  );
+}
+
+/* ─── 支援對話入口 ──────────────────────────────────────────── */
+function SupportRow() {
+  const unread = useSupportUnread();
+  return (
+    <Link
+      href="/support"
+      className="paper flex items-center gap-4 px-5 py-4 rounded-xl hover-lift transition-all"
+      style={{ textDecoration: "none", color: "var(--ap-text)" }}
+    >
+      <span
+        className="w-10 h-10 rounded-md flex items-center justify-center shrink-0"
+        style={{ background: "var(--ap-accent-bg)", color: "var(--ap-accent-deep)" }}
+      >
+        <Icon name="chat" size={20} />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-medium text-base mb-0.5">支援對話</span>
+        <span className="block" style={{ color: "var(--ap-text-2)" }}>哪裡壞了、看不懂、想要什麼功能，直接跟多米說。</span>
+      </span>
+      {unread > 0 && (
+        <span className="font-semibold shrink-0" style={{ color: "var(--ap-accent-deep)" }}>{unread} 則新回覆</span>
+      )}
+      <Icon name="chevron_right" size={16} className="shrink-0" style={{ color: "var(--ap-text-2)" }} />
+    </Link>
   );
 }
 
@@ -1409,6 +1438,7 @@ export default function SettingsPage() {
       {/* ── 聯絡作者 ── */}
       <SettingSection title="聯絡作者">
         <div className="flex flex-col gap-3">
+          <SupportRow />
           <a
             href="https://domyweb.org/tools/distil/"
             target="_blank"
@@ -1417,8 +1447,8 @@ export default function SettingsPage() {
             style={{ textDecoration: "none" }}
           >
             <div>
-              <div className="font-medium text-base mb-0.5">聯絡作者多米</div>
-              <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>筍記是多米做的。有問題或想回報，來這裡找我。</div>
+              <div className="font-medium text-base mb-0.5">筍記的網站</div>
+              <div className="text-sm" style={{ color: "var(--ap-text-2)" }}>下載新版、看介紹，在瀏覽器打開。</div>
             </div>
             <Icon name="open_in_new" style={{ fontSize: 20, color: "var(--ap-text-3)" }} />
           </a>

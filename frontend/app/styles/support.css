@@ -1,0 +1,366 @@
+/* 支援對話（app/support）與側欄「設定」的未讀數。只用 design/ 的代號與 globals.css 的 --sj-*。 */
+
+/* ── 側欄未讀數 ── */
+.nav-badge {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--ap-accent);
+  color: var(--ap-accent-on);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* 收成圖示欄：疊在圖示右上角 */
+.app-sidebar.is-rail .nav-item:has(.nav-badge) {
+  position: relative;
+}
+.app-sidebar.is-rail .nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+@media (max-width: 1007px) {
+  .app-sidebar .nav-item:has(.nav-badge) {
+    position: relative;
+  }
+  .app-sidebar .nav-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+}
+
+/* ── 版面：頁首下面一整塊，左清單右對話，各自捲動 ── */
+.support-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--shell-toolbar-h));
+  min-height: 440px;
+}
+.support-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.support-list {
+  width: 300px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-right: 1px solid var(--ap-sep-soft);
+}
+.support-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ap-surface-2);
+}
+.support-back {
+  display: none;
+}
+@media (max-width: 760px) {
+  .support-page {
+    padding: var(--sp-4);
+  }
+  .support-list {
+    width: 100%;
+    border-right: 0;
+  }
+  .support-box[data-view="detail"] .support-list,
+  .support-box[data-view="list"] .support-list + .support-detail {
+    display: none;
+  }
+  .support-back {
+    display: inline-flex;
+    align-self: flex-start;
+    margin: var(--sp-2) var(--sp-2) 0;
+  }
+}
+
+/* ── 清單 ── */
+.support-group {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-4) var(--sp-1_5);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ap-text-2);
+}
+.support-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--ap-text);
+  text-align: left;
+  transition: background-color var(--dur-fast) ease;
+}
+.support-row + .support-row {
+  border-top: 1px solid var(--ap-sep-soft);
+}
+.support-row:hover {
+  background: var(--ap-fill);
+}
+.support-row[aria-current="true"] {
+  background: var(--ap-accent-bg);
+}
+.support-row:focus-visible {
+  outline-offset: -2px;
+}
+.support-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.support-row-title,
+.support-row-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.support-row-title {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.support-row-last,
+.support-row-side {
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.support-row-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-1);
+}
+.support-row-unread {
+  font-weight: 600;
+  color: var(--ap-accent-deep);
+}
+.support-privacy {
+  padding: var(--sp-4);
+  font-size: var(--fs-small);
+  line-height: 1.65;
+  color: var(--ap-text-2);
+}
+
+/* ── 對話 ── */
+.support-hint {
+  font-size: var(--fs-small);
+  line-height: 1.65;
+  color: var(--ap-text-2);
+}
+.support-blank {
+  margin: auto;
+  color: var(--ap-text-2);
+}
+.support-thread-head {
+  padding: var(--sp-3) var(--sp-6);
+  background: var(--ap-surface);
+  border-bottom: 1px solid var(--ap-sep-soft);
+}
+.support-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--ap-danger-bg);
+  color: var(--ap-danger);
+  font-size: var(--fs-small);
+}
+.support-notice .btn-link {
+  flex: none;
+  color: inherit;
+}
+.support-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.support-scroll:focus-visible {
+  outline-offset: -2px;
+}
+.support-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-6);
+}
+.support-day {
+  align-self: center;
+  padding: var(--sp-1) 0;
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.support-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+.support-msg.is-mine {
+  align-items: flex-end;
+}
+.support-bubble {
+  max-width: min(440px, 88%);
+  padding: var(--sp-2_5) 14px;
+  border-radius: 14px;
+  background: var(--ap-surface);
+  box-shadow: 0 0 0 0.5px var(--ap-sep);
+  color: var(--ap-text);
+  font-size: var(--fs-body);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.support-msg.is-mine .support-bubble {
+  background: var(--ap-accent);
+  color: var(--ap-accent-on);
+}
+.support-meta {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.support-failed {
+  max-width: min(440px, 88%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-1);
+  font-size: var(--fs-small);
+  color: var(--ap-danger);
+  text-align: right;
+}
+.support-shot {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  border: 1px solid var(--ap-border);
+  border-radius: var(--r-lg);
+  background: var(--ap-surface);
+}
+.support-shot img {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+}
+.support-shot.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 168px;
+  height: 104px;
+  padding: var(--sp-2);
+  font-size: var(--fs-small);
+  color: var(--ap-text-2);
+}
+.support-viewer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--ap-surface);
+}
+.support-viewer img {
+  max-width: min(1200px, 86vw);
+  max-height: 78vh;
+  object-fit: contain;
+}
+
+/* ── 寫訊息 ── */
+.support-new {
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-8) var(--sp-6);
+  overflow-y: auto;
+}
+.support-reply {
+  padding: 0 var(--sp-6) var(--sp-5);
+}
+@media (max-width: 760px) {
+  .support-new,
+  .support-msgs {
+    padding: var(--sp-4);
+  }
+  .support-reply {
+    padding: 0 var(--sp-3) var(--sp-3);
+  }
+}
+.support-composer {
+  flex: none;
+  border: 1px solid var(--ap-border-strong);
+  border-radius: var(--r-lg);
+  background: var(--ap-surface);
+}
+.support-composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 160px;
+  padding: var(--sp-3) 14px var(--sp-1);
+  border: 0;
+  background: transparent;
+  color: var(--ap-text);
+  font-size: var(--fs-body);
+  line-height: 1.65;
+  resize: none;
+}
+.support-composer textarea.is-tall {
+  height: 168px;
+  max-height: none;
+}
+.support-composer textarea::placeholder {
+  color: var(--ap-text-3);
+}
+.support-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1_5) var(--sp-2) var(--sp-2);
+}
+/* 擠的時候先收掉提示，按鈕不能被擠出去 */
+@media (max-width: 560px) {
+  .support-composer-bar .is-paste,
+  .support-composer-bar .is-key {
+    display: none;
+  }
+}
+.support-picked {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-2) 14px 0;
+}
+.support-picked img {
+  max-width: 160px;
+  max-height: 96px;
+  border: 1px solid var(--ap-border);
+  border-radius: var(--r-md);
+}
+.support-promise {
+  padding: var(--sp-2_5) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--ap-accent-bg);
+  color: var(--ap-text);
+  font-weight: 600;
+  line-height: 1.65;
+}
