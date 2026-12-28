@@ -6,22 +6,9 @@ import asyncio
 import html
 import logging
 
+from app.services.ingestion.text_cleaner import to_traditional
+
 logger = logging.getLogger(__name__)
-
-
-def _to_traditional_zh(text: str) -> str:
-    """Simplified → Traditional Chinese (character-level s2t, no phrase substitution)."""
-    _TW_COMMON = str.maketrans({'羣': '群', '峯': '峰', '爲': '為', '裏': '裡', '衆': '眾', '纔': '才'})
-    try:
-        import opencc
-        return opencc.OpenCC('s2t').convert(text).translate(_TW_COMMON)
-    except Exception:
-        pass
-    try:
-        import zhconv
-        return zhconv.convert(text, 'zh-tw')
-    except Exception:
-        return text
 
 
 # 批次分析任務用的全域 semaphore（gap / contradiction / cross-domain insight 共用）
@@ -563,7 +550,7 @@ async def _name_cluster(cluster_id: str) -> None:
         raw_name = await run_once(
             prompt, model=settings.analyzer_model, tier="low", max_tokens=32
         )
-        name = _to_traditional_zh(raw_name.strip())[:100]
+        name = to_traditional(raw_name.strip())[:100]
         if name:
             cluster.name = name
             await db.commit()

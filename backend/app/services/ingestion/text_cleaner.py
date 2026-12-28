@@ -5,6 +5,7 @@ Handles Google Keep HTML exports, HTML entities, raw CSS blocks, and more.
 import re
 import html
 import unicodedata
+from functools import lru_cache
 
 
 def clean_text(raw: str) -> str:
@@ -71,7 +72,7 @@ def clean_text(raw: str) -> str:
     text = text.strip()
 
     # 10. Convert Simplified Chinese to Traditional Chinese
-    text = _to_traditional(text)
+    text = to_traditional(text)
 
     return text
 
@@ -191,18 +192,41 @@ def _strip_invisibles(text: str) -> str:
     return "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch) != "Cc")
 
 
-def _to_traditional(text: str) -> str:
-    """Convert Simplified Chinese to Traditional Chinese (Taiwan).
-    Uses opencc s2t (character-level only, no phrase substitution); falls back to zhconv."""
-    _TW_COMMON = str.maketrans({'羣': '群', '峯': '峰', '爲': '為', '裏': '裡', '衆': '眾', '纔': '才'})
+@lru_cache(maxsize=1)
+def _s2tw():
+    """簡轉繁（台灣用字，不換詞彙）。載入字典要零點幾秒，整個程序共用一份。"""
     try:
         import opencc
-        return opencc.OpenCC('s2t').convert(text).translate(_TW_COMMON)
+        return opencc.OpenCC('s2tw').convert
     except Exception:
-        pass
-    try:
         import zhconv
-        return zhconv.convert(text, 'zh-tw')
+        return lambda t: zhconv.convert(t, 'zh-tw')
+
+
+@lru_cache(maxsize=None)
+def _simplified_only(ch: str) -> bool:
+    """只有簡體才用的字（這、没）。「吃、床、里、了、台」繁體也用，Big5 有收，不算。"""
+    if ch < '\u3400':
+        return False
+    try:
+        ch.encode('big5')
+        return False
+    except UnicodeEncodeError:
+        return _s2tw()(ch) != ch
+
+
+def to_traditional(text: str) -> str:
+    """簡體轉繁體（台灣用字）。只轉含有簡體字的行，本來就是繁體的行一字不動。
+
+    轉換器把輸入一律當簡體，繁體文字丟進去會被改壞：
+    吃→喫、床→牀、里長→裡長、周先生→週先生。"""
+    if not text:
+        return text
+    try:
+        return '\n'.join(
+            _s2tw()(line) if any(map(_simplified_only, line)) else line
+            for line in text.split('\n')
+        )
     except Exception:
         return text
 
@@ -273,21 +297,23 @@ def normalize_for_hash(text: str) -> str:
 
 # 去重鍵演算法版本。改了 dedup_key 的規則就 +1：init_db 看到 PRAGMA user_version 落後
 # 會分批重算全部 notes.content_hash（舊 hash 對不上新匯入的內容，去重會失效）。
-CONTENT_HASH_VERSION = 2
+CONTENT_HASH_VERSION = 3
 
 
 def dedup_key(text: str) -> str:
-    """去重比對鍵（v2）：NFKC、轉繁體、去掉所有空白與標點符號、英文轉小寫。
+    """去重比對鍵（v3）：NFKC、轉簡體、去掉所有空白與標點符號、英文轉小寫。
 
     v1 只壓空白，同一段文字差一個標點、簡繁不同、全半形不同就算兩筆，
     全庫 35% 筆記因此有雙胞胎（docs/linking_audit_2026-11-07.md）。
+    v3 改收斂到簡體：異體字（吃喫、床牀、了瞭）在簡體是同一個字，
+    舊版清理時被改過字的筆記，重新匯入原文仍然認得出來。
     這把鍵也給近重複判定（services/dedup.py）當包含比對用。"""
     if not text:
         return ""
     t = unicodedata.normalize("NFKC", text)
     try:
         import zhconv
-        t = zhconv.convert(t, "zh-hant")
+        t = zhconv.convert(t, "zh-hans")
     except Exception:
         pass
     t = re.sub(r"[\s\W_]+", "", t)

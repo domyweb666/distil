@@ -30,6 +30,7 @@ beautifulsoup4==4.12.3
 
 # Chinese text conversion
 zhconv==1.4.3
+opencc-python-reimplemented==0.1.7   # 匯入時簡轉繁；沒裝會退回 zhconv，那套會連詞彙一起換
 
 # 亂碼（mojibake）修復：修上游解錯碼的文字，如 UTF-8 被當 latin-1 讀成「ä½ å¥½」
 ftfy>=6.2.0
