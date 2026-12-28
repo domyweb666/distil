@@ -612,11 +612,11 @@ async def _generate_cross_domain_insight_for_pair(domain_idx: int, subtopic_idx:
             _settings.cross_domain_peer_k,
         )
         if not peers:
-            logger.info("Leiden cdi (%s,%s): 帶內無 peer，放寬 max→0.60", domain_idx, subtopic_idx)
+            logger.info("Leiden cdi (%s,%s): 帶內無 peer，放寬距離上限", domain_idx, subtopic_idx)
             peers = await _find_peer_pairs(
                 db, domain_idx, subtopic_idx,
                 _settings.cross_domain_distance_min,
-                max(_settings.cross_domain_distance_max, 0.60),
+                _settings.cross_domain_distance_relaxed,
                 max(2, _settings.cross_domain_peer_k - 1),
             )
         if not peers:

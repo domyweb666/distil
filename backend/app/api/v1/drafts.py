@@ -654,7 +654,7 @@ async def get_related_drafts(draft_id: str, db: AsyncSession = Depends(get_db)):
         )
         .where(TopicCluster.id != draft.cluster_id)
         .where(TopicCluster.centroid.isnot(None))
-        .where(TopicCluster.centroid.cosine_distance(centroid) <= 0.50)
+        .where(TopicCluster.centroid.cosine_distance(centroid) <= settings.related_draft_max_distance)
         .order_by(TopicCluster.centroid.cosine_distance(centroid))
         .limit(8)
     )

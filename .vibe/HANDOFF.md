@@ -1,57 +1,61 @@
-# Handoff：連結層重做四步全部完成（11/09），剩 30 條人眼判定
+# Handoff：語意引擎可選 OpenAI／本機 gte，程式寫完並在副本實跑過，剩打包、文件與收尾
 
-> 產出時間：2026-11-09 19:45
-> 接續上一份：.vibe/handoff/archive/2026-11-08-1040-step3.md（第 3 步程式＋重驗過程）
-> 分支 master，沒有 push。
-> 前後端：清理後用 `start-ai-note.bat`（經 explorer）重開的兩個獨立視窗，不綁 Claude 會話。只重開後端可用 `~/.ainote/tools/start-backend.bat`。
+> 產出時間：2026-12-29 00:52
+> 分支 master，還原點 854153e。**以下改動全部未 commit**，沒有 push。測試用的前後端已關。
 
 ## ✅ 這次完成了什麼
 
-- **第 2 步全庫重驗跑完**（11/09 16:50）。04:09 撞七天額度 80% 警戒讓路，多米決定硬跑，暫關 `draft_pause_on_usage_warning`；收尾程式 `~/.ainote/tools/restore_usage_guard.py` 歸零時自動把 key 拿掉（已確認 config 沒有這個 key 了）。
-- **resolution 重掃**：圖變 6.4 萬條驗證邊，子題 2.0 太粗（85% 住巨型配對）；暖啟動模擬顯示每週重建只搬 1～2% 筆記，穩定度不再限制選值。多米的 config 寫 `leiden_fine_resolution: 20`（程式預設仍 2.0）。
-- **第 3 步地圖重建**（11/09 17:59～19:28）：`scripts/leiden_maintain.py`，新命名 78、同名重命名 504，零錯誤、零殘留同名。備份：`~/.ainote/config.json.bak-leidenres-20261109-175856`、`~/.ainote/data/leiden-map.bak-20261109-175856.db`（舊地圖兩張表）。
-- **驗收全過**（`docs/linking_metrics_2026-11-09.md`）：零驗證邊 31%→2.3%、度數 ≤2 38%→13.9%、fallback 24%→6.5%、換種子 ARI 0.722→0.956（暖啟動）、住巨型配對 83%→37%、成熟配對中位 27 則。領域 82→38、子題配對 224→631。
-- `linking_metrics.py` 抽樣起點改固定常數 `RELINK_STARTED_UTC`（重驗跑完後舊算法會把三月的舊邊算進來）。
-- 量測時改 `backend/scripts/` 讓 dev 後端重載卡死兩小時，已殺樹重啟；教訓寫進 `docs/lessons_learned.md` 和記憶。
+- 評估報告 `docs/local_embedding_evaluation_2026-12-28.md`（已 commit）：gte 與 OpenAI 在相關筆記、分群、草稿盲評都看不出差別。
+- 後端：
+  - `backend/app/services/ai/local_embedder.py`：gte 下載（釘版本、續傳、SHA-256）、推論、閒置 5 分鐘卸載。
+  - `backend/app/services/ai/embedding_switch.py`：全庫背景重算後單一交易切換；舊向量存 `note_vectors` 表，換回去只補差異；`engine_gate` 讓 Stage 2、重驗、問問、主題寫作期間不會被換引擎；重開程式會接續。
+  - `backend/app/api/v1/embedding.py`：狀態、下載、切換 API。
+  - 門檻依引擎分開存，本機用 `<key>_local`（`config.py` 的 `_vector_setting`）。啟動時以筆記庫向量維度決定引擎。
+- 前端：`frontend/app/settings/EmbeddingEngine.tsx`、設定頁金鑰卡、首頁引導卡（`SetupBanner.tsx`）。
+- 測試 334 → 348 全過，tsc 過。專案沒裝 eslint，lint 沒跑。
+- 用 600 則副本、真模型、真畫面實跑 OpenAI → 本機：約 1.5 分鐘完成，向量全換、舊向量有存底、173 條連結都在、後端沒有錯誤。正式資料庫與 config 沒動過。
 
-## 🚧 還沒做完 / 待決定
+## 🚧 還沒做完
 
-- **30 條人眼判定**：`docs/linking_metrics_2026-11-09.md` 最後一欄留白給多米填（✅／⚠️／❌）。Claude 看過一輪沒看到明顯誤連。
-- ~~卡 task_c1599e1a~~ **已做（11/09 晚）**：analyzer、Leiden 命名、撞名重命名都傳 `max_thinking_tokens=0`，先量後改，快 5～10 倍、token 少 20～90 倍，品質相當（數字在 tuning.md）。命名提示詞加「概括多數筆記共同的主題」＋`_clean_name`；名字轉繁體改 `zh-tw`，既有 13 個「社羣／峯」名字已修。測試 308→314。後端已重開載入新程式。
-- 量測時看到有子題裡裝著一堆沒標題、只有 mp.weixin 連結的筆記（例：原名「創意決策與表達系統」那群），這類筆記品質低，之後可考慮當 junk 處理，未動。
-- 七天額度：重建前 94%，重建後後端剛重啟、快照歸零看不到；11/14 14:00 重置。
-- **第 4 步清理已做（11/09 晚，還原點 499df8b）**：
-  - Stage 2 的舊質心歸群（`process_note._run_cluster_and_threshold`）在 `legacy_draft_auto_trigger` 關著時直接跳過，新筆記不再建舊叢集；`threshold.py` 本身留著，穩定一陣子再刪。
-  - 刪掉 5 支一次性腳本：`backfill_relink.py`（純向量補邊，跑了會塞回假連結）、`connection_sparsity_diag.py`、`leiden_pair_names_migrate.py`、`backfill_draft_meta.py`、`run_rebuild_now.py`。刪了死元件 `QueueStrip.tsx`。`~/.ainote/tools/restore_usage_guard.*` 已刪，`start-backend.bat` 留著。
-  - 舊 worktree `intelligent-shannon-5f1963` 已移除。**出包**：它的 `frontend/node_modules` 是連到主專案 `frontend/node_modules` 的 junction，`git worktree remove` 順著連結刪掉主專案 71 個套件和 `.bin`。已拆 junction、`npm ci` 照 lockfile 重裝（只缺其他平台專用的 9 個 optional，正常）、tsc 過、前後端用 bat 重開、筆記頁實測正常。教訓進 lessons_learned 與記憶。
-  - `.claude/worktrees/` 底下還有 `bold-bun-80b2a8`、`laughing-spence-d94ba7`、`quizzical-banach-81c442` 三個不在 `git worktree list` 裡的殘留資料夾，**可能也有 node_modules junction**，沒碰。要清的話先 `cmd /c rmdir <資料夾>\frontend\node_modules`（只拆連結），再刪資料夾。
-  - 測試 314→316、tsc 過。
-- 從更早帶過來、仍未動：1.1.9 未出、`tauri.conf.json` 還是 1.1.8、閘門 2～5、Special Elite、工具列 1280 折兩排。dedup／relink／thinking／暖啟動都還沒進任何安裝檔。出版時要想：其他使用者的庫小，resolution 預設 2.0 留著；`LINKING_VERSION` 升到 2 會讓他們升級後也全庫重驗（小庫幾分鐘）。
+- requirements 與 PyInstaller spec 已改，但**沒有實際打包驗證**。
+- README、INSTALL、tuning、design 還寫著 OpenAI 金鑰必填。
+- 真的從 Hugging Face 下載模型沒在 app 裡跑過（單元測試用假伺服器；實跑時檔案是手動放的）。
+- 本機 → OpenAI 換回去只有單元測試，沒實跑（測試環境是假金鑰）。
+- 新使用者流程（空的庫、沒金鑰、首頁引導卡 → 下載 → 筆記接起來）沒看過畫面。
+- Mac、8 GB 記憶體電腦沒測。`tauri.conf.json` 最低版本仍是 10.15，本機模型要 macOS 13（舊系統會停用本機選項）。
+- 多米的盲選還沒交：5 對草稿＋30 組配對，題目與答案在共用筆記資料夾的 `blind_test.html`、`blind_test_answer_key.json`。多米貼回結果後再對答案，之前不要透露。
 
 ## 📌 關鍵決策（下次別再爭論）
 
-- 地圖穩定靠暖啟動，resolution 只看粗細；多米的庫子題 20、領域 1.0、標籤權重 1.0。不要每週重掃。
-- 額度讓路預設維持開；這次硬跑是一次性決定，已改回。
-- 後端要長跑就用 bat／`start-backend.bat` 經 explorer 開，不用會話 preview。
-- 後端開著時改 `backend/` 下任何檔案（含 scripts、tests）都預期要重啟。
-- 先前的決策沿用：架構不換、門檻只管召回、全域錯誤走熔斷、`max_thinking_tokens=0` 只給結構化小任務、重驗沒跑完不重建地圖。
+- 同一個庫只用一種引擎，以庫裡的向量維度為準，不信 config。
+- 沒金鑰的新使用者預設本機；多米現有的庫維持 OpenAI，不自動切換。
+- 模型由使用者按了才下載，不包進安裝檔。
+- 換引擎不動連結、Leiden、`linking_version`，所以不花 Claude 額度，也不會讓現有相關筆記大洗牌（之前對多米說會洗牌，指的是重新找連結的情況，要更正）。
+- 不選 e5（品質較差）、不選 Qwen3（太慢）。
 
 ## 📂 下個會話最重要的檔案
 
-- `docs/linking_audit_2026-11-07.md`（報告＋三步執行紀錄＋驗收表）、`docs/linking_metrics_2026-11-09.md`（重建後指標＋抽樣）
-- `backend/app/services/ai/leiden_rebuild.py`、`leiden_clusterer.py`、`leiden_metrics.py`、`leiden_name.py`（命名／同名重命名，已關 thinking）
-- `backend/scripts/linking_metrics.py`、`leiden_resolution_scan.py`、`leiden_maintain.py`
-- `docs/tuning.md`（Leiden 分群參數）、`docs/lessons_learned.md`
+- `backend/app/services/ai/embedding_switch.py`、`local_embedder.py`、`embedder.py`
+- `backend/tests/test_embedding_engine.py`
+- `frontend/app/settings/EmbeddingEngine.tsx`
+- `backend/desktop/ainote-backend.spec`、`docs/RELEASE.md`
 
 ## ⏭️ 下一步從哪繼續
 
-1. 多米填 30 條人眼判定；誤連多就回頭看 `BATCH_VERIFY_PROMPT`。
-2. （可選）只有連結、沒標題的低品質筆記要不要當 junk。
-3. （可選）舊叢集整條路徑（`threshold.py`、supercluster worker、`/clusters` API）穩定一陣子後真的刪掉。
-4. 打包 1.1.9 前把連結層重做寫進 RELEASE 注意事項。
+1. `git status` 確認改動還在，跑 `cd backend && .venv/Scripts/python -X utf8 -m pytest tests/ -q`（應為 348 passed）。
+2. 先做工作包 A，再平行做 B、C。
+3. 隔離測試法：把 `USERPROFILE` 指到暫存資料夾再跑 `run_desktop.py 8000`，config、資料庫、模型都會落在那裡。上次的在 `C:/Users/fcharlie/AppData/Local/Temp/claude/s/279452927513/scratchpad/home`（可能已被清掉）。啟動前先印 `CONFIG_FILE` 確認不是正式的。
 
-## 🗑️ 雜訊（別重新討論）
+## 🧩 剩下的工作
 
-- metrics 報告「冷啟動換種子 ARI 0.639」比基準低不是退步：圖密了一倍，冷啟動本來就不穩；正式流程走暖啟動 0.956。
-- 維護輸出「subtopics: 236」是子題編號數，地圖上的子題配對是 631。
-- `~/.ainote/tools/restore_usage_guard.log` 是收尾程式的紀錄，16:50 那行就是改回讓路的證據。
+- [ ] A：commit 目前改動｜只加本次檔案，測試綠｜無新改動｜無
+- [ ] B：驗證打包｜凍結後的程式能載入 onnxruntime 與 tokenizers 並算出 768 維向量，記下實際大小｜backend/desktop/ainote-backend.spec｜A
+- [ ] C：文件｜README、docs/INSTALL.md、docs/tuning.md、docs/design.md 寫明兩個引擎、門檻表、`note_vectors`｜該四檔（先讀去 AI 味規則）｜A
+- [ ] D：新使用者流程實跑｜空庫、無金鑰、真的下載 357 MB、丟兩三則筆記後算出向量，截圖確認｜視問題修｜A
+- [ ] E：code review 一輪｜重點看切換的交易、閘門、取消與重啟接續｜視問題修｜A
+- [ ] F：收尾報告給多米，列出 Mac 與低階電腦未測｜無｜B、C、D、E
+
+## 🗑️ 雜訊
+
+- 第一版 5 個主題的草稿盲評偏 OpenAI，加測到 11 個後拉平，不用再討論。
+- 筍記 config 裡存的 Anthropic 金鑰已失效（401），多米走訂閱，不影響。

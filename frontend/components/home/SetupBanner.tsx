@@ -4,18 +4,27 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_PUBLIC_BASE } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
+import { EMBEDDING_ANCHOR } from "@/app/settings/EmbeddingEngine";
 
 /** 尚未完成必要設定時，首頁 Capture 上方的引導卡。設定完成後自動消失。
  *  沒有這張卡的話，筆記會靜默卡在佇列，新使用者唯一的線索只有狀態燈黃燈。
- *  兩種缺件都要擋：缺 AI 引擎（筆記不會被分析）、缺 OpenAI 金鑰（不會有連結與草稿）。 */
-const SETUP_COPY: Record<string, { title: string; body: string }> = {
+ *  三種缺件都要擋：缺 AI 引擎（筆記不會被分析）、語意引擎缺 OpenAI 金鑰或缺本機模型（不會有連結與草稿）。 */
+const EMBEDDING_HREF = `/settings#${EMBEDDING_ANCHOR}`;
+const SETUP_COPY: Record<string, { title: string; body: string; href: string }> = {
   no_ai_backend: {
     title: "還差一步：設定 AI 引擎",
     body: "現在丟進來的筆記會先排隊。到設定頁選好 AI 引擎（Claude Code、Codex 或自訂 API），佇列就會自動開始消化。",
+    href: "/settings",
   },
   no_embedding_key: {
     title: "還差一步：填入 OpenAI API Key",
-    body: "筆記會被分析出標籤與摘要，但不會產生任何連結、主題叢集或文章——這幾件事都要靠語意向量，而向量只能由 OpenAI 產生。這把金鑰在 platform.openai.com 申請，跟 ChatGPT／Codex 訂閱是兩回事。",
+    body: "筆記會分析出標籤與摘要，但還不會接起來，也長不出主題和文章。金鑰到 platform.openai.com 申請，ChatGPT 或 Codex 的訂閱不含這項。不想申請的話，可以改用免金鑰的本機模型。",
+    href: EMBEDDING_HREF,
+  },
+  no_embedding_model: {
+    title: "還差一步：下載本機語意模型",
+    body: "不需要金鑰，約 357 MB。下載完筆記就會自動接起來。也可以改用 OpenAI。",
+    href: EMBEDDING_HREF,
   },
 };
 
@@ -36,9 +45,9 @@ export function SetupBanner() {
           const codes: string[] = Array.isArray(data.reasons)
             ? data.reasons.map((r: { code: string }) => r.code)
             : [];
-          // AI 引擎優先：沒有它連分析都不會跑，金鑰的事等引擎設好再說
+          // AI 引擎優先：沒有它連分析都不會跑，語意引擎的事等它設好再說
           setMissingCode(
-            ["no_ai_backend", "no_embedding_key"].find((c) => codes.includes(c)) ?? null,
+            ["no_ai_backend", "no_embedding_key", "no_embedding_model"].find((c) => codes.includes(c)) ?? null,
           );
         }
       } catch {
@@ -58,7 +67,7 @@ export function SetupBanner() {
       className="paper px-4 py-3 flex items-center gap-3"
       style={{ background: "var(--ap-warning-bg)", borderColor: "var(--sj-warning-line)" }}
     >
-      <Icon name="key" className="shrink-0" size={16} style={{ color: "var(--ap-warning)" }} />
+      <Icon name={missingCode === "no_embedding_model" ? "download" : "key"} className="shrink-0" size={16} style={{ color: "var(--ap-warning)" }} />
       <div className="flex-1 min-w-0">
         <p className="text-base font-semibold" style={{ color: "var(--ap-text)" }}>
           {copy.title}
@@ -67,7 +76,7 @@ export function SetupBanner() {
           {copy.body}
         </p>
       </div>
-      <Link href="/settings" className="btn btn-ink shrink-0">
+      <Link href={copy.href} className="btn btn-ink shrink-0">
         <Icon name="settings" size={16} />
         去設定
       </Link>

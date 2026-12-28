@@ -9,7 +9,7 @@ Stage 1 (per-note, Claude):
   → Result: note.status = "ready"
 
 Stage 2 (cross-note, OpenAI + Claude connector):
-  5. Embedding   — OpenAI generates 1536-dim vector
+  5. Embedding   — OpenAI 或本機模型產生語意向量
   6. Connection  — 2-phase semantic connection detection
   7. Clustering  — assign to nearest topic cluster
   8. Threshold   — check if cluster is article-ready → auto-generate draft
@@ -86,13 +86,14 @@ async def process_relink(note_id: str) -> dict:
     from app.db.session import AsyncSessionLocal
     from app.models.note import Note
     from app.services.ai.connector import LINKING_VERSION, detect_connections
+    from app.services.ai.embedding_switch import engine_gate
     from app.services.token_tracker import token_tracker
     from sqlalchemy import select
 
     nid = str(note_id)
     lk = await _note_lock(nid)
     try:
-        async with lk:
+        async with lk, engine_gate.shared():
             async with AsyncSessionLocal() as db:
                 note = (await db.execute(select(Note).where(Note.id == nid))).scalar_one_or_none()
                 if not note or note.status != "ready" or note.embedding is None:
@@ -324,6 +325,13 @@ async def _process_upload_stage1(note_id: str, content: bytes | None, filename: 
 # ═══════════════════════════════════════════════════
 
 async def _process_stage2(note_id: str):
+    """整個 Stage 2 期間語意引擎不能換（向量維度會對不上），所以外面包一層共享閘門。"""
+    from app.services.ai.embedding_switch import engine_gate
+    async with engine_gate.shared():
+        await _process_stage2_inner(note_id)
+
+
+async def _process_stage2_inner(note_id: str):
     """Embedding → Connection Detection → Clustering → Threshold → Draft
     每個步驟用獨立的 db session，減少 SQLite 鎖定時間。"""
     import asyncio
@@ -340,7 +348,7 @@ async def _process_stage2(note_id: str):
             return
 
     try:
-        # Step 5: OpenAI embedding（獨立 session）
+        # Step 5: 語意向量（獨立 session）
         await _notify({"type": "note_status_changed", "note_id": str(note_id), "status": "linking_pending", "step": "embedding", "step_label": "生成語意向量中"})
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Note).where(Note.id == note_id))
@@ -484,13 +492,8 @@ async def _run_embedding(db, note):
 
     # 用 AI 分析結果增強 embedding：標題+摘要+原文
     # 讓語意向量更精準地反映筆記的核心概念
-    parts = []
-    if note.title:
-        parts.append(note.title)
-    if note.summary:
-        parts.append(note.summary)
-    parts.append(note.processed_text or note.raw_content)
-    enriched_text = "\n".join(parts)
+    from app.services.ai.embedding_switch import embedding_text
+    enriched_text = embedding_text(note.title, note.summary, note.processed_text, note.raw_content)
 
     embedding = await generate_embedding(enriched_text)
     if embedding:

@@ -1,4 +1,5 @@
 from app.models.note import Note
+from app.models.note_vector import NoteVector
 from app.models.note_trigram import NoteTrigramKey, NoteTrigram
 from app.models.attachment import Attachment
 from app.models.integration import Integration

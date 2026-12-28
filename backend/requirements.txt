@@ -15,6 +15,9 @@ starlette>=0.49.1
 sqlalchemy[asyncio]==2.0.35
 aiosqlite>=0.20
 sqlite-vec>=0.1.6
+# 本機語意模型（gte-multilingual-base）推論。釘 1.23.2：之後的 arm64 wheel 要 macOS 14
+onnxruntime==1.23.2
+tokenizers>=0.20
 numpy>=1.26          # 質心計算與 sqlite-vec 載入失敗時的距離 fallback
 
 # File ingestion

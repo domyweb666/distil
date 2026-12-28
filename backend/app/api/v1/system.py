@@ -59,16 +59,23 @@ async def system_status():
         })
     # 沒填金鑰與填了但失效要分開報：前者要使用者去設定頁補（引導卡負責），
     # 後者才是「按恢復鍵可能救得回來」的暫時狀態。混成一碼的話引導卡認不出來。
-    if not settings.openai_api_key:
+    from app.services.ai import local_embedder
+    if settings.embedding_provider == "local" and not local_embedder.is_installed():
+        reasons.append({
+            "code": "no_embedding_model",
+            "message": "本機語意模型還沒下載：筆記連結、主題叢集、草稿生成與語意搜尋都不會運作",
+            "recoverable": False,
+        })
+    elif settings.embedding_provider == "openai" and not settings.openai_api_key:
         reasons.append({
             "code": "no_embedding_key",
-            "message": "尚未設定 OpenAI API key：筆記連結、主題叢集、草稿生成與語意搜尋都不會運作",
+            "message": "尚未設定 OpenAI API key：筆記連結、主題叢集、草稿生成與語意搜尋都不會運作（也可以到設定頁改用免金鑰的本機模型）",
             "recoverable": False,
         })
     elif embedder.embedding_service_paused():
         reasons.append({
             "code": "embedding_paused",
-            "message": f"筆記連結已暫停：{embedder.embedding_pause_reason() or 'OpenAI embedding 服務停用'}",
+            "message": f"筆記連結已暫停：{embedder.embedding_pause_reason() or '語意引擎停用'}",
             "recoverable": True,
         })
     if not ai_backend_available():

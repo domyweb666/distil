@@ -345,7 +345,7 @@ async def _generate_cross_domain_insight(seed_cluster_id: str) -> None:
         # 降級 1：放寬距離上限、允許無 SuperCluster 限制
         if not peers:
             logger.info(
-                "cross_domain_insight: no strict peers for %s, relaxing (no SC constraint, max→0.60)",
+                "cross_domain_insight: no strict peers for %s, relaxing (no SC constraint, 放寬距離上限)",
                 seed_cluster_id[:8],
             )
             peers = await find_cross_domain_peers(
@@ -354,7 +354,7 @@ async def _generate_cross_domain_insight(seed_cluster_id: str) -> None:
                 seed_cluster_id=seed_cluster_id,
                 exclude_supercluster_id=None,
                 distance_min=_settings.cross_domain_distance_min,
-                distance_max=max(_settings.cross_domain_distance_max, 0.60),
+                distance_max=_settings.cross_domain_distance_relaxed,
                 k=max(2, _settings.cross_domain_peer_k - 1),
                 require_article_draft=True,
             )
@@ -367,7 +367,7 @@ async def _generate_cross_domain_insight(seed_cluster_id: str) -> None:
                 seed_cluster_id=seed_cluster_id,
                 exclude_supercluster_id=None,
                 distance_min=_settings.cross_domain_distance_min,
-                distance_max=max(_settings.cross_domain_distance_max, 0.60),
+                distance_max=_settings.cross_domain_distance_relaxed,
                 k=max(2, _settings.cross_domain_peer_k - 1),
                 require_article_draft=False,
             )

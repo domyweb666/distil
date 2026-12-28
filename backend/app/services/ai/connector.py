@@ -46,6 +46,23 @@ def is_unverified_explanation(explanation: str | None) -> bool:
 
 # ── 純函式 ─────────────────────────────────────────────────
 
+# 本機分數 → OpenAI 刻度：兩邊各自「同樣比例的隨機配對會過關」的分數（2026-12-28 實測）
+_LOCAL_SCALE = (
+    (0.0, 0.0), (0.634, 0.35), (0.663, 0.40), (0.690, 0.45), (0.716, 0.50), (0.742, 0.55),
+    (0.768, 0.60), (0.796, 0.65), (0.825, 0.70), (0.967, 0.95), (1.0, 1.0),
+)
+
+
+def to_common_scale(similarity: float, provider: str) -> float:
+    if provider != "local":
+        return similarity
+    s = min(1.0, max(0.0, similarity))
+    for (x0, y0), (x1, y1) in zip(_LOCAL_SCALE, _LOCAL_SCALE[1:]):
+        if s <= x1:
+            return y0 + (y1 - y0) * (s - x0) / (x1 - x0)
+    return 1.0
+
+
 def pick_candidates(
     vector_hits: list[dict],
     keyword_hits: list[dict],
@@ -149,6 +166,11 @@ async def _recall_candidates(db: AsyncSession, note: Note, exclude_ids) -> list[
         threshold=settings.connection_similarity_threshold,
         top_k=over,
     )
+    # 連結強度跟關鍵字分數、Leiden 權重共用一個刻度（OpenAI 的），本機分數先換算回去
+    vector_hits = [
+        {**h, "similarity": to_common_scale(float(h.get("similarity", 0.0)), settings.embedding_provider)}
+        for h in vector_hits
+    ]
 
     keyword_hits: list[dict] = []
     if settings.connector_hybrid_keyword:

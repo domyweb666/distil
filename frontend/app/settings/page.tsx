@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import ImportPanel from "@/components/import/ImportPanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useCoach } from "@/components/coach/CoachProvider";
@@ -9,6 +10,7 @@ import { api } from "@/lib/api";
 import { ask } from "@/lib/confirm";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
 import { AutoGenerationCard, AUTO_GEN_ANCHOR } from "./AutoGeneration";
+import { EmbeddingEngineCard, EMBEDDING_ANCHOR, EMBEDDING_QUERY_KEY, useEmbeddingStatus } from "./EmbeddingEngine";
 
 /* ─── Design system ─────────────────────────────────────────── */
 // 色調三選一，預設跟系統（Windows 設定 → 個人化 → 色彩）；存在後端 config.json 的 ui_theme
@@ -381,6 +383,8 @@ function BackupCard() {
 /* ─── Main page ─────────────────────────────────────────────── */
 export default function SettingsPage() {
   const { startTour } = useCoach();
+  const qc = useQueryClient();
+  const { data: embedding, isLoading: embeddingLoading } = useEmbeddingStatus();
   /* Design prefs */
   const [theme, setTheme] = useState<Theme>("system");
   const [themeError, setThemeError] = useState("");
@@ -419,8 +423,10 @@ export default function SettingsPage() {
   const [fetchError, setFetchError] = useState("");
   const [saveError, setSaveError] = useState("");
 
-  /* OpenAI 金鑰是必填：沒存過、這次也沒輸入 → 提示欄位未完成 */
-  const openaiMissing = !settings?.openai_api_key_set && !openaiKey.trim();
+  /* 語意引擎用 OpenAI 時金鑰才是必填：沒存過、這次也沒輸入 → 提示欄位未完成。
+     引擎狀態還在讀就先不亮警示；讀不到時當成 OpenAI */
+  const openaiRequired = !embeddingLoading && embedding?.provider !== "local";
+  const openaiMissing = openaiRequired && !settings?.openai_api_key_set && !openaiKey.trim();
 
   /* 測試連線 */
   const [testing, setTesting] = useState(false);
@@ -555,6 +561,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(await parseErrorDetail(res));
       const updated: SettingsData = await res.json();
       setSettings(updated);
+      if (openaiKey.trim()) void qc.invalidateQueries({ queryKey: EMBEDDING_QUERY_KEY });
       setConnectionSimilarity(updated.connection_similarity_threshold ?? 0.6);
       setMaxConnectionsPerNote(updated.max_connections_per_note ?? 6);
       setSkipConnectorLlm(Boolean(updated.skip_connector_llm_verification));
@@ -617,6 +624,7 @@ export default function SettingsPage() {
     if (!saveRes.ok) throw new Error(await parseErrorDetail(saveRes));
     const updated = (await saveRes.json()) as SettingsData;
     setSettings(updated);
+    if (openaiKey.trim()) void qc.invalidateQueries({ queryKey: EMBEDDING_QUERY_KEY });
     setAnthropicKey("");
     setOpenaiKey("");
   };
@@ -1207,15 +1215,24 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* OpenAI key — 必填。embedding 只有 OpenAI 這條路，缺了它整條
-            Note → Cluster → Draft 資料流都不會動，不能再標成「選填」 */}
+        {/* 語意引擎：按了就生效，不進「儲存設定」的表單 */}
+        <div
+          id={EMBEDDING_ANCHOR}
+          className="mb-5"
+          style={{ scrollMarginTop: "calc(var(--shell-toolbar-h) + var(--sp-6))" }}
+        >
+          <EmbeddingEngineCard />
+        </div>
+
+        {/* OpenAI key：語意引擎用 OpenAI 時必填，缺了它整條 Note → Cluster → Draft
+            資料流都不會動；用本機模型時選填 */}
         <div
           className="paper rounded-2xl px-5 py-4"
           style={openaiMissing ? { borderColor: "var(--sj-warning-line)", background: "var(--ap-warning-bg)" } : undefined}
         >
           <div className="flex items-center justify-between mb-1">
             <label className="text-sm font-medium" style={{ color: "var(--ap-text)" }}>
-              OpenAI API Key（必填）
+              OpenAI API Key{embeddingLoading ? "" : openaiRequired ? "（必填）" : "（選填）"}
             </label>
             {settings?.openai_api_key_set && (
               <span className="flex items-center gap-1 text-sm" style={{ color: "var(--ap-accent-text)" }}>
@@ -1225,9 +1242,10 @@ export default function SettingsPage() {
             )}
           </div>
           <p className="text-sm mb-2" style={{ color: "var(--ap-text-2)" }}>
-            筆記之間的連結、長出主題、寫文章、用一句話找筆記，都要靠它。
-            這把金鑰要到 platform.openai.com 申請，跟 ChatGPT 或 Codex 的訂閱是兩回事——
-            訂閱不含這項功能，上面選了哪個 AI 引擎都一樣要填。
+            {embedding?.provider === "local"
+              ? "你現在用本機模型，不填也能用。要轉錄 podcast，或把語意引擎改成 OpenAI 時才需要。"
+              : "語意引擎用 OpenAI 時要填，轉錄 podcast 也會用到。"}
+            金鑰到 platform.openai.com 申請。ChatGPT 或 Codex 的訂閱不含這項功能，要另外申請。
           </p>
           {openaiMissing && (
             <p
@@ -1235,7 +1253,7 @@ export default function SettingsPage() {
               style={{ color: "var(--ap-warning)" }}
             >
               <Icon name="warning" className="shrink-0" filled style={{ fontSize: 14, marginTop: 1 }} />
-              <span>還沒填。筆記一樣會分析出標籤與摘要，但不會接起來，也長不出主題和文章。</span>
+              <span>還沒填。筆記一樣會分析出標籤與摘要，但不會接起來，也長不出主題和文章。不想申請金鑰，可以在上面改用本機模型。</span>
             </p>
           )}
           <PaperInput
@@ -1398,7 +1416,9 @@ export default function SettingsPage() {
               <div className="flex items-start justify-between gap-4 text-sm">
                 <span style={{ color: "var(--ap-text-2)" }}>找相近筆記</span>
                 <code className="tabular-nums text-sm px-1.5 py-0.5 rounded" style={{ background: "var(--ap-fill)", color: "var(--ap-text)" }}>
-                  {settings.embedding_model || "text-embedding-3-small"}
+                  {embedding
+                    ? embedding.provider === "local" ? "gte-multilingual-base" : "text-embedding-3-small"
+                    : settings.embedding_model || "text-embedding-3-small"}
                 </code>
               </div>
             </>

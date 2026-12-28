@@ -25,7 +25,7 @@ from app.services.ingestion.text_cleaner import dedup_key
 
 logger = logging.getLogger(__name__)
 
-SIM_FLOOR = 0.95          # cosine 相似度下限（實測 0.95 以上八成是機械性重複）
+SIM_FLOOR = 0.95          # OpenAI 刻度的相似度下限（實測 0.95 以上八成是機械性重複）；線上用 settings.dedup_similarity_floor
 LEN_RATIO_FLOOR = 0.5     # 短的至少要有長的一半長，防「一句話被包含在長文裡」誤判
 NEAREST_K = 5             # Stage 2 檢查最近的幾個鄰居（最近那個可能是改寫版，再看下一個）
 DUPLICATE_STATUS = "duplicate"
@@ -167,7 +167,8 @@ async def find_near_duplicate(db: AsyncSession, note) -> tuple[str, str, str | N
     只看 status='ready'：linking_pending 的是正在處理中的筆記，避免兩個 worker 互改。"""
     if note.embedding is None:
         return None
-    max_distance = 1.0 - SIM_FLOOR
+    from app.config import settings
+    max_distance = 1.0 - settings.dedup_similarity_floor
     rows = (await db.execute(text("""
         SELECT n2.id, n2.processed_text, n2.raw_content, n2.created_at,
                1.0 - vec_distance_cosine(n2.embedding, n1.embedding) AS sim

@@ -237,6 +237,9 @@ async def import_backup(file: UploadFile = File(...)):
             # 備份可能來自舊版：重跑 init_db 兜齊缺的欄位與索引（本身冪等）
             from app.db.session import init_db
             await init_db()
+            # 備份可能用另一個語意引擎：以灌回來的向量為準
+            from app.services.ai.embedding_switch import sync_provider_with_library
+            await sync_provider_with_library()
 
             logger.info("[backup] 匯入完成：notes=%s drafts=%s", counts["notes"], counts["drafts"])
             return {"ok": True, "notes": counts["notes"], "drafts": counts["drafts"]}

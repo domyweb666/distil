@@ -88,6 +88,35 @@ export type NoteStats = {
   openai_embedding_pause_reason?: string | null;
 };
 
+export type EmbeddingProvider = "openai" | "local";
+
+/** 語意引擎的狀態：目前用哪個、本機模型下載進度、換引擎的重算進度 */
+export type EmbeddingStatus = {
+  provider: EmbeddingProvider;
+  openai_key_set: boolean;
+  /** 庫裡已有向量的筆記數；0 = 切換立即生效 */
+  library_vectors: number;
+  local: {
+    model: string;
+    supported: boolean;
+    unsupported_reason: string | null;
+    installed: boolean;
+    download: {
+      state: "idle" | "downloading" | "done" | "error";
+      done_bytes: number;
+      total_bytes: number;
+      error: string | null;
+    };
+  };
+  switch: {
+    state: "idle" | "running" | "finalizing" | "error";
+    target: EmbeddingProvider | null;
+    done: number;
+    total: number;
+    error: string | null;
+  };
+};
+
 export const api = {
   notes: {
     stats: () => fetchAPI<NoteStats>("/api/v1/notes/stats"),
@@ -437,6 +466,16 @@ export const api = {
     /** 色調單欄更新：後端 payload 其他欄位都是「沒送就不動」，只送這一欄不會洗掉別的設定 */
     setTheme: (ui_theme: "system" | "light" | "dark") =>
       fetchAPI<{ ui_theme: string }>("/api/v1/settings", { method: "POST", body: JSON.stringify({ ui_theme }) }),
+  },
+  embedding: {
+    get: () => fetchAPI<EmbeddingStatus>("/api/v1/embedding"),
+    /** 開始或續傳下載本機模型 */
+    download: () => fetchAPI<EmbeddingStatus>("/api/v1/embedding/download", { method: "POST" }),
+    cancelDownload: () => fetchAPI<EmbeddingStatus>("/api/v1/embedding/download/cancel", { method: "POST" }),
+    /** 庫裡有向量時在背景重算，全部算好才換過去；失敗後再送同一個 target 會接續 */
+    switchTo: (target: EmbeddingProvider) =>
+      fetchAPI<EmbeddingStatus>("/api/v1/embedding/switch", { method: "POST", body: JSON.stringify({ target }) }),
+    cancelSwitch: () => fetchAPI<EmbeddingStatus>("/api/v1/embedding/switch/cancel", { method: "POST" }),
   },
   chat: {
     /** 問問的對話歷史（存後端 SQLite；桌面版 localStorage 跟埠走，不能當儲存處） */

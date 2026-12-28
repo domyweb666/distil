@@ -167,7 +167,67 @@ def get_paths():
     }
 
 
+# 啟動時依筆記庫定案的語意引擎。以記憶體為準：設定頁「讀整份 config → 改 → 寫回」
+# 若剛好跟切換撞在一起會蓋回舊值，而引擎判斷錯會把兩種維度的向量混進同一個庫。
+_active_embedding_provider: str | None = None
+
+
+def set_active_embedding_provider(provider: str | None) -> None:
+    global _active_embedding_provider
+    _active_embedding_provider = provider
+
+
+def _vector_setting(key: str, openai_default: float, local_default: float,
+                    lo: float, hi: float) -> float:
+    """相似度門檻：每個語意引擎的分數刻度不同，各存各的。
+
+    OpenAI 用原本的 key，本機用 key + "_local"——舊 config 幾乎都寫了 0.60 這類
+    OpenAI 刻度的值，共用同一個 key 會讓本機引擎把一半以上的隨機配對當成相關。"""
+    if settings.embedding_provider == "local":
+        return _float_setting(f"{key}_local", local_default, lo=lo, hi=hi)
+    return _float_setting(key, openai_default, lo=lo, hi=hi)
+
+
 class Settings:
+    @property
+    def embedding_provider(self) -> str:
+        """語意引擎："openai" | "local"。啟動時會依筆記庫現有向量校正並寫回 config
+        （embedding_switch.sync_provider_with_library）。沒寫過就看有沒有 OpenAI 金鑰。"""
+        if _active_embedding_provider:
+            return _active_embedding_provider
+        v = str(get_setting("embedding_provider", "") or "").strip().lower()
+        if v in ("openai", "local"):
+            return v
+        return "openai" if self.openai_api_key else "local"
+
+    def vector_key(self, key: str) -> str:
+        """目前引擎下，這個相似度門檻實際存在 config 的哪個 key。"""
+        return f"{key}_local" if self.embedding_provider == "local" else key
+
+    @property
+    def dedup_similarity_floor(self) -> float:
+        return _vector_setting("dedup_similarity_floor", 0.95, 0.93, 0.80, 1.0)
+
+    @property
+    def retrieval_similarity_threshold(self) -> float:
+        """問問：短問句找筆記的下限。"""
+        return _vector_setting("retrieval_similarity_threshold", 0.40, 0.55, 0.0, 1.0)
+
+    @property
+    def topic_retrieval_threshold(self) -> float:
+        """主題寫作：檢索句找筆記的下限。"""
+        return _vector_setting("topic_retrieval_threshold", 0.35, 0.55, 0.0, 1.0)
+
+    @property
+    def related_draft_max_distance(self) -> float:
+        return _vector_setting("related_draft_max_distance", 0.50, 0.28, 0.0, 1.0)
+
+    @property
+    def cross_domain_distance_relaxed(self) -> float:
+        """跨領域配對找不到 peer 時放寬到的距離上限。"""
+        return max(self.cross_domain_distance_max,
+                   _vector_setting("cross_domain_distance_relaxed", 0.60, 0.34, 0.0, 1.0))
+
     @property
     def anthropic_api_key(self) -> str:
         return get_setting("anthropic_api_key")
@@ -203,11 +263,13 @@ class Settings:
         """連結候選召回的向量相似度下限。預設 0.60（2026-11-08 從 0.65 降）：
         這類短筆記第 6 近鄰相似度中位數只有 0.664，門檻太高會讓 Haiku 驗證器沒候選可判，
         結果三成一的筆記一條驗證邊都沒有。誤連的把關交給 LLM 驗證，門檻只負責召回。"""
-        return _float_setting("connection_similarity_threshold", 0.60, lo=0.0, hi=1.0)
+        # 本機引擎：有 Haiku 驗證時放寬到 0.74 多撈候選，沒驗證就用等比例換算的 0.77
+        local = 0.77 if self.skip_connector_llm_verification else 0.74
+        return _vector_setting("connection_similarity_threshold", 0.60, local, 0.0, 1.0)
 
     @property
     def cluster_assignment_threshold(self) -> float:
-        return _float_setting("cluster_assignment_threshold", 0.65, lo=0.0, hi=1.0)
+        return _vector_setting("cluster_assignment_threshold", 0.65, 0.80, 0.0, 1.0)
 
     @property
     def supercluster_similarity_threshold(self) -> float:
@@ -216,7 +278,7 @@ class Settings:
         預設 0.55（刻意比 cluster_assignment_threshold 的 0.65 鬆一點：領域聚合
         允許比筆記入叢更寬）。太高會讓不像任何既有領域的 cluster 留 unassigned
         （supercluster_id=NULL），等累積到能成群再合成。"""
-        return _float_setting("supercluster_similarity_threshold", 0.55, lo=0.30, hi=0.95)
+        return _vector_setting("supercluster_similarity_threshold", 0.55, 0.74, 0.30, 0.95)
 
     @property
     def max_connections_per_note(self) -> int:
@@ -500,12 +562,12 @@ class Settings:
     @property
     def cross_domain_distance_min(self) -> float:
         """peer 叢集與 seed centroid 的 cosine 距離下限。太近（同主題重複）就跟 article 重疊。"""
-        return _float_setting("cross_domain_distance_min", 0.30, lo=0.0, hi=0.95)
+        return _vector_setting("cross_domain_distance_min", 0.30, 0.175, 0.0, 0.95)
 
     @property
     def cross_domain_distance_max(self) -> float:
         """peer 叢集與 seed centroid 的 cosine 距離上限。太遠（完全無關）拼不出連結。"""
-        return _float_setting("cross_domain_distance_max", 0.55, lo=0.05, hi=1.0)
+        return _vector_setting("cross_domain_distance_max", 0.55, 0.31, 0.05, 1.0)
 
     @property
     def cross_domain_peer_k(self) -> int:

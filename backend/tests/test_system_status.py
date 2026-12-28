@@ -84,7 +84,7 @@ def test_status_warns_when_openai_key_missing(monkeypatch):
     from app.services.ai import embedder
 
     monkeypatch.setattr(system_api, "_queue_counts", _fake_counts)
-    monkeypatch.setattr("app.config.load_config", lambda: {})
+    monkeypatch.setattr("app.config.load_config", lambda: {"embedding_provider": "openai"})
     monkeypatch.setattr("app.config.ai_backend_available", lambda: True)
     analysis_circuit.reset()
     embedder.reset()

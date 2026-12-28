@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.db.session import init_db
-from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles, system, leiden, topic_writing, backup, books
+from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles, system, leiden, topic_writing, backup, books, embedding
 
 # 讓 app 所有模組的 log 都能顯示在 uvicorn 的 console
 logging.basicConfig(
@@ -44,12 +44,16 @@ logging.getLogger("anthropic").setLevel(logging.WARNING)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    # 語意引擎以筆記庫現有向量為準；要在 worker 起跑前定案，免得寫進不同維度的向量
+    from app.services.ai import embedding_switch
+    await embedding_switch.sync_provider_with_library()
     # 啟動背景佇列：重置卡住的筆記並開始處理 pending 佇列
     from app.workers.queue_manager import start as start_queue
     await start_queue()
     # trigram 側表對齊 notes：背景跑，不擋啟動；跑完前關鍵字查詢走舊的逐列計算
     from app.services.note_trigram_index import start_background_sync
     start_background_sync()
+    await embedding_switch.resume_pending()
     yield
 
 
@@ -107,6 +111,7 @@ app.include_router(system.router,                 prefix="/api/v1/system",      
 app.include_router(leiden.router,                 prefix="/api/v1/leiden",         tags=["leiden"])
 app.include_router(topic_writing.router,          prefix="/api/v1/topic-writing",  tags=["topic-writing"])
 app.include_router(backup.router,                 prefix="/api/v1/backup",         tags=["backup"])
+app.include_router(embedding.router,              prefix="/api/v1/embedding",      tags=["embedding"])
 app.include_router(books.router,                  prefix="/api/v1/books",          tags=["books"])
 
 

@@ -7,7 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.note import Note
+from app.config import settings
 from app.services.ai.embedder import generate_embedding
+from app.services.ai.embedding_switch import engine_gate
 from app.services.vector_search import find_similar_notes
 
 logger = logging.getLogger(__name__)
@@ -31,19 +33,20 @@ async def retrieve_context(
     ranked_notes: list[dict] = []
 
     # Phase 1: Vector search (semantic)
-    query_embedding = await generate_embedding(query)
-    if query_embedding:
-        similar = await find_similar_notes(
-            db,
-            embedding=query_embedding,
-            exclude_id="00000000-0000-0000-0000-000000000000",
-            threshold=0.40,
-            top_k=max_notes,
-        )
-        for s in similar:
-            if s["id"] not in seen_ids:
-                seen_ids.add(s["id"])
-                ranked_notes.append(s)
+    async with engine_gate.shared():
+        query_embedding = await generate_embedding(query)
+        if query_embedding:
+            similar = await find_similar_notes(
+                db,
+                embedding=query_embedding,
+                exclude_id="00000000-0000-0000-0000-000000000000",
+                threshold=settings.retrieval_similarity_threshold,
+                top_k=max_notes,
+            )
+            for s in similar:
+                if s["id"] not in seen_ids:
+                    seen_ids.add(s["id"])
+                    ranked_notes.append(s)
 
     # Phase 2: Keyword search (ILIKE)
     keyword_result = await db.execute(

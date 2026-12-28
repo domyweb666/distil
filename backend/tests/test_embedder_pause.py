@@ -14,7 +14,7 @@ from app.services.ai import embedder
 
 
 def test_missing_key_pauses_but_is_not_an_error_pause(monkeypatch):
-    monkeypatch.setattr("app.config.load_config", lambda: {})
+    monkeypatch.setattr("app.config.load_config", lambda: {"embedding_provider": "openai"})
     embedder.reset()
 
     assert embedder.embedding_service_paused()

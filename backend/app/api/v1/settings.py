@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.config import load_config, save_config, settings
+from app.services.ai.embedder import MODEL_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +149,7 @@ async def get_settings():
         connector_model=settings.connector_model,
         draft_model=settings.draft_model,
         chat_model=settings.chat_model,
-        embedding_model="text-embedding-3-small",
+        embedding_model=MODEL_LABELS[settings.embedding_provider],
         ai_mode=cfg.get("ai_mode", "claude_code"),
         codex_model=settings.codex_model,
         codex_model_low=settings.codex_model_low,
@@ -194,9 +195,9 @@ async def update_settings(payload: SettingsPayload):
     if payload.min_cluster_notes_for_draft is not None:
         cfg["min_cluster_notes_for_draft"] = max(1, min(500, int(payload.min_cluster_notes_for_draft)))
     if payload.connection_similarity_threshold is not None:
-        cfg["connection_similarity_threshold"] = max(0.35, min(0.98, float(payload.connection_similarity_threshold)))
+        cfg[settings.vector_key("connection_similarity_threshold")] = max(0.35, min(0.98, float(payload.connection_similarity_threshold)))
     if payload.cluster_assignment_threshold is not None:
-        cfg["cluster_assignment_threshold"] = max(0.35, min(0.98, float(payload.cluster_assignment_threshold)))
+        cfg[settings.vector_key("cluster_assignment_threshold")] = max(0.35, min(0.98, float(payload.cluster_assignment_threshold)))
     if payload.max_connections_per_note is not None:
         cfg["max_connections_per_note"] = max(1, min(20, int(payload.max_connections_per_note)))
     if payload.skip_connector_llm_verification is not None:
@@ -319,7 +320,7 @@ async def update_settings(payload: SettingsPayload):
         connector_model=settings.connector_model,
         draft_model=settings.draft_model,
         chat_model=settings.chat_model,
-        embedding_model="text-embedding-3-small",
+        embedding_model=MODEL_LABELS[settings.embedding_provider],
         ai_mode=cfg.get("ai_mode", "claude_code"),
         codex_model=settings.codex_model,
         codex_model_low=settings.codex_model_low,

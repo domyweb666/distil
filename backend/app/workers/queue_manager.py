@@ -494,7 +494,7 @@ async def _linking_worker(worker_id: int):
             from app.services.ai import embedder
             if embedder.embedding_service_paused():
                 logger.warning(
-                    "Linking worker %d: OpenAI embedding 已暫停（%s），稍後再試",
+                    "Linking worker %d: 語意向量已暫停（%s），稍後再試",
                     worker_id,
                     embedder.embedding_pause_reason() or "原因不明",
                 )

@@ -16,7 +16,7 @@ collect_all 的對象都是有原生 DLL 或資料檔、PyInstaller 靜態分析
 """
 import os
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs, collect_submodules
 
 datas, binaries, hiddenimports = [], [], []
 for pkg in ("sqlite_vec", "igraph", "leidenalg", "zhconv", "claude_agent_sdk"):
@@ -26,7 +26,12 @@ for pkg in ("sqlite_vec", "igraph", "leidenalg", "zhconv", "claude_agent_sdk"):
     hiddenimports += h
 
 hiddenimports += collect_submodules("uvicorn")
-hiddenimports += ["aiosqlite"]
+hiddenimports += ["aiosqlite", "tokenizers"]
+
+# 本機語意模型：只要推論核心。collect_all 會把 onnxruntime.tools / quantization /
+# transformers 一起拖進來（多約 20 MB，還會去找沒裝的 onnx、torch）
+binaries += collect_dynamic_libs("onnxruntime")
+hiddenimports += ["onnxruntime", "onnxruntime.capi.onnxruntime_pybind11_state"]
 
 _here = os.path.dirname(os.path.abspath(SPECPATH)) if os.path.isfile(SPECPATH) else SPECPATH
 _backend = os.path.abspath(os.path.join(_here))
@@ -46,7 +51,8 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "pytest"],
+    excludes=["tkinter", "pytest", "onnxruntime.tools", "onnxruntime.quantization",
+              "onnxruntime.transformers", "sympy", "torch", "onnx"],
     noarchive=False,
 )
 

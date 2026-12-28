@@ -190,6 +190,12 @@ async def _expand_search_queries(topic: str, source_text: str, token_stats: dict
 
 
 async def _retrieve_notes(db: AsyncSession, queries: list[str]) -> list[dict]:
+    from app.services.ai.embedding_switch import engine_gate
+    async with engine_gate.shared():      # 算查詢向量到查完之間，語意引擎不能換
+        return await _retrieve_notes_inner(db, queries)
+
+
+async def _retrieve_notes_inner(db: AsyncSession, queries: list[str]) -> list[dict]:
     scores: dict[str, float] = defaultdict(float)
     hits: dict[str, int] = defaultdict(int)
 
@@ -202,7 +208,7 @@ async def _retrieve_notes(db: AsyncSession, queries: list[str]) -> list[dict]:
             similar = await find_similar_notes(
                 db,
                 embedding=embedding,
-                threshold=0.35,
+                threshold=settings.topic_retrieval_threshold,
                 top_k=10,
             )
             for item in similar:

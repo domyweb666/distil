@@ -40,7 +40,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.services.dedup import SIM_FLOOR, build_merge_plan, classify_pair  # noqa: E402
 from app.services.ingestion.text_cleaner import dedup_key  # noqa: E402
 
-DIM = 1536
 K = 15
 
 
@@ -60,9 +59,10 @@ def _load(db_path: Path):
     titles = {r[0]: (r[1] or "") for r in rows}
     texts = {r[0]: (r[2] or r[3] or "") for r in rows}
     created = {r[0]: r[4] for r in rows}
-    emb = np.empty((len(rows), DIM), dtype=np.float32)
+    dim = len(rows[0][5]) // 4 if rows else 0      # 維度跟著筆記庫的語意引擎走
+    emb = np.empty((len(rows), dim), dtype=np.float32)
     for i, r in enumerate(rows):
-        emb[i] = np.frombuffer(r[5], dtype=np.float32, count=DIM)
+        emb[i] = np.frombuffer(r[5], dtype=np.float32, count=dim)
     emb /= np.linalg.norm(emb, axis=1, keepdims=True) + 1e-9
     return ids, titles, texts, created, emb
 
