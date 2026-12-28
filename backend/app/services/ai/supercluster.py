@@ -59,7 +59,9 @@ async def rebuild_all_superclusters() -> None:
     logger.info("rebuild_all_superclusters: ENTER")
 
     try:
-        await _rebuild_impl()
+        from app.services.ai.embedding_switch import engine_gate
+        async with engine_gate.shared():      # 讀中心 → 算 → 寫回之間，語意引擎不能換
+            await _rebuild_impl()
         logger.info(
             "rebuild_all_superclusters: DONE created=%d total=%d done=%d",
             _rebuild_status["created"], _rebuild_status["total"], _rebuild_status["done"],
@@ -299,6 +301,13 @@ _BOOTSTRAP_THRESHOLD = 20
 
 
 async def assign_to_supercluster(cluster_id: str) -> bool:
+    """拿閘門再做：讀中心到寫回之間換引擎，會把舊維度寫進新庫。"""
+    from app.services.ai.embedding_switch import engine_gate
+    async with engine_gate.shared(brief=True):
+        return await _assign_to_supercluster(cluster_id)
+
+
+async def _assign_to_supercluster(cluster_id: str) -> bool:
     """Incrementally assign ONE cluster to the best-matching supercluster.
 
     - If already assigned → skip (return False).

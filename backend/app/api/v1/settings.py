@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from app.config import load_config, save_config, settings
+from app.config import config_lock, load_config, save_config, settings
 from app.services.ai.embedder import MODEL_LABELS
 
 logger = logging.getLogger(__name__)
@@ -167,10 +167,8 @@ async def get_settings():
     )
 
 
-@router.post("", response_model=SettingsResponse)
-async def update_settings(payload: SettingsPayload):
-    cfg = load_config()
-
+def _apply_payload(cfg: dict, payload: SettingsPayload) -> None:
+    """把這次送來的欄位寫進 cfg；不合法就丟 HTTPException，整份不存。"""
     if payload.anthropic_api_key:
         cfg["anthropic_api_key"] = payload.anthropic_api_key
     if payload.openai_api_key:
@@ -286,8 +284,18 @@ async def update_settings(payload: SettingsPayload):
             raise HTTPException(status_code=400, detail="coach_seen 只能是引導代號的清單")
         cfg["coach_seen"] = list(dict.fromkeys(payload.coach_seen))
 
+
+@router.post("", response_model=SettingsResponse)
+async def update_settings(payload: SettingsPayload):
+    def write() -> dict:
+        with config_lock:
+            cfg = load_config()
+            _apply_payload(cfg, payload)
+            save_config(cfg)
+            return cfg
+
     # 避免同步寫檔阻塞事件迴圈，導致其他請求與此回應一起卡住
-    await asyncio.to_thread(save_config, cfg)
+    cfg = await asyncio.to_thread(write)
 
     # 重置 OpenAI client（讓新 key 生效）
     if payload.openai_api_key:

@@ -33,7 +33,7 @@ async def retrieve_context(
     ranked_notes: list[dict] = []
 
     # Phase 1: Vector search (semantic)
-    async with engine_gate.shared():
+    async with engine_gate.shared(brief=True):
         query_embedding = await generate_embedding(query)
         if query_embedding:
             similar = await find_similar_notes(

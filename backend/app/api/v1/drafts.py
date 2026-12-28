@@ -450,11 +450,11 @@ async def set_auto_generation(body: AutoGenIn):
     關＝完全不自動生成。兩種情況都一併關掉舊質心自動路徑（legacy_draft_auto_trigger），
     避免新舊兩套並跑。手動「生成新草稿」按鈕不受此開關影響。
     """
-    from app.config import load_config, save_config, ai_backend_available
-    cfg = load_config()
-    cfg["auto_article_generation"] = bool(body.enabled)
-    cfg["legacy_draft_auto_trigger"] = False  # 退休舊質心自動路徑（不影響手動 API）
-    save_config(cfg)
+    from app.config import update_config, ai_backend_available
+    update_config(
+        auto_article_generation=bool(body.enabled),
+        legacy_draft_auto_trigger=False,  # 退休舊質心自動路徑（不影響手動 API）
+    )
     logger.info("自動生成文章開關 = %s（舊質心自動路徑一併關閉）", bool(body.enabled))
 
     # 開啟時立刻觸發一輪，不用等背景 worker 睡滿 3 分鐘（原本迴圈是先 sleep 再跑）

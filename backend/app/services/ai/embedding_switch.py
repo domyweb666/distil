@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-import threading
 from collections import defaultdict
 from contextlib import asynccontextmanager
 
@@ -29,50 +28,70 @@ _IDLE_WAIT = 15.0
 
 _task: asyncio.Task | None = None
 _state: dict = {"state": "idle", "target": None, "done": 0, "total": 0, "error": None}
-_config_lock = threading.Lock()
+_op_lock = asyncio.Lock()      # 開始、停止、整庫還原一次只能有一個
 
 
 # ── 共享／獨佔閘門 ────────────────────────────────────────
 # 「算向量 → 查詢 → 寫回」這段期間引擎不能換，否則會拿新維度去比舊維度。
-# 一般工作拿 shared，換引擎的最後一步拿 exclusive。
+# 一般工作拿 shared，換引擎的最後一步與整庫還原拿 exclusive。
+# exclusive 分兩段等：先等長工作（Stage 2、連結重驗，裡面有 LLM 呼叫，可能很久），
+# 這段只擋新的長工作，短查詢（brief：問問、主題寫作的檢索）照常；長工作清空後才全擋，
+# 等手上的短查詢結束——全擋之後不會有新的進來，所以不會被一直插隊。
 
 class _Gate:
     def __init__(self) -> None:
-        self._cond: asyncio.Condition | None = None
-        self._active = 0
-        self._closing = False
+        self._long = 0
+        self._brief = 0
+        self._closing = False      # 有人在等或持有 exclusive：擋新的長工作
+        self._sealed = False       # 長工作已清空：連短查詢也擋
+        self._waiters: list[asyncio.Future] = []
 
-    def _c(self) -> asyncio.Condition:
-        if self._cond is None:
-            self._cond = asyncio.Condition()
-        return self._cond
+    @property
+    def busy(self) -> bool:
+        """現在拿 exclusive 會不會等很久。"""
+        return self._closing or self._long > 0
+
+    async def _until(self, ok) -> None:
+        while not ok():
+            fut = asyncio.get_running_loop().create_future()
+            self._waiters.append(fut)
+            await fut
+
+    def _wake(self) -> None:
+        waiters, self._waiters = self._waiters, []
+        for fut in waiters:
+            if not fut.done():
+                fut.set_result(None)
 
     @asynccontextmanager
-    async def shared(self):
-        # 沒有人要換引擎時不碰 Condition，平常等於零成本
-        if self._closing:
-            async with self._c():
-                await self._c().wait_for(lambda: not self._closing)
-        self._active += 1
+    async def shared(self, brief: bool = False):
+        if brief:
+            await self._until(lambda: not self._sealed)
+            self._brief += 1
+        else:
+            await self._until(lambda: not self._closing)
+            self._long += 1
         try:
             yield
         finally:
-            self._active -= 1
-            if self._closing:
-                async with self._c():
-                    self._c().notify_all()
+            if brief:
+                self._brief -= 1
+            else:
+                self._long -= 1
+            self._wake()
 
     @asynccontextmanager
     async def exclusive(self):
+        await self._until(lambda: not self._closing)
         self._closing = True
         try:
-            async with self._c():
-                await self._c().wait_for(lambda: self._active == 0)
+            await self._until(lambda: self._long == 0)
+            self._sealed = True
+            await self._until(lambda: self._brief == 0)
             yield
         finally:
-            self._closing = False
-            async with self._c():
-                self._c().notify_all()
+            self._closing = self._sealed = False
+            self._wake()
 
 
 engine_gate = _Gate()
@@ -80,18 +99,13 @@ engine_gate = _Gate()
 
 # ── 設定 ────────────────────────────────────────────────
 
-def _update_config(**changes) -> None:
-    from app import config
-    with _config_lock:
-        cfg = config.load_config()
-        for k, v in changes.items():
-            if v is None:
-                cfg.pop(k, None)
-            else:
-                cfg[k] = v
-        config.save_config(cfg)
-        if "embedding_provider" in changes:
-            config.set_active_embedding_provider(changes["embedding_provider"])
+async def _persist(**changes) -> None:
+    """寫 config，失敗只記 log：引擎以記憶體為準，重啟時會依筆記庫的向量維度校正。"""
+    from app.config import update_config
+    try:
+        await asyncio.to_thread(update_config, **changes)
+    except Exception:
+        logger.exception("語意引擎設定寫入失敗（目前執行不受影響）")
 
 
 async def sync_provider_with_library() -> str:
@@ -131,7 +145,7 @@ async def sync_provider_with_library() -> str:
     from app.config import set_active_embedding_provider
     set_active_embedding_provider(provider)
     if get_setting("embedding_provider", "") != provider:
-        await asyncio.to_thread(_update_config, embedding_provider=provider)
+        await _persist(embedding_provider=provider)
         logger.info("語意引擎：%s", provider)
     return provider
 
@@ -170,7 +184,8 @@ async def _plan(target: str) -> tuple[list[tuple[str, str, str]], dict[str, str]
             "SELECT id, title, summary, processed_text, raw_content FROM notes WHERE embedding IS NOT NULL"
         ))).all()
         have = dict((await db.execute(text(
-            "SELECT note_id, text_hash FROM note_vectors WHERE provider = :p"), {"p": target})).all())
+            "SELECT note_id, text_hash FROM note_vectors WHERE provider = :p AND length(embedding) = :size"
+        ), {"p": target, "size": embedder.DIMS[target] * 4})).all())
 
     def build():
         todo, hashes = [], {}
@@ -199,19 +214,30 @@ async def _wait_while_paused() -> None:
         await asyncio.sleep(2)
 
 
-async def _swap(target: str, hashes: dict[str, str]) -> None:
-    """單一交易：舊向量存底 → 換上新向量 → 重算叢集與領域中心。呼叫端要先拿 exclusive。"""
-    from app.config import settings
+async def _swap(target: str, hashes: dict[str, str], skipped=frozenset()) -> None:
+    """單一交易：舊向量存底 → 換上新向量 → 重算叢集與領域中心。呼叫端要先拿 exclusive。
+
+    skipped：連續算失敗、允許沒有新向量的筆記。除此之外缺任何一則就放棄，不動庫。"""
+    from app.config import set_active_embedding_provider, settings
     from app.db.session import AsyncSessionLocal
     old = settings.embedding_provider
     async with AsyncSessionLocal() as db:
-        await db.execute(text("DELETE FROM note_vectors WHERE provider = :o "
-                              "OR note_id NOT IN (SELECT id FROM notes)"), {"o": old})
+        staged = (await db.execute(text(
+            "SELECT note_id, text_hash, length(embedding) FROM note_vectors WHERE provider = :t"), {"t": target})).all()
+        good = {n for n, h, size in staged if hashes.get(n) == h and size == embedder.DIMS[target] * 4}
+        missing = hashes.keys() - good - set(skipped)
+        if missing:
+            raise RuntimeError(f"有 {len(missing)} 則筆記的新向量不見了，維持原本的引擎")
+        # 指紋對不上的是改稿前的舊存底，不能換上去
+        stale = [{"t": target, "n": n} for n, _h, _s in staged if n not in good]
+        if stale:
+            await db.execute(text("DELETE FROM note_vectors WHERE provider = :t AND note_id = :n"), stale)
+        await db.execute(text("DELETE FROM note_vectors WHERE note_id NOT IN (SELECT id FROM notes)"))
         if hashes:
             await db.execute(text(
-                "INSERT INTO note_vectors (note_id, provider, text_hash, embedding) "
-                "SELECT id, :o, :h, embedding FROM notes WHERE id = :n AND embedding IS NOT NULL"
-            ), [{"o": old, "h": h, "n": n} for n, h in hashes.items()])
+                "INSERT OR REPLACE INTO note_vectors (note_id, provider, text_hash, embedding) "
+                "SELECT id, :o, :h, embedding FROM notes WHERE id = :n AND length(embedding) = :size"
+            ), [{"o": old, "h": h, "n": n, "size": embedder.DIMS[old] * 4} for n, h in hashes.items()])
         # 沒算到的（連續失敗被跳過）會變 NULL，linking worker 本來就會撿來補
         await db.execute(text(
             "UPDATE notes SET embedding = (SELECT v.embedding FROM note_vectors v "
@@ -227,6 +253,7 @@ async def _swap(target: str, hashes: dict[str, str]) -> None:
             "SELECT supercluster_id, centroid FROM topic_clusters "
             "WHERE supercluster_id IS NOT NULL AND centroid IS NOT NULL")
         await db.commit()
+        set_active_embedding_provider(target)      # 庫已經換了，記憶體要立刻跟上，不能等 config 寫成功
     logger.info("語意引擎切換完成：%s → %s（%d 則筆記、%d 個叢集中心）", old, target, len(hashes), clusters)
 
 
@@ -257,17 +284,19 @@ async def _run(target: str) -> None:
             todo = [t for t in todo if failures[t[0]] < _MAX_NOTE_FAILURES]
             _state.update(state="running", total=len(hashes), done=len(hashes) - len(todo))
             if not todo:
-                _state["state"] = "finalizing"
-                async with engine_gate.exclusive():
+                async with engine_gate.exclusive():      # 等長工作結束，這段還可以停止
+                    if settings.embedding_provider == target:
+                        continue
+                    _state["state"] = "finalizing"
                     # 等閘門的空檔可能又有筆記寫入，清空後再確認一次
                     todo, hashes = await _plan(target)
                     if any(failures[t[0]] < _MAX_NOTE_FAILURES for t in todo) or settings.processing_paused:
+                        _state["state"] = "running"
                         continue
                     if hashes and len(todo) == len(hashes):
                         raise RuntimeError("沒有任何筆記算成功，維持原本的引擎")
-                    await _swap(target, hashes)
-                    await asyncio.to_thread(
-                        _update_config, embedding_provider=target, embedding_switch_target=None)
+                    await _swap(target, hashes, skipped={t[0] for t in todo})
+                    await _persist(embedding_provider=target, embedding_switch_target=None)
                 embedder.reset()
                 break
             size = _CHUNK[target]
@@ -282,6 +311,7 @@ async def _run(target: str) -> None:
                     idle = 0
                 if len(ok) == len(chunk):
                     continue
+                progressed = bool(ok)
                 if embedder.provider_paused(target):
                     if embedder.provider_hard_paused(target):      # 金鑰失效、模型被刪：等也沒用
                         raise RuntimeError(embedder.provider_pause_reason(target))
@@ -290,13 +320,14 @@ async def _run(target: str) -> None:
                     for (n, _t, _h), v in zip(chunk, vecs):
                         if not v:
                             failures[n] += 1
-                if not ok and not any(failures[n] for n, _t, _h in chunk):
+                    progressed = True
+                if not progressed:      # 沒算成、也判斷不出是哪則的問題＝引擎暫時不能用
                     idle += 1
                     if idle >= _MAX_IDLE_ROUNDS:
                         raise RuntimeError(embedder.provider_pause_reason(target) or "連續失敗，請稍後再接續")
                     await asyncio.sleep(_IDLE_WAIT)
         _state.update(state="idle", target=None, error=None)
-        await asyncio.to_thread(_update_config, embedding_switch_target=None)
+        await _persist(embedding_switch_target=None)
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -306,8 +337,18 @@ async def _run(target: str) -> None:
 
 async def start(target: str) -> None:
     """開始或接續切換。條件不符丟 ValueError（訊息給使用者看）。"""
+    async with _op_lock:
+        await _start(target)
+
+
+def _launch(target: str) -> None:
     global _task
-    from app.config import settings
+    _state.update(state="running", target=target, done=0, total=0, error=None)
+    _task = asyncio.create_task(_run(target), name="embedding-switch")
+
+
+async def _start(target: str) -> None:
+    from app.config import set_active_embedding_provider, settings, update_config
     if target not in embedder.DIMS:
         raise ValueError("沒有這個語意引擎")
     running = _task is not None and not _task.done()
@@ -316,7 +357,7 @@ async def start(target: str) -> None:
             return
         raise ValueError("正在切換語意引擎，請先停止")
     if target == settings.embedding_provider:
-        await cancel()
+        await _cancel()
         return
     from app.services.ai import local_embedder
     if target == "local":
@@ -324,37 +365,66 @@ async def start(target: str) -> None:
         if reason:
             raise ValueError(reason)
 
-    if await library_vector_count() == 0:
+    empty = await library_vector_count() == 0
+    if empty and not engine_gate.busy:      # 有長工作在跑就走背景，免得這個請求卡住又停不下來
         async with engine_gate.exclusive():
-            if await library_vector_count() == 0:
-                await asyncio.to_thread(
-                    _update_config, embedding_provider=target, embedding_switch_target=None)
+            empty = await library_vector_count() == 0
+            if empty:
+                set_active_embedding_provider(target)
+                await _persist(embedding_provider=target, embedding_switch_target=None)
                 _state.update(state="idle", target=None, done=0, total=0, error=None)
                 embedder.reset()
                 return
 
-    if target == "local" and not local_embedder.is_installed():
+    if not empty and target == "local" and not local_embedder.is_installed():
         raise ValueError("請先下載本機模型")
-    if target == "openai" and not settings.openai_api_key:
+    if not empty and target == "openai" and not settings.openai_api_key:
         raise ValueError("請先填入 OpenAI API Key 並儲存")
     embedder.reset()
-    await asyncio.to_thread(_update_config, embedding_switch_target=target)
-    _state.update(state="running", target=target, done=0, total=0, error=None)
-    _task = asyncio.create_task(_run(target), name="embedding-switch")
+    await asyncio.to_thread(update_config, embedding_switch_target=target)
+    _launch(target)
 
 
 async def cancel() -> None:
     """停止重算，維持原引擎；已算好的留在 note_vectors，下次接續。"""
+    async with _op_lock:
+        await _cancel()
+
+
+async def _stop_task() -> None:
+    _task.cancel()
+    try:
+        await _task
+    except asyncio.CancelledError:
+        pass
+
+
+async def _cancel() -> None:
+    from app.config import update_config
     if _task is not None and not _task.done():
         if _state["state"] == "finalizing":
             raise ValueError("已經在換過去的最後一步，請稍等")
-        _task.cancel()
-        try:
-            await _task
-        except asyncio.CancelledError:
-            pass
+        await _stop_task()
     _state.update(state="idle", target=None, done=0, total=0, error=None)
-    await asyncio.to_thread(_update_config, embedding_switch_target=None)
+    await asyncio.to_thread(update_config, embedding_switch_target=None)
+
+
+@asynccontextmanager
+async def library_replacement():
+    """整庫還原用：停下進行中的切換並獨佔閘門，結束後接著算（新庫本來就是目標引擎時 _run 會自己收工）。"""
+    async with _op_lock:
+        while _task is not None and not _task.done() and _state["state"] == "finalizing":
+            await asyncio.sleep(0.05)      # 正在換庫，等它做完，不能從中間切斷
+        target = None
+        if _task is not None and not _task.done():
+            target = _state["target"]
+            await _stop_task()
+        try:
+            async with engine_gate.exclusive():
+                yield
+        finally:
+            if target:
+                _launch(target)
 
 
 async def resume_pending() -> None:

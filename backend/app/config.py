@@ -6,6 +6,7 @@ All other settings can be updated via the settings UI.
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -16,11 +17,17 @@ _BOOTSTRAP_DIR = Path.home() / ".ainote"
 _BOOTSTRAP_DIR.mkdir(exist_ok=True)
 CONFIG_FILE = _BOOTSTRAP_DIR / "config.json"
 
+# 所有「讀 → 改 → 寫」共用這把鎖，否則兩邊會互蓋，還會搶同一個 .tmp。
+# 是執行緒鎖：持有期間只准做檔案讀寫，不准 await。
+config_lock = threading.RLock()
+
 
 def load_config() -> dict:
     if CONFIG_FILE.exists():
         try:
-            return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            with config_lock:      # Windows 上檔案正被讀取時 os.replace 會失敗，讀寫要錯開
+                raw = CONFIG_FILE.read_text(encoding="utf-8")
+            return json.loads(raw)
         except Exception as exc:
             # 壞檔不要靜默回 {}：config.json 是 API key 與全部旋鈕的唯一事實來源，
             # 若靜默回空，下一次任何寫入會以 {} 為基底把損壞「洗白」成永久遺失。
@@ -37,8 +44,21 @@ def save_config(data: dict):
     # 原子寫入：先寫 temp 再 os.replace（同磁碟 rename，Windows/POSIX 皆原子）。
     # 直接覆寫原檔時若寫到一半當機/斷電，config.json 會截斷成壞檔（見 load_config）。
     tmp = CONFIG_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, CONFIG_FILE)
+    with config_lock:
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, CONFIG_FILE)
+
+
+def update_config(**changes) -> None:
+    """只改指定的 key（None＝刪掉），其他照磁碟上的最新值。要改 config 一律走這裡或自己拿 config_lock。"""
+    with config_lock:
+        cfg = load_config()
+        for k, v in changes.items():
+            if v is None:
+                cfg.pop(k, None)
+            else:
+                cfg[k] = v
+        save_config(cfg)
 
 
 def get_setting(key: str, default: str = "") -> str:

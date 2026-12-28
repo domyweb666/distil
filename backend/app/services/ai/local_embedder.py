@@ -221,19 +221,43 @@ def _schedule_unload(delay: float) -> None:
         _unload_timer.start()
 
 
+def _discard_corrupt_files() -> None:
+    """算失敗後核對雜湊，內容壞掉的檔案刪掉，讓狀態回到未下載。
+    雜湊相符（例如記憶體不足）就不動檔案。在推論執行緒跑，不擋事件迴圈。"""
+    global _session, _tokenizer
+    for name, (_r, _size, digest) in FILES.items():
+        path = model_dir() / name
+        try:
+            if _sha256(path) != digest:
+                _session = _tokenizer = None
+                path.unlink()
+                logger.warning("本機模型檔 %s 內容損壞，已刪除，需要重新下載", name)
+        except OSError as exc:
+            logger.warning("本機模型檔 %s 核對失敗：%s", name, exc)
+
+
 def _embed_sync(text: str) -> list[float]:
+    with _model_lock:
+        try:
+            return _infer(text)
+        except Exception:
+            _discard_corrupt_files()
+            raise
+
+
+def _infer(text: str) -> list[float]:
+    """呼叫端要先拿 _model_lock。"""
     global _last_used
     import numpy as np
-    with _model_lock:
-        _load()
-        ids = np.array([_tokenizer.encode(text).ids], dtype=np.int64)
-        feed = {"input_ids": ids, "attention_mask": np.ones_like(ids)}
-        if any(i.name == "token_type_ids" for i in _session.get_inputs()):
-            feed["token_type_ids"] = np.zeros_like(ids)
-        vec = _session.run(["token_embeddings"], feed)[0][0][0]   # gte 取第一個 token（CLS）
-        vec = vec / np.linalg.norm(vec)
-        _last_used = time.monotonic()
-        _schedule_unload(IDLE_UNLOAD_SECONDS)
+    _load()
+    ids = np.array([_tokenizer.encode(text).ids], dtype=np.int64)
+    feed = {"input_ids": ids, "attention_mask": np.ones_like(ids)}
+    if any(i.name == "token_type_ids" for i in _session.get_inputs()):
+        feed["token_type_ids"] = np.zeros_like(ids)
+    vec = _session.run(["token_embeddings"], feed)[0][0][0]   # gte 取第一個 token（CLS）
+    vec = vec / np.linalg.norm(vec)
+    _last_used = time.monotonic()
+    _schedule_unload(IDLE_UNLOAD_SECONDS)
     if vec.shape != (DIM,) or not np.isfinite(vec).all():
         raise RuntimeError("本機模型回傳的向量異常")
     return vec.astype(np.float32).tolist()

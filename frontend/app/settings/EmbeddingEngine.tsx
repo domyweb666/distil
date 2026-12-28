@@ -79,6 +79,7 @@ export function EmbeddingEngineCard() {
   const qc = useQueryClient();
   const { data: s, isError, isFetching, refetch } = useEmbeddingStatus();
   const radios = useRef<Partial<Record<EmbeddingProvider, HTMLButtonElement | null>>>({});
+  const picking = useRef(false);
   const [focused, setFocused] = useState<EmbeddingProvider | null>(null);
 
   const { mutate: run, isPending } = useMutation({
@@ -127,17 +128,16 @@ export function EmbeddingEngineCard() {
   const { local, switch: sw } = s;
   const dl = local.download;
   const switching = isSwitching(s);
-  const hasVectors = s.library_vectors > 0;
   const downloading = dl.state === "downloading";
   const mb = (bytes: number) => Math.round(bytes / 1e6);
 
   /** 這個選項現在不能按的原因；null = 可以按 */
-  const blocked = (target: EmbeddingProvider): string | null => {
-    if (target === s.provider) return null;
+  const blocked = (target: EmbeddingProvider, st: EmbeddingStatus = s): string | null => {
+    if (target === st.provider) return null;
     if (target === "local") {
-      if (!local.supported) return local.unsupported_reason || "這台電腦跑不了本機模型。";
-      if (hasVectors && !local.installed) return "要先下載模型，才能換過來。";
-    } else if (hasVectors && !s.openai_key_set) {
+      if (!st.local.supported) return st.local.unsupported_reason || "這台電腦跑不了本機模型。";
+      if (st.library_vectors > 0 && !st.local.installed) return "要先下載模型，才能換過來。";
+    } else if (st.library_vectors > 0 && !st.openai_key_set) {
       return "要先在下面填 OpenAI 金鑰並儲存，才能換過來。";
     }
     return null;
@@ -153,15 +153,33 @@ export function EmbeddingEngineCard() {
     });
 
   const pick = async (target: EmbeddingProvider) => {
-    if (target === s.provider || switching || isPending || blocked(target)) return;
-    if (hasVectors) {
+    if (target === s.provider || switching || isPending || blocked(target) || picking.current) return;
+    picking.current = true;
+    try {
+      await confirmAndSwitch(target);
+    } finally {
+      picking.current = false;
+    }
+  };
+
+  const confirmAndSwitch = async (target: EmbeddingProvider) => {
+    // 畫面上的狀態可能是舊的（這段期間又加了筆記），先問後端再決定要不要確認重算
+    let now: EmbeddingStatus | undefined;
+    try {
+      now = (await refetch({ throwOnError: true })).data;
+    } catch (e) {
+      toast(`沒換成功：${errorText(e as Error)}`, { tone: "error" });
+      return;
+    }
+    if (!now || target === now.provider || isSwitching(now) || blocked(target, now)) return;
+    if (now.library_vectors > 0) {
       const extra =
         target === "openai"
           ? "筆記內容會送到 OpenAI 計算，會產生少量費用。"
           : "一般桌機每 1,000 則約 2 分鐘，舊電腦會更久。";
       const yes = await ask({
         title: `把語意引擎換成${NAMES[target]}？`,
-        body: `會在背景重算 ${s.library_vectors.toLocaleString()} 則筆記，期間可以照常使用。現有的連結和主題會保留。${extra}`,
+        body: `會在背景重算 ${now.library_vectors.toLocaleString()} 則筆記，期間可以照常使用。現有的連結和主題會保留。${extra}`,
         confirmLabel: "開始重算",
       });
       if (!yes) return;
@@ -301,6 +319,8 @@ export function EmbeddingEngineCard() {
             <div className="text-sm mb-1.5 tabular-nums" style={{ color: "var(--ap-text-body)" }}>
               {sw.state === "finalizing"
                 ? "都算好了，正在換過去⋯"
+                : sw.total > 0 && sw.done >= sw.total
+                ? "都算好了，等手上的筆記分析做完就換過去⋯"
                 : `正在換成${sw.target ? NAMES[sw.target] : "新引擎"}：已算 ${sw.done.toLocaleString()} / ${sw.total.toLocaleString()} 則`}
             </div>
             <ProgressBar value={sw.done} total={sw.total} label="筆記重算進度" />

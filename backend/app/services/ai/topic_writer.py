@@ -191,7 +191,7 @@ async def _expand_search_queries(topic: str, source_text: str, token_stats: dict
 
 async def _retrieve_notes(db: AsyncSession, queries: list[str]) -> list[dict]:
     from app.services.ai.embedding_switch import engine_gate
-    async with engine_gate.shared():      # 算查詢向量到查完之間，語意引擎不能換
+    async with engine_gate.shared(brief=True):      # 算查詢向量到查完之間，語意引擎不能換
         return await _retrieve_notes_inner(db, queries)
 
 

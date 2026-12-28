@@ -21,7 +21,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from app.config import get_paths, load_config, save_config
+from app.config import get_paths, load_config, update_config
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,7 @@ _lock = asyncio.Lock()
 
 _SQLITE_HEADER = b"SQLite format 3\x00"
 _BACKUP_FORMAT = 1
+_SETTLE_SECONDS = 3.0      # 設暫停旗標後，等背景 worker 收尾的時間
 
 
 def _live_db_path() -> Path:
@@ -222,24 +223,24 @@ async def import_backup(file: UploadFile = File(...)):
 
             # 暫停背景 worker，避免還原期間有人寫庫。worker 每輪迴圈讀一次
             # 旗標（config 快取最多 10 秒），先等一下讓在途工作收尾。
-            cfg = load_config()
-            prev_paused = bool(cfg.get("processing_paused", False))
-            cfg["processing_paused"] = True
-            await asyncio.to_thread(save_config, cfg)
-            try:
-                await asyncio.sleep(3)
-                await asyncio.to_thread(_restore, db_file, uploads_src)
-            finally:
-                cfg = load_config()
-                cfg["processing_paused"] = prev_paused
-                await asyncio.to_thread(save_config, cfg)
-
-            # 備份可能來自舊版：重跑 init_db 兜齊缺的欄位與索引（本身冪等）
             from app.db.session import init_db
-            await init_db()
-            # 備份可能用另一個語意引擎：以灌回來的向量為準
-            from app.services.ai.embedding_switch import sync_provider_with_library
-            await sync_provider_with_library()
+            from app.services.ai import embedding_switch
+            prev_paused = bool(load_config().get("processing_paused", False))
+            await asyncio.to_thread(update_config, processing_paused=True)
+            try:
+                # 等算到一半的向量寫完才動庫，引擎定案後才放行，免得舊維度寫進新庫
+                async with embedding_switch.library_replacement():
+                    try:
+                        await asyncio.sleep(_SETTLE_SECONDS)
+                        await asyncio.to_thread(_restore, db_file, uploads_src)
+                    finally:
+                        # 還原在 uploads 那段失敗時資料庫已經換了，所以失敗也要跑。
+                        # 備份可能來自舊版：重跑 init_db 兜齊缺的欄位與索引（本身冪等）
+                        await init_db()
+                        # 備份可能用另一個語意引擎：以灌回來的向量為準
+                        await embedding_switch.sync_provider_with_library()
+            finally:
+                await asyncio.to_thread(update_config, processing_paused=prev_paused)
 
             logger.info("[backup] 匯入完成：notes=%s drafts=%s", counts["notes"], counts["drafts"])
             return {"ok": True, "notes": counts["notes"], "drafts": counts["drafts"]}

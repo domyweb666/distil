@@ -17,7 +17,7 @@
     .venv/Scripts/python -X utf8 scripts/dedup_near_duplicates.py --apply      # 真的寫入（先備份）
     .venv/Scripts/python -X utf8 scripts/dedup_near_duplicates.py --apply --limit 50   # 先合 50 群試水
 參數：
-    --sim        cosine 門檻，預設 0.95（services/dedup.SIM_FLOOR）
+    --sim        cosine 門檻，沒帶就依筆記庫的語意引擎取設定（OpenAI 0.95、本機 0.93）
     --limit N    只處理前 N 群（dry-run 也適用，方便抽看）
     --no-backup  --apply 時不先備份（不建議）
 後端開著也能跑（短交易），但合併期間別同時匯入新筆記。
@@ -37,7 +37,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.services.dedup import SIM_FLOOR, build_merge_plan, classify_pair  # noqa: E402
+from app.services.dedup import build_merge_plan, classify_pair  # noqa: E402
 from app.services.ingestion.text_cleaner import dedup_key  # noqa: E402
 
 K = 15
@@ -65,6 +65,17 @@ def _load(db_path: Path):
         emb[i] = np.frombuffer(r[5], dtype=np.float32, count=dim)
     emb /= np.linalg.norm(emb, axis=1, keepdims=True) + 1e-9
     return ids, titles, texts, created, emb
+
+
+def _default_sim(dim: int) -> float:
+    """引擎以筆記庫的向量維度為準，不看 config 寫的是哪個。"""
+    from app.config import set_active_embedding_provider, settings
+    from app.services.ai.embedder import DIMS
+    provider = next((name for name, d in DIMS.items() if d == dim), None)
+    if provider is None:
+        sys.exit(f"不認得的向量維度 {dim}，請用 --sim 指定門檻")
+    set_active_embedding_provider(provider)
+    return settings.dedup_similarity_floor
 
 
 def _knn_pairs(ids: list[str], emb: np.ndarray, sim_floor: float) -> set[tuple[str, str]]:
@@ -142,7 +153,7 @@ async def _apply(plan: dict[str, list[str]]) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sim", type=float, default=SIM_FLOOR)
+    ap.add_argument("--sim", type=float, default=None)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--no-backup", action="store_true")
@@ -159,7 +170,8 @@ def main() -> None:
         print("筆記太少，沒事可做")
         return
 
-    pairs = _knn_pairs(ids, emb, args.sim)
+    sim = args.sim if args.sim is not None else _default_sim(emb.shape[1])
+    pairs = _knn_pairs(ids, emb, sim)
     kinds = Counter()
     mech: list[tuple[str, str]] = []
     for a, b in sorted(pairs):
@@ -176,7 +188,7 @@ def main() -> None:
     n_dups = sum(len(v) for v in plan.values())
     sizes = Counter(len(v) + 1 for v in plan.values())
 
-    print(f"相似度 ≥{args.sim} 的配對 {len(pairs):,}：{dict(kinds)}")
+    print(f"相似度 ≥{sim} 的配對 {len(pairs):,}：{dict(kinds)}")
     print(f"合併群 {len(plan):,}，標為重複 {n_dups:,} 則，群大小 {sorted(sizes.items())}")
     print("抽樣 5 群：")
     for canon in list(plan)[:5]:

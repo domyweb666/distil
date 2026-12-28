@@ -111,14 +111,13 @@ async def system_env():
 @router.post("/resume")
 async def system_resume():
     """一鍵恢復：解除 processing_paused、熔斷、embedding 暫停。"""
-    from app.config import load_config, save_config
+    from app.config import load_config, update_config
 
     cfg = load_config()
     cleared: list[str] = []
 
     if cfg.get("processing_paused"):
-        cfg["processing_paused"] = False
-        await asyncio.to_thread(save_config, cfg)
+        await asyncio.to_thread(update_config, processing_paused=False)
         cleared.append("processing_paused")
 
     if analysis_circuit.is_open():
