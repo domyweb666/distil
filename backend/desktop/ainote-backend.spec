@@ -38,6 +38,10 @@ if os.path.isdir(_frontend_out):
 else:
     raise SystemExit(f"缺前端靜態匯出：{_frontend_out}\n先跑 NEXT_OUTPUT=export npx next build")
 
+# 支援對話要送實際版本號，唯一來源是 tauri.conf.json（support_chat._app_version 讀它）
+_tauri_conf = os.path.abspath(os.path.join(_here, "..", "..", "desktop", "src-tauri", "tauri.conf.json"))
+datas += [(_tauri_conf, "app-meta")]
+
 a = Analysis(
     [os.path.join(_here, "..", "run_desktop.py")],
     pathex=[os.path.abspath(os.path.join(_here, ".."))],
