@@ -355,7 +355,7 @@ function NotesPageContent() {
           id="notes-q"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="找筆記，用關鍵字或一句話描述都行"
+          placeholder="找筆記，打標題或內文裡的字"
         />
         {q && (
           <button onClick={() => setQ("")} aria-label="清除搜尋" className="btn-icon btn-icon-sm mr-1" >

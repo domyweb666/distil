@@ -149,6 +149,18 @@ xattr -cr /Applications/筍記.app
 
 **本機開著 dev server 時不要跑 `next build`。** 就算靜態匯出走的是 `.next-export`，這次跑完之後 dev server 送出來的頁面沒有 CSS 也沒有 JS，要停掉 dev server、刪 `frontend/.next`、重開才好。出包前要在本機驗建置，先把 dev server 關掉。
 
+## v1.3.1：語意引擎可選本機模型、簡轉繁修正、換 logo
+
+**語意引擎。** 沒填 OpenAI 金鑰的新使用者預設用本機模型，在設定頁按了才從 Hugging Face 下載 357 MB。已經有筆記的人照舊用 OpenAI，升級後不會自己換。安裝檔多包了 onnxruntime 和 tokenizers。
+
+**升級後第一次開會重算去重指紋**（`CONTENT_HASH_VERSION` 2 → 3），一萬三千則約 7 秒，筆記內容不會動。
+
+**簡轉繁改用 OpenCC 台灣標準。** 之前 `requirements.txt` 沒列 opencc，CI 出的安裝檔一直是走備援的 zhconv，跟本機行為不同，這版補上了。繁體的行不再送去轉換。
+
+**這版出包前沒測過的**：本機模型在 Mac 和 8 GB 記憶體的電腦上跑起來怎樣，還有用真金鑰從本機換回 OpenAI。本機模型要 macOS 13 以上，`minimumSystemVersion` 還是 10.15，舊系統裝得起來，只是不能選本機。
+
+v1.4.0 留給 `support-chat` 分支的支援對話，這版沒有合進來。
+
 ## v1.3.0：12/09 介面改版（方向 B）
 
 收成頁換成竹林和自動長文章狀態卡，長出頁的子題能點開看筆記，文章頁加了引用卡，問問加了引用膠囊，火柴人全站拿掉。完整清單在 `docs/ui_redesign_research_2026-12-09.md` 第七節。

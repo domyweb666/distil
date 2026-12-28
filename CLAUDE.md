@@ -16,13 +16,15 @@
 ## Tech Stack 快照
 
 - **Backend**：FastAPI + Python 3.10+ + SQLAlchemy 2.0 (aiosqlite)
-- **DB**：SQLite + sqlite-vec（單檔 `~/.ainote/data/ainote.db`，1536 維 embedding）。
+- **DB**：SQLite + sqlite-vec（單檔 `~/.ainote/data/ainote.db`，向量 OpenAI 1536 維或本機 768 維，一個庫只能一種）。
   2026-07-12 從 PostgreSQL+pgvector 遷來（為打包桌面版）；schema 真相在 `init_db`
   （create_all + 手動 ALTER 兜底），alembic 是 PG 時代遺跡、不再使用。
   向量欄位與 similarity()/greatest() 註冊都在 `app/db/vector_sqlite.py`。
 - **LLM**：
   - Anthropic Claude（透過 `claude-agent-sdk` CLI，非 Messages API 直連）
-  - OpenAI 僅用於 embeddings（`text-embedding-3-small`）
+- **語意引擎（embedding）二選一**：OpenAI `text-embedding-3-small`，或本機 `gte-multilingual-base`
+  （onnxruntime，免金鑰，使用者按了才下載）。切換流程見 `services/ai/embedding_switch.py`。
+  OpenAI 金鑰另外也用於 podcast 轉錄
 - **Queue**：in-process asyncio workers（不是 Celery）+ circuit breaker
 - **Frontend**：Next.js 14 App Router + TypeScript + Tailwind + React Query v5
 - **SSE**：即時通知用 Server-Sent Events

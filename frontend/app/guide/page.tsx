@@ -101,7 +101,7 @@ export default function GuidePage() {
       <Section label="側邊欄四個地方">
         <div className="space-y-3">
           <FeatureRow icon="auto_stories" name="收成" desc="打開 app 先看到的那一頁。最上面那一格是丟東西進來的入口，可以打字、貼網址（YouTube 會自動抓逐字稿）、或直接拖檔案進來。丟完就不用管了。下面排的是剛長出來的文章。" />
-          <FeatureRow icon="sprout" name="種下" desc="所有進來的資料都在這，照日期排。要找某一則，用關鍵字或一句話描述都行。" />
+          <FeatureRow icon="sprout" name="種下" desc="所有進來的資料都在這，照日期排。要找某一則，打標題或內文裡的字；只記得大意就去「問問」。" />
           <FeatureRow icon="hub" name="長出" desc="每個領域底下有哪些子題、各有幾則筆記、多少已經寫進文章。哪個主題快夠寫一篇，看這頁。" />
           <FeatureRow icon="chat" name="問問" desc="拿你所有筆記當底問問題。它只根據你存進來的東西回答，不是憑空掰。" />
         </div>
