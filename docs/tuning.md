@@ -1,7 +1,8 @@
 # tuning.md — Distil 閾值與成本旋鈕
 
 > 所有在 `backend/app/config.py` 的 `Settings` 裡、可影響 AI 品質或成本的參數一覽。  
-> 改這些之前請先讀過副作用說明。
+> 改這些之前請先讀過副作用說明。  
+> 相似度與距離門檻依語意引擎分兩套。§1、§1.1 表裡列的是 OpenAI 的值，本機引擎的 key 與值看 §1.3。
 
 ---
 
@@ -30,6 +31,43 @@
 
 判斷用的是進 prompt 的筆記數（`len(notes_for_ai)`，上限 `MAX_NOTES_IN_PROMPT=72`）；因 12 < 72，等同於配對真實筆記數 ≥ 12。
 
+### 1.3 兩套相似度門檻：OpenAI 與本機 gte（2026-12-29 新增）
+
+語意引擎二選一（`embedding_provider`：`openai` / `local`，架構見 [`design.md`](design.md) §5）。兩個模型的分數刻度不同：隨機抽兩則筆記，相似度中位數 OpenAI 是 0.343，gte 是 0.630。把 OpenAI 的 0.60 拿給 gte 用，超過一半的隨機配對都會過關。所以兩套值分開存，本機用原 key 加 `_local`，由 `config.py` 的 `_vector_setting()` 依目前引擎挑。
+
+| key（OpenAI） | OpenAI 預設 | key（本機） | 本機預設 | clamp | 用在哪 |
+| --- | --- | --- | --- | --- | --- |
+| `connection_similarity_threshold` | `0.60` | `connection_similarity_threshold_local` | `0.74`；`skip_connector_llm_verification=True` 時 `0.77` | 0.0–1.0 | 連結候選召回（`connector.py`） |
+| `cluster_assignment_threshold` | `0.65` | `cluster_assignment_threshold_local` | `0.80` | 0.0–1.0 | 筆記歸入舊質心叢集（`threshold.py`） |
+| `supercluster_similarity_threshold` | `0.55` | `supercluster_similarity_threshold_local` | `0.74` | 0.30–0.95 | 叢集併入 SuperCluster（`supercluster.py`） |
+| `dedup_similarity_floor` | `0.95` | `dedup_similarity_floor_local` | `0.93` | 0.80–1.0 | Stage 2 近重複判定（`dedup.py`） |
+| `retrieval_similarity_threshold` | `0.40` | `retrieval_similarity_threshold_local` | `0.55` | 0.0–1.0 | 問問找筆記（`chat_rag.py`） |
+| `topic_retrieval_threshold` | `0.35` | `topic_retrieval_threshold_local` | `0.55` | 0.0–1.0 | 主題寫作找筆記（`topic_writer.py`） |
+| `related_draft_max_distance` | `0.50` | `related_draft_max_distance_local` | `0.28` | 0.0–1.0 | 相關草稿的叢集距離上限（`api/v1/drafts.py`） |
+| `cross_domain_distance_min` | `0.30` | `cross_domain_distance_min_local` | `0.175` | 0.0–0.95 | 跨領域 peer 距離下限（`leiden_draft.py`、`generate_draft.py`） |
+| `cross_domain_distance_max` | `0.55` | `cross_domain_distance_max_local` | `0.31` | 0.05–1.0 | 跨領域 peer 距離上限（同上） |
+| `cross_domain_distance_relaxed` | `0.60` | `cross_domain_distance_relaxed_local` | `0.34` | 0.0–1.0 | 找不到 peer 時放寬到的上限，實際取它與 `distance_max` 較大者（同上） |
+
+`*_distance_*` 是 cosine 距離（1 − 相似度），數字愈小愈像，調整方向跟相似度相反。
+
+改的時候注意：
+
+- 不要把一邊的值抄到另一邊。先用 `GET /api/v1/embedding` 的 `provider` 確認目前引擎，再改對應的 key。用本機引擎時改沒有 `_local` 的 key 不會有任何效果。
+- 換引擎不用動門檻，程式會自動改讀另一套。
+- 本機的值來自 [`local_embedding_evaluation_2026-12-28.md`](local_embedding_evaluation_2026-12-28.md)，多數是找「讓同樣比例的隨機配對過關」的分數。連結、近重複、檢索三類另外依實測調過，理由在報告的「門檻要怎麼改」。
+- 只在一個筆記庫上量過。叢集與領域兩個值是用筆記配對推算的，沒有拿中心向量實跑；檢索的 0.55 也還沒用真實問句驗過。（待確認）
+- 連結的 `strength` 一律存 OpenAI 刻度：本機分數先經 `connector.to_common_scale()` 換算，關鍵字分數和 Leiden 邊權重才接得上。改 `_LOCAL_SCALE` 會影響之後新建的邊。
+
+本機引擎另有幾個寫死的常數（`local_embedder.py`）：
+
+| 常數 | 值 | 作用 |
+| --- | --- | --- |
+| `MAX_TOKENS` | `1024` | 單則輸入上限。從 2048 降下來，記憶體峰值約少三成；評估用的庫只有約 4% 的筆記更長 |
+| `IDLE_UNLOAD_SECONDS` | `300` | 閒置多久卸載模型，載入後約占 0.6 GB |
+| `intra_op_num_threads` | CPU 執行緒數的一半，1～4 | 推論執行緒數，留資源給使用者 |
+
+兩個引擎送出前都先截到 5,000 字元（`embedder.MAX_CHARS`）。
+
 ### 1.1 跨領域抽象連結（Insight 跨叢集版）
 
 Insight 從舊版「單叢集內部的底層共鳴」改為「seed 叢集 + K 個不同 SuperCluster 的 peer 叢集」的跨領域分析。peer 挑選由向量距離 + SuperCluster 邊界決定，配對不理想時有自動降級路徑。
@@ -45,7 +83,7 @@ Insight 從舊版「單叢集內部的底層共鳴」改為「seed 叢集 + K �
 **降級路徑**（在 `generate_cross_domain_insight` 裡硬編碼，非旋鈕）：
 
 1. 嚴格跨 SuperCluster + 要求 peer 有 article draft → 沒結果就
-2. 放掉 SuperCluster 限制、`distance_max` 放寬到 max(設定值, 0.60)、k 降 1 → 沒結果就
+2. 放掉 SuperCluster 限制、`distance_max` 放寬到 max(設定值, `cross_domain_distance_relaxed`)（OpenAI 0.60、本機 0.34）、k 降 1 → 沒結果就
 3. 再放掉「要求 article draft」→ 還是沒就 log `no_cross_domain_peer` 跳過
 
 **必要前提**：seed 叢集必須有 centroid。若 `seed.supercluster_id IS NULL`，第一輪強制跨 SC 會 0 結果，直接走降級。若整個資料庫 SuperCluster 化比例低，建議先把 supercluster 流程跑飽（見 `backend/app/workers/tasks/supercluster_name.py`），否則跨領域保證變弱。
@@ -213,11 +251,11 @@ Claude Code CLI 對每次 `run_once` 預設開 extended thinking。一次「判 
 
 | 常數 | 值 | 作用 |
 | --- | --- | --- |
-| `SIM_FLOOR` | `0.95` | 最近鄰 cosine 下限。實測 ≥ 0.95 的配對八成是機械性重複（截斷、簡繁、標點），再低會開始碰到同一段的改寫版 |
+| `SIM_FLOOR` | `0.95` | 最近鄰 cosine 下限，OpenAI 刻度。Stage 2 實際讀 `dedup_similarity_floor`，本機引擎是 `0.93`（§1.3）；這個常數只剩離線腳本當預設。實測 ≥ 0.95 的配對八成是機械性重複（截斷、簡繁、標點），再低會開始碰到同一段的改寫版 |
 | `LEN_RATIO_FLOOR` | `0.5` | 短的至少要有長的一半長，防「一句話被包含在長文裡」誤判 |
 | `NEAREST_K` | `5` | Stage 2 檢查最近的幾個鄰居（最近那個可能是改寫版，再看下一個） |
 
-這三個刻意不進 config：改了會讓同一庫前後判準不一致。要動就改常數並重跑 `scripts/dedup_near_duplicates.py`。
+後兩個刻意不進 config：改了會讓同一庫前後判準不一致。相似度下限因為要分引擎，2026-12-29 起可由 config 覆寫，但同樣的理由，平常別動。真的要動，改完重跑 `scripts/dedup_near_duplicates.py`，並用 `--sim` 帶入同一個值：腳本預設固定 0.95，用本機引擎的庫要自己寫 `--sim 0.93`。
 
 ## 2.6 生成「開了卻不出文章」排查（2026-07-07 現場定案）
 
@@ -417,6 +455,6 @@ Codex 沒有列模型的指令（`codex --help` 只有 exec / login / mcp / doct
 
 ## 9. 未涵蓋
 
-- OpenAI embedding cost（目前沒有旋鈕，全量算）
+- Embedding 成本（沒有旋鈕，全量算）。OpenAI 按用量計費，換到 OpenAI 時全庫重算一次；本機引擎不花錢，花的是 CPU 時間
 - 前端的 polling interval / SSE retry（見 `frontend/` 代碼，暫無中央控制）
 - Alembic migration 策略（見 `backend/alembic.ini`）
