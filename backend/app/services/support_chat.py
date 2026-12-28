@@ -26,6 +26,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import urllib.request
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -191,8 +192,8 @@ def _windows_label(build: int) -> str:
 
 def _os_version() -> str | None:
     if sys.platform == "win32":
-        info = sys.getwindowsversion()
-        return _windows_label((getattr(info, "platform_version", None) or (0, 0, info.build))[2])
+        # 不看 platform_version：那是 kernel32.dll 的檔案版本，會停在舊的 build
+        return _windows_label(sys.getwindowsversion().build)
     if sys.platform == "darwin":
         version = platform.mac_ver()[0]
         # 舊 SDK 編出來的 Python 在新系統上一律拿到 10.16
@@ -302,6 +303,17 @@ _NOT_FOUND = (404, "not_found", "這則回報已經不在了。")
 _transport: httpx.AsyncBaseTransport | None = None
 
 
+def _windows_socks_proxy(host: str) -> str | None:
+    """Windows 的代理設定只填 SOCKS 時，沒寫是哪一版，Python 一律標成 socks4://，httpx 不收。
+    現在的代理程式大多收 SOCKS5，改用它連；其他情況回 None，讓 httpx 照原本的規則找代理。"""
+    if sys.platform != "win32" or urllib.request.getproxies_environment():
+        return None
+    url = urllib.request.getproxies().get("https", "")
+    if not url.startswith("socks4://") or urllib.request.proxy_bypass(host):
+        return None
+    return "socks5://" + url.removeprefix("socks4://")
+
+
 async def _request(method: str, path: str, token: str, **kwargs) -> httpx.Response:
     headers = {
         "Authorization": f"Bearer {token}",
@@ -309,16 +321,20 @@ async def _request(method: str, path: str, token: str, **kwargs) -> httpx.Respon
     }
     # 有附圖時上傳可能要一陣子
     timeout = httpx.Timeout(60 if "files" in kwargs else 20, connect=10)
+    base_url = _base_url()
     try:
+        proxy = None if _transport else _windows_socks_proxy(urlsplit(base_url).hostname or "")
         # follow_redirects 維持關閉：代碼只能交給官網，不能跟著轉址走
         async with httpx.AsyncClient(
-            base_url=_base_url(), timeout=timeout, transport=_transport, follow_redirects=False
+            base_url=base_url, timeout=timeout, transport=_transport, proxy=proxy, follow_redirects=False
         ) as client:
             return await client.request(method, path, headers=headers, **kwargs)
     except httpx.TimeoutException as exc:
         raise SupportChatError(504, "timed_out", "連線太久沒有回應，等一下再試一次。") from exc
-    except httpx.HTTPError as exc:
-        logger.info("[support] 連不上官網：%s", type(exc).__name__)
+    except Exception as exc:
+        # 不只 httpx.HTTPError：代理設定用不了時，丟的是 ImportError（少 socksio）、ValueError
+        # （不認得的代理種類）、httpx.InvalidURL 或 socksio 自己的錯誤
+        logger.warning("[support] 連不上官網：%s", type(exc).__name__)
         raise SupportChatError(
             502, "offline", "連不上 domyweb.org。看一下網路有沒有通，再試一次。"
         ) from exc
@@ -380,7 +396,8 @@ async def send(
     body: str, client_id: str, conversation_id: str = "", image: bytes | None = None
 ) -> dict:
     """送一則訊息。失敗重送要用同一個 client_id，官網靠它認出同一則。"""
-    body = body.strip()
+    # 瀏覽器送表單時把換行變成 \r\n，換回來再算字數，才跟畫面上的一樣
+    body = body.replace("\r\n", "\n").strip()
     if not _CLIENT_ID_RE.fullmatch(client_id):
         raise SupportChatError(422, "invalid_client_id", "訊息代碼格式不對。")
     if conversation_id and not _UUID_RE.fullmatch(conversation_id):

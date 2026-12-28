@@ -207,9 +207,16 @@ export async function loadTickets() {
     const known = new Set(conversations.map((t) => t.id));
     const newer = state.tickets.filter((t) => !known.has(t.id) && (createdHere[t.id] ?? -1) > askedAt);
     const tickets = [...conversations, ...newer].sort(byRecent);
-    const gone = state.tickets.filter((t) => !tickets.some((x) => x.id === t.id));
+    // 原本就在清單上的，加上這台電腦存著草稿、沒送出去的字的：上次關掉之後才被刪的，只剩這些認得出來
+    const listed = new Set(tickets.map((t) => t.id));
+    const gone = Array.from(new Set([
+      ...state.tickets.map((t) => t.id),
+      ...Object.keys(state.drafts).filter((k) => state.drafts[k].trim()),
+      ...Object.keys(state.images),
+      ...state.outgoing.filter((o) => o.status === "failed").map((o) => o.key),
+    ].filter((k) => isTicketId(k) && !listed.has(k))));
     set({ tickets, listLoaded: true, listError: null });
-    gone.forEach((t) => ticketGone(t.id));
+    if (gone.length) ticketsGone(gone);
     applyUnread(tickets, askedAt, false);
   } catch (e) {
     set({ listError: messageOf(e) });
@@ -222,25 +229,38 @@ function patchTicket(id: string, patch: Partial<Ticket>) {
   set({ tickets: state.tickets.map((t) => (t.id === id ? { ...t, ...patch } : t)).sort(byRecent) });
 }
 
-/** 站長刪掉的工單：拿掉、說一聲。還沒送出去的字搬到新的一張，不要跟著不見 */
-function ticketGone(id: string) {
-  const orphans = state.outgoing.filter((o) => o.key === id);
-  const rescued = [...orphans.map((o) => o.text), state.drafts[id] ?? ""].filter((t) => t.trim());
-  const image = state.images[id] ?? orphans.find((o) => o.image)?.image;
-  const drafts = without(state.drafts, id);
-  if (rescued.length) drafts[NEW] = [drafts[NEW], ...rescued].filter(Boolean).join("\n\n");
-  const images = without(state.images, id);
+/**
+ * 站長刪掉的工單：拿掉、說一聲。還沒送出去的字搬到新的一張，不要跟著不見。
+ * 還在傳的先不搬，不然可能送成兩份；傳失敗時 deliver 會再叫一次
+ */
+function ticketsGone(ids: string[]) {
+  const orphans = state.outgoing.filter((o) => ids.includes(o.key) && o.status === "failed");
+  const drafts = { ...state.drafts };
+  const images = { ...state.images };
+  const texts = [drafts[NEW] ?? ""];
+  let image: PickedImage | undefined;
+  for (const id of ids) {
+    const mine = orphans.filter((o) => o.key === id);
+    texts.push(...mine.map((o) => o.text), drafts[id] ?? "");
+    image ??= images[id] ?? mine.find((o) => o.image)?.image;
+    delete drafts[id];
+    delete images[id];
+  }
+  const rescued = texts.slice(1).some((t) => t.trim());
+  if (rescued) drafts[NEW] = texts.filter((t) => t.trim()).join("\n\n");
   if (image && !images[NEW]) images[NEW] = image;
+  const rest = <T,>(rec: Record<string, T>) =>
+    Object.fromEntries(Object.entries(rec).filter(([id]) => !ids.includes(id)));
   set({
-    tickets: state.tickets.filter((t) => t.id !== id),
-    threads: without(state.threads, id),
-    unread: without(state.unread, id),
-    outgoing: state.outgoing.filter((o) => o.key !== id),
+    tickets: state.tickets.filter((t) => !ids.includes(t.id)),
+    threads: rest(state.threads),
+    unread: rest(state.unread),
+    outgoing: state.outgoing.filter((o) => !orphans.includes(o)),
     drafts,
     images,
-    selected: state.selected === id ? NEW : state.selected,
+    selected: state.selected && ids.includes(state.selected) ? NEW : state.selected,
   });
-  toast(rescued.length || image
+  toast(rescued || image
     ? "這則回報已經被刪掉了。你還沒送出的內容搬到新的回報裡。"
     : "這則回報已經被刪掉了。", { key: "support-gone", duration: 8000 });
 }
@@ -253,13 +273,19 @@ export async function enterPage(wide: boolean) {
     set({ consented: (await supportApi.state()).consented });
   } catch (e) {
     set({ listError: messageOf(e) });
-    if (!state.selected) set({ selected: NEW });
+    if (!state.selected && !picked) set({ selected: NEW });
     return;
   }
   await loadTickets();
-  pendingSelect = false;
+  // 等的時候使用者自己選了：留在他選的那張
+  const stay = chosen || pendingSelect || picked;
+  if (viewingPage) pendingSelect = false;
   const { selected, drafts, images, outgoing, tickets } = state;
-  if (chosen) return;
+  if (stay) {
+    // 他回到清單，但載回來一張都沒有：沒有清單可看，直接寫新的
+    if (!selected && !state.listError && !tickets.length && !outgoing.some((o) => isLocal(o.key))) set({ selected: NEW });
+    return;
+  }
   // 上次寫到一半的那格，回來還停在那裡
   const unfinished = (k: string) => !!drafts[k] || !!images[k] || outgoing.some((o) => o.key === k);
   if (selected && unfinished(selected)) return;
@@ -273,15 +299,19 @@ export async function enterPage(wide: boolean) {
 
 /** 從提示的「看回覆」進來的：進頁時不要換成別張 */
 let pendingSelect = false;
+/** 這次打開頁面之後，使用者自己選過（或在哪一張按了傳送） */
+let picked = false;
 
 export function select(key: string | null) {
-  if (!viewingPage) pendingSelect = key !== null;
+  if (viewingPage) picked = true;
+  else pendingSelect = key !== null;
   set({ selected: key });
 }
 
 let viewingPage = false;
 export function setPageOpen(open: boolean) {
   viewingPage = open;
+  picked = false;
 }
 
 // ── 對話 ─────────────────────────────────────────────────────────
@@ -331,7 +361,7 @@ export async function pullMessages(id: string) {
     });
     markRead(id);
   } catch (e) {
-    if (codeOf(e) === "not_found") ticketGone(id);
+    if (codeOf(e) === "not_found") ticketsGone([id]);
     else set({ threads: { ...state.threads, [id]: { ...threadOf(id), error: messageOf(e) } } });
   } finally {
     pulling.delete(id);
@@ -382,6 +412,7 @@ export function send(key: string) {
     set({ asking: key });
     return;
   }
+  picked = true;
   const clientId = crypto.randomUUID();
   const to = key === NEW ? `local:${clientId}` : key;
   const item: Outgoing = { clientId, key: to, text, image, createdAt: Date.now(), status: "sending" };
@@ -414,6 +445,7 @@ export async function answerConsent(yes: boolean) {
 export function retry(clientId: string) {
   const item = state.outgoing.find((o) => o.clientId === clientId);
   if (!item || item.status === "sending") return;
+  picked = true;
   const again: Outgoing = { ...item, status: "sending", error: undefined };
   set({ outgoing: state.outgoing.map((o) => (o.clientId === clientId ? again : o)) });
   void deliver(again);
@@ -474,15 +506,14 @@ async function deliver(item: Outgoing) {
     });
     patchTicket(id, { status: conversation.status, last_message_at: message.created_at });
   } catch (e) {
-    if (codeOf(e) === "not_found" && !isLocal(item.key)) {
-      ticketGone(item.key);
-      return;
-    }
     if (codeOf(e) === "consent_required") set({ consented: false });
     set({
       outgoing: state.outgoing.map((o) =>
         o.clientId === item.clientId ? { ...o, status: "failed", error: messageOf(e) } : o),
     });
+    // 官網說沒有這張，或傳的時候清單上已經沒有它了
+    const missing = state.listLoaded && !state.tickets.some((t) => t.id === item.key);
+    if (isTicketId(item.key) && (codeOf(e) === "not_found" || missing)) ticketsGone([item.key]);
   }
 }
 

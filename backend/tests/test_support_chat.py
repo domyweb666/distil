@@ -2,10 +2,14 @@
 import io
 import json
 import re
+import socket
 import sqlite3
 import sys
+import threading
+import urllib.request
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -115,6 +119,29 @@ def test_bad_input_never_leaves_this_machine(client, site, data, code):
     assert _send(client, **{"client_id": "c-1", **data}).json()["code"] == code
     assert site.requests == []
     assert client.get(f"{P}/state").json()["started"] is False
+
+
+@pytest.mark.parametrize("with_image", [False, True])
+def test_form_newlines_count_as_one_char(client, site, with_image):
+    """瀏覽器用表單送出時會把 換行變成 CRLF，字數和送到官網的內容都要照使用者看到的算。"""
+    client.post(f"{P}/consent")
+    site.respond = lambda r: httpx.Response(200, json={"ok": True, "message": {}, "conversation": {}})
+    lines = "\n".join(["字" * 39] * 100)  # 100 行、3999 字
+    assert len(lines) == 3999
+    files = {"attachment": ("a.png", _png(), "image/png")} if with_image else None
+    res = client.post(
+        f"{P}/messages", data={"body": lines.replace("\n", "\r\n"), "client_id": "c-1"}, files=files
+    )
+    assert res.status_code == 200, res.text
+    sent = site.requests[0]
+    if with_image:
+        assert b'name="body"\r\n\r\n' + lines.encode() + b"\r\n--" in sent.content
+    else:
+        assert json.loads(sent.content)["body"] == lines
+    # 真的超過的還是要擋
+    over = (lines + "\n字").replace("\n", "\r\n")
+    assert _send(client, "c-2", body=over).json()["code"] == "body_too_long"
+    assert len(site.requests) == 1
 
 
 # ── 代碼 ─────────────────────────────────────────────────────────
@@ -257,6 +284,72 @@ def test_offline_and_timeout(client, site):
     assert _send(client).json()["code"] == "timed_out"
 
 
+PROXY_VARS = ("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY")
+
+
+@pytest.fixture
+def socks_proxy(client, monkeypatch):
+    """本機的假 SOCKS 代理：記下收到的位元組，一律不放行，所以不會真的連到官網。"""
+    monkeypatch.setattr(support_chat, "_transport", None)
+    for name in PROXY_VARS:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    server = socket.create_server(("127.0.0.1", 0))
+    proxy = SimpleNamespace(port=server.getsockname()[1], got=[], speaks_socks5=True)
+
+    def serve():
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            with conn:
+                conn.settimeout(5)
+                proxy.got.append(conn.recv(4096))
+                if proxy.speaks_socks5:
+                    conn.sendall(b"\x05\x00")
+                    proxy.got.append(conn.recv(4096))
+                    conn.sendall(b"\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00")  # 拒絕連線
+
+    threading.Thread(target=serve, daemon=True).start()
+    client.post(f"{P}/consent")
+    yield proxy
+    server.close()
+
+
+def test_socks_proxy_is_used(client, socks_proxy, monkeypatch):
+    monkeypatch.setenv("ALL_PROXY", f"socks5://127.0.0.1:{socks_proxy.port}")
+    res = _send(client)
+    assert (res.status_code, res.json()["code"]) == (502, "offline")
+    assert b"domyweb.org" in socks_proxy.got[1]
+
+
+def test_windows_socks_setting_is_used(client, socks_proxy, monkeypatch):
+    """Windows 的代理設定只寫 socks=主機:埠，Python 會標成 socks4://，httpx 不收。"""
+    found = f"socks4://127.0.0.1:{socks_proxy.port}"
+    # 只換這支模組看到的 sys，CI 在 Linux 上跑也不會影響別的套件
+    monkeypatch.setattr(support_chat, "sys", SimpleNamespace(platform="win32"))
+    for mod in (urllib.request, httpx._utils):
+        monkeypatch.setattr(mod, "getproxies", lambda: {"http": found, "https": found, "socks": found})
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+    assert _send(client).json()["code"] == "offline"
+    assert b"domyweb.org" in socks_proxy.got[1]
+
+
+@pytest.mark.parametrize("case", ["no_socksio", "socks4", "not_socks5", "bad_url"])
+def test_unusable_proxy_reads_as_offline(client, socks_proxy, monkeypatch, case):
+    url = f"socks5://127.0.0.1:{socks_proxy.port}"
+    if case == "no_socksio":
+        monkeypatch.setitem(sys.modules, "socksio", None)
+    if case == "not_socks5":
+        socks_proxy.speaks_socks5 = False
+    monkeypatch.setenv("ALL_PROXY", {
+        "socks4": url.replace("socks5", "socks4"), "bad_url": "http://127.0.0.1:port",
+    }.get(case, url))
+    res = _send(client)
+    assert (res.status_code, res.json()["code"]) == (502, "offline")
+
+
 # ── 來源檢查 ─────────────────────────────────────────────────────
 
 
@@ -360,6 +453,19 @@ def test_device_info():
     assert info["app_version"] == json.loads(conf.read_text("utf-8"))["version"]
     assert set(info) <= {"app_version", "os_version", "device_model", "locale"}
     assert all(0 < len(v) <= 64 for v in info.values())
+
+
+def test_windows_version_uses_the_real_build(monkeypatch):
+    """platform_version 是 kernel32.dll 的檔案版本，功能更新後會停在舊的 build。"""
+    for build, dll, label in (
+        (26300, 26100, "Windows 11 (26300)"),
+        (22000, 22000, "Windows 11 (22000)"),
+        (19045, 19041, "Windows 10 (19045)"),
+    ):
+        info = SimpleNamespace(major=10, minor=0, build=build, platform_version=(10, 0, dll))
+        fake = SimpleNamespace(platform="win32", getwindowsversion=lambda info=info: info)
+        monkeypatch.setattr(support_chat, "sys", fake)
+        assert support_chat._os_version() == label
 
 
 def test_missing_device_info_is_left_out(monkeypatch):
