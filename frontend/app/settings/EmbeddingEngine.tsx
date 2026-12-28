@@ -19,6 +19,8 @@ export const EMBEDDING_QUERY_KEY = ["embedding"] as const;
 const NAMES: Record<EmbeddingProvider, string> = { local: "本機模型", openai: "OpenAI" };
 const ORDER: EmbeddingProvider[] = ["local", "openai"];
 const POLL_MS = 2_000;
+/** 沒在下載也沒在重算時的慢速輪詢：模型檔損壞被刪掉，開著的設定頁也要變回可以下載 */
+const IDLE_POLL_MS = 15_000;
 
 const isSwitching = (s?: EmbeddingStatus) =>
   s?.switch.state === "running" || s?.switch.state === "finalizing";
@@ -41,7 +43,7 @@ export function useEmbeddingStatus() {
     queryFn: () => api.embedding.get(),
     refetchInterval: (query) => {
       const s = query.state.data;
-      return s?.local.download.state === "downloading" || isSwitching(s) ? POLL_MS : false;
+      return s?.local.download.state === "downloading" || isSwitching(s) ? POLL_MS : IDLE_POLL_MS;
     },
   });
 }

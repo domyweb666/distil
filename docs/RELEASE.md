@@ -105,6 +105,8 @@ python-docx 帶的 `default-docx-template/[Content_Types].xml` 讓 makeappx 噴 
 
 **PyInstaller 的入口不能用 `uvicorn.run("app.main:app")` 字串。** 靜態分析看不到字串 import，凍結後直接 `ModuleNotFoundError: app`。要 `from app.main import app` 後傳物件，而且要在設定完 `AINOTE_STATIC_DIR` 環境變數之後才 import。
 
+**onnxruntime 不要用 `collect_all`。** 它會把量化工具、transformers 那些子模組一起拖進來，還會去找沒裝的 onnx 和 torch。spec 現在只收推論需要的 DLL，本機語意引擎讓後端資料夾多約 42 MB（2026-12-29 Windows 實測，整包 562 MB）。模型檔 357 MB 不進安裝檔，使用者在設定頁按了才下載。
+
 **rebuild 前先殺掉還在跑的 exe。** dist 目錄被占用時 PyInstaller 刪不掉舊檔，會拿 PermissionError 失敗，或更陰險地讓你以為重建成功、其實跑的還是舊 exe。
 
 **Mac 的 Actions 分鐘數是 10 倍計費**（private repo）。一輪 mac build 約 15 分鐘 = 150 分鐘額度，免費額度每月 2000 分鐘，別拿 CI 當 debug 迴圈，能本機驗的先本機驗。

@@ -86,6 +86,20 @@ def download_status() -> dict:
     return {**_download, "total_bytes": TOTAL_BYTES}
 
 
+def _resume_point() -> int:
+    """照下載順序，已經在硬碟上、這次不用再抓的位元組數。續傳時進度從這裡起算，不從 0。"""
+    done = 0
+    for name, (_r, size, _h) in FILES.items():
+        target = model_dir() / name
+        part = target.with_name(name + ".part")
+        if target.exists() and target.stat().st_size == size:
+            done += size
+            continue
+        have = part.stat().st_size if part.exists() else 0
+        return done + (have if have <= size else 0)
+    return done
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -105,6 +119,7 @@ async def _download_file(client, name: str, base_done: int) -> None:
         if have > size:
             part.unlink()
             have = 0
+        _download["done_bytes"] = base_done + have      # 連線要等一下，先把續傳起點顯示出來
         try:
             if have < size:
                 headers = {"Range": f"bytes={have}-"} if have else {}
@@ -165,7 +180,7 @@ def start_download() -> None:
         return
     if _download_task and not _download_task.done():
         return
-    _download.update(state="downloading", done_bytes=0, error=None)
+    _download.update(state="downloading", done_bytes=_resume_point(), error=None)
     _download_task = asyncio.create_task(_download_all(), name="local-embedding-download")
 
 

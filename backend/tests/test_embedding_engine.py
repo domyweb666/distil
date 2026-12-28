@@ -685,6 +685,18 @@ def test_download_resumes_and_verifies(monkeypatch, tmp_path):
     assert (tmp_path / "m.bin").read_bytes() == b"abcdef" and local_embedder.is_installed()
 
 
+def test_resumed_download_reports_what_is_already_on_disk(monkeypatch, tmp_path):
+    """續傳一開始就要算進硬碟上已有的部分，畫面才不會看起來像從頭來。"""
+    monkeypatch.setattr(local_embedder, "FILES", {"a": ("a", 4, ""), "b": ("b", 10, ""), "c": ("c", 5, "")})
+    monkeypatch.setattr(local_embedder, "model_dir", lambda: tmp_path)
+    assert local_embedder._resume_point() == 0
+    (tmp_path / "a").write_bytes(b"x" * 4)
+    (tmp_path / "b.part").write_bytes(b"x" * 6)
+    assert local_embedder._resume_point() == 10
+    (tmp_path / "b.part").write_bytes(b"x" * 11)      # 比原檔大的殘檔會丟掉重抓
+    assert local_embedder._resume_point() == 4
+
+
 def test_tampered_download_is_rejected(monkeypatch, tmp_path):
     _r, st = _download(monkeypatch, tmp_path, b"abcdeX", b"abcdef")
     assert st["state"] == "error"
