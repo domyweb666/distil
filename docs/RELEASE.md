@@ -185,6 +185,6 @@ xattr -cr /Applications/筍記.app
 | `backend/desktop/ainote-backend.spec` | PyInstaller 設定 |
 | `desktop/src-tauri/tauri.conf.json` | 版號、視窗、打包設定 |
 | `desktop/src-tauri/src/main.rs` | 外殼邏輯（spawn 後端、health 輪詢、關閉殺樹） |
-| `desktop/app-icon.png` | app 圖示來源（換掉後跑 `npx @tauri-apps/cli icon ../app-icon.png` 重生全格式） |
+| `.icon/tools/final.py`、`.icon/tools/ship.py` | app 圖示來源。改 `final.py` 的造型或色值，再跑 `python -X utf8 .icon/tools/ship.py`，桌面、前端、啟動畫面、Chrome 擴充的圖示會一起重生 |
 | `.github/workflows/release.yml` | 出包 workflow |
 | `docs/INSTALL.md` | 給使用者的安裝說明，發佈時隨附 |
