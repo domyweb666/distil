@@ -1364,7 +1364,7 @@ export default function SettingsPage() {
       <SettingSection title="關於">
         <div className="paper px-5 py-4 space-y-3">
           {[
-            ["版本", "v2.0.0"],
+            ["版本", `v${process.env.NEXT_PUBLIC_APP_VERSION}`],
             ["儲存", "本機 · 不上傳雲端"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between items-center text-sm">
