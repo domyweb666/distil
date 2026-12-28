@@ -159,6 +159,8 @@ xattr -cr /Applications/筍記.app
 
 **這版出包前沒測過的**：本機模型在 Mac 和 8 GB 記憶體的電腦上跑起來怎樣，還有用真金鑰從本機換回 OpenAI。本機模型要 macOS 13 以上，`minimumSystemVersion` 還是 10.15，舊系統裝得起來，只是不能選本機。
 
+**Mac job 紅燈但沒有任何 log，多半是排不到機器。** 這版第一次等了快兩小時被取消，annotation 寫 `The job was not acquired by Runner`。用 `gh run rerun <run id> --failed` 只重跑 Mac，不用重打 tag，Windows 的附件會留著。
+
 v1.4.0 留給 `support-chat` 分支的支援對話，這版沒有合進來。
 
 ## v1.3.0：12/09 介面改版（方向 B）
