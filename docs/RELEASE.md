@@ -149,6 +149,22 @@ xattr -cr /Applications/筍記.app
 
 **本機開著 dev server 時不要跑 `next build`。** 就算靜態匯出走的是 `.next-export`，這次跑完之後 dev server 送出來的頁面沒有 CSS 也沒有 JS，要停掉 dev server、刪 `frontend/.next`、重開才好。出包前要在本機驗建置，先把 dev server 關掉。
 
+## v1.4.0：支援對話
+
+設定裡多了「支援對話」，可以直接寫訊息給多米，回覆也在同一頁看。沒按過「同意並傳送」就不連網。
+
+**送出的東西改了，官網要一起改。** 隱私權政策在 `domyweb.org/tools/sunji/privacy/` 第 8 節，2026-12-28 已經先上線。
+
+**裝置代碼存在 `~/.ainote/support-chat.json`**，備份檔不含它。刪掉就找不回以前的對話。
+
+**本機打包前要重裝一次後端套件**：`httpx` 改成 `httpx[socks]`，舊的 `.venv` 沒有 `socksio`，會漏打包。
+
+**設定頁的版本號改成建置時讀 `tauri.conf.json`**，之後不用手改。
+
+**推 `v*` tag 會直接公開 Release，不是草稿。** 只想先試裝，到 Actions 頁手動觸發，安裝檔在 artifacts，留 7 天。
+
+**這版出包前沒驗過的**：Mac 實機、真的 SOCKS 代理、真的注音輸入。
+
 ## v1.3.1：語意引擎可選本機模型、簡轉繁修正、換 logo
 
 **語意引擎。** 沒填 OpenAI 金鑰的新使用者預設用本機模型，在設定頁按了才從 Hugging Face 下載 357 MB。已經有筆記的人照舊用 OpenAI，升級後不會自己換。安裝檔多包了 onnxruntime 和 tokenizers。
@@ -160,8 +176,6 @@ xattr -cr /Applications/筍記.app
 **這版出包前沒測過的**：本機模型在 Mac 和 8 GB 記憶體的電腦上跑起來怎樣，還有用真金鑰從本機換回 OpenAI。本機模型要 macOS 13 以上，`minimumSystemVersion` 還是 10.15，舊系統裝得起來，只是不能選本機。
 
 **Mac job 紅燈但沒有任何 log，多半是排不到機器。** 這版第一次等了快兩小時被取消，annotation 寫 `The job was not acquired by Runner`。用 `gh run rerun <run id> --failed` 只重跑 Mac，不用重打 tag，Windows 的附件會留著。
-
-v1.4.0 留給 `support-chat` 分支的支援對話，這版沒有合進來。
 
 ## v1.3.0：12/09 介面改版（方向 B）
 

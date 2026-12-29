@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 /** @type {import('next').NextConfig} */
 
 // 桌面版打包：NEXT_OUTPUT=export 時輸出純靜態檔（out/），由 FastAPI 同源掛載。
@@ -6,7 +8,13 @@
 // - redirects() 靜態匯出不支援，略過（/gaps 等舊路徑只在 dev/伺服器模式轉址）
 const isExport = process.env.NEXT_OUTPUT === "export";
 
+// 設定頁「關於」的版本號，跟安裝檔同一個來源
+const { version } = JSON.parse(
+  readFileSync(new URL("../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
+);
+
 const nextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   ...(isExport
     ? {
         output: "export",

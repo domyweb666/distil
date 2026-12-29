@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useModKey, type ModKey } from "@/lib/kbd";
+import { useSupportUnread } from "@/lib/support/store";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
 /**
@@ -23,7 +24,7 @@ const OWNED_BY: Record<string, string[]> = {
   "/notes": ["/notes", "/import"],
   "/map": ["/map", "/discoveries"],
   "/chat": ["/chat"],
-  "/settings": ["/settings", "/writing-styles", "/guide"],
+  "/settings": ["/settings", "/writing-styles", "/guide", "/support"],
 };
 
 export function isActive(pathname: string, href: string): boolean {
@@ -32,9 +33,9 @@ export function isActive(pathname: string, href: string): boolean {
 }
 
 function NavItem({
-  href, icon, label, active, shortcut, mod, coach,
-}: { href: string; icon: IconName; label: string; active: boolean; shortcut?: string; mod: ModKey; coach: string }) {
-  const title = shortcut ? `${label}　${mod}+${shortcut}` : label;
+  href, icon, label, active, shortcut, mod, coach, unread = 0,
+}: { href: string; icon: IconName; label: string; active: boolean; shortcut?: string; mod: ModKey; coach: string; unread?: number }) {
+  const title = shortcut ? `${label}　${mod}+${shortcut}` : unread ? `${label}，${unread} 則新回覆` : label;
   return (
     <Link
       href={href}
@@ -46,6 +47,7 @@ function NavItem({
     >
       <Icon name={icon} size={16} />
       <span className="nav-label">{label}</span>
+      {unread > 0 && <span className="nav-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
       {shortcut && <span className="kbd">{mod}+{shortcut}</span>}
     </Link>
   );
@@ -54,6 +56,7 @@ function NavItem({
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const pathname = usePathname();
   const mod = useModKey();
+  const unread = useSupportUnread();
 
   return (
     <aside aria-label="主要導覽" className={`app-sidebar${collapsed ? " is-rail" : ""}`}>
@@ -61,7 +64,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
         <NavItem key={href} coach={`nav.${id}`} href={href} icon={icon} label={label} shortcut={key} active={isActive(pathname, href)} mod={mod} />
       ))}
       <div className="flex-1" />
-      <NavItem coach="nav.settings" href="/settings" icon="settings" label="設定" active={isActive(pathname, "/settings")} mod={mod} />
+      <NavItem coach="nav.settings" href="/settings" icon="settings" label="設定" active={isActive(pathname, "/settings")} mod={mod} unread={unread} />
     </aside>
   );
 }
