@@ -164,6 +164,11 @@ def _normalize_anthropic_model(raw: str, fallback: str) -> str:
     return name
 
 
+# 同步資料夾有另一台的新版、還沒決定要不要載入時為 True（library_sync 維護）。
+# 只放記憶體：寫進 config.json 的話，沒處理就關掉 app 會讓背景分析永遠停著。
+sync_hold = False
+
+
 def _resolve_data_dir() -> Path:
     """Returns the active data directory (custom or default)."""
     custom = get_setting("data_dir")
@@ -355,6 +360,8 @@ class Settings:
     def processing_paused(self) -> bool:
         """True 時暫停所有背景處理 worker（分析/連結/草稿/領域指派），但 API 照常服務。
         用來臨時止血 token 消耗。預設 False。改 config 後最多 10 秒內生效，免重啟。"""
+        if sync_hold:
+            return True
         raw = load_config().get("processing_paused", False)
         if isinstance(raw, bool):
             return raw

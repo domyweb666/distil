@@ -9,6 +9,7 @@ import { useSSE } from "@/lib/hooks/useSSE";
 import { useNotifications } from "@/lib/hooks/useNotifications";
 import { Toaster } from "@/components/ui/Toaster";
 import { ConfirmHost } from "@/components/ui/ConfirmHost";
+import { SyncPrompt } from "@/components/ui/SyncPrompt";
 import { CoachProvider } from "@/components/coach/CoachProvider";
 import { toast } from "@/lib/toast";
 import { ArticleReadyBanner } from "@/components/home/ArticleReadyBanner";
@@ -196,6 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} onRemountTo={remountTo} />
       <Toaster />
+      <SyncPrompt />
       <ConfirmHost />
       {articleReadyDraft && <ArticleReadyBanner draft={articleReadyDraft} onDismiss={dismissArticleReady} />}
     </CoachProvider>

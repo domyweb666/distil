@@ -6,6 +6,22 @@ const API_BASE = API_PUBLIC_BASE;
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 
+const SYNC_TIMEOUT_MS = 15 * 60_000;
+
+export type SyncStatus = {
+  enabled: boolean;
+  folder: string | null;
+  state: "off" | "synced" | "local_changed" | "empty" | "remote_newer" | "conflict" | "downloading" | "error";
+  busy: "pushing" | "loading" | null;
+  error: string | null;
+  /** 要不要跳出來問（使用者按過「先不處理」的那份就不再問） */
+  prompt: boolean;
+  first_time: boolean;
+  last_push_at: number | null;
+  last_load_at: number | null;
+  remote: { id: string; device_name: string; created_at: number; notes: number; drafts: number } | null;
+};
+
 type FetchAPIOptions = RequestInit & { timeoutMs?: number };
 
 function isLikelyNetworkFailure(msg: string): boolean {
@@ -476,6 +492,20 @@ export const api = {
     switchTo: (target: EmbeddingProvider) =>
       fetchAPI<EmbeddingStatus>("/api/v1/embedding/switch", { method: "POST", body: JSON.stringify({ target }) }),
     cancelSwitch: () => fetchAPI<EmbeddingStatus>("/api/v1/embedding/switch/cancel", { method: "POST" }),
+  },
+  /** 同步資料夾（多台電腦輪流用）。寫出、載入都是整庫操作，不能套一般 30 秒逾時 */
+  sync: {
+    get: () => fetchAPI<SyncStatus>("/api/v1/sync"),
+    providers: () => fetchAPI<{ key: string; name: string; path: string }[]>("/api/v1/sync/providers"),
+    /** 開系統的選資料夾視窗，等使用者選完；取消是 null */
+    pickFolder: () => fetchAPI<{ path: string | null }>("/api/v1/sync/pick-folder", { method: "POST", timeoutMs: SYNC_TIMEOUT_MS }),
+    enable: (folder: string) =>
+      fetchAPI<SyncStatus>("/api/v1/sync/enable", { method: "POST", body: JSON.stringify({ folder }), timeoutMs: SYNC_TIMEOUT_MS }),
+    disable: () => fetchAPI<SyncStatus>("/api/v1/sync/disable", { method: "POST", timeoutMs: SYNC_TIMEOUT_MS }),
+    now: () => fetchAPI<SyncStatus>("/api/v1/sync/now", { method: "POST", timeoutMs: SYNC_TIMEOUT_MS }),
+    resolve: (action: "load" | "keep_local", remote_id: string) =>
+      fetchAPI<SyncStatus>("/api/v1/sync/resolve", { method: "POST", body: JSON.stringify({ action, remote_id }), timeoutMs: SYNC_TIMEOUT_MS }),
+    dismiss: () => fetchAPI<SyncStatus>("/api/v1/sync/dismiss", { method: "POST" }),
   },
   chat: {
     /** 問問的對話歷史（存後端 SQLite；桌面版 localStorage 跟埠走，不能當儲存處） */

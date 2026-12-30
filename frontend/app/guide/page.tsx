@@ -124,6 +124,7 @@ export default function GuidePage() {
           <FeatureRow icon="brush" name="寫作風格" desc="丟幾篇你自己寫的文章進去，AI 學你的用字跟語氣，之後文章可以一鍵套上去。" />
           <FeatureRow icon="download" name="匯入資料" desc="從 Evernote、Notion、Obsidian、Google Keep 這些地方一次把舊筆記搬進來。" />
           <FeatureRow icon="inventory_2" name="備份與還原" desc="把整份資料備份起來，之後可以還原。" />
+          <FeatureRow icon="sync" name="多台電腦同步" desc="選一個 Dropbox、Google 雲端硬碟之類的資料夾，換電腦時接著用同一個筆記庫。" />
         </div>
       </Section>
 

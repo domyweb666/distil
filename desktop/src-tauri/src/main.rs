@@ -17,6 +17,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,12 @@ use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 struct BackendChild(Mutex<Option<Child>>);
+struct BackendPort(u16);
+
+/// 關視窗後正在等後端把同步資料夾寫完。這段期間又點了一次圖示就設回 false，不結束。
+static CLOSING: AtomicBool = AtomicBool::new(false);
+/// 同步寫完最多等多久。寫不完也不會壞：正在用的資料庫在本機，下次打開會再寫。
+const SYNC_ON_CLOSE_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// 固定埠：後端 run_desktop.py 的預設也是 8710，兩邊要一致。
 const DEFAULT_PORT: u16 = 8710;
@@ -38,6 +45,11 @@ type ConfigMap = serde_json::Map<String, serde_json::Value>;
 // ── 固定埠與 config.json ─────────────────────────────────────────────────────
 
 fn config_file(app: &AppHandle) -> Option<PathBuf> {
+    // 開發用：debug build 設 SUNJI_HOME 指到假的家目錄，驗殼層時不會動到真的設定與筆記庫
+    #[cfg(debug_assertions)]
+    if let Some(home) = std::env::var_os("SUNJI_HOME") {
+        return Some(PathBuf::from(home).join(".ainote").join("config.json"));
+    }
     app.path()
         .home_dir()
         .ok()
@@ -132,6 +144,28 @@ fn wait_health(port: u16, timeout: Duration) -> bool {
         std::thread::sleep(Duration::from_millis(400));
     }
     false
+}
+
+/// 有設同步資料夾才需要在關閉前等後端寫一份。
+fn sync_enabled(app: &AppHandle) -> bool {
+    config_file(app)
+        .as_deref()
+        .and_then(read_config)
+        .and_then(|c| c.get("sync_folder").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()))
+        .unwrap_or(false)
+}
+
+/// 請後端立即同步，等它回應（沒有改過的話一兩秒就回來）。失敗就算了，不能擋住關閉。
+fn sync_before_exit(app: &AppHandle) {
+    let Some(port) = app.try_state::<BackendPort>().map(|p| p.0) else { return };
+    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else { return };
+    let _ = s.set_read_timeout(Some(SYNC_ON_CLOSE_TIMEOUT));
+    let req = format!(
+        "POST /api/v1/sync/now HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\n\r\n"
+    );
+    if s.write_all(req.as_bytes()).is_ok() {
+        let _ = s.read_to_string(&mut String::new());
+    }
 }
 
 /// 後端執行檔位置：resources/backend/（onedir 內容直接進來）或
@@ -341,6 +375,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             for label in ["main", "splash"] {
                 if let Some(win) = app.get_webview_window(label) {
+                    // 剛關掉、還在背景寫同步檔時又打開：取消結束，把原本的視窗叫回來
+                    CLOSING.store(false, Ordering::SeqCst);
+                    let _ = win.show();
                     let _ = win.unminimize();
                     let _ = win.set_focus();
                     break;
@@ -386,6 +423,7 @@ fn main() {
                     }
                 };
                 handle.manage(BackendChild(Mutex::new(Some(child))));
+                handle.manage(BackendPort(port));
 
                 if !wait_health(port, Duration::from_secs(90)) {
                     kill_backend(&handle);
@@ -406,6 +444,20 @@ fn main() {
                 return;
             }
             match event {
+                // 有開同步：先把視窗藏起來，背景寫完同步檔再真的結束
+                WindowEvent::CloseRequested { api, .. } if sync_enabled(window.app_handle()) => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    if !CLOSING.swap(true, Ordering::SeqCst) {
+                        let app = window.app_handle().clone();
+                        std::thread::spawn(move || {
+                            sync_before_exit(&app);
+                            if CLOSING.load(Ordering::SeqCst) {
+                                app.exit(0);
+                            }
+                        });
+                    }
+                }
                 WindowEvent::Destroyed => kill_backend(window.app_handle()),
                 // 使用者在系統設定改了文字大小再切回來：重讀一次
                 WindowEvent::Focused(true) => {

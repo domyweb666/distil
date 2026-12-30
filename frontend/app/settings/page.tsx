@@ -8,9 +8,11 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { useCoach } from "@/components/coach/CoachProvider";
 import { api } from "@/lib/api";
 import { ask } from "@/lib/confirm";
+import { useSyncStatus } from "@/lib/librarySync";
 import { useSupportUnread } from "@/lib/support/store";
 import { applyTheme, isTheme, readCachedTheme, type Theme } from "@/lib/theme";
 import { AutoGenerationCard, AUTO_GEN_ANCHOR } from "./AutoGeneration";
+import { LibrarySyncCard, SYNC_ANCHOR } from "./LibrarySync";
 import { EmbeddingEngineCard, EMBEDDING_ANCHOR, EMBEDDING_QUERY_KEY, useEmbeddingStatus } from "./EmbeddingEngine";
 
 /* ─── Design system ─────────────────────────────────────────── */
@@ -111,6 +113,7 @@ const SECTIONS: { title: string; icon: IconName; anchor?: string }[] = [
   { title: "寫作風格", icon: "edit_note" },
   { title: "匯入資料", icon: "download" },
   { title: "備份與還原", icon: "history" },
+  { title: "多台電腦同步", icon: "sync", anchor: SYNC_ANCHOR },
   { title: "整合服務", icon: "extension" },
   { title: "關於", icon: "info" },
   // 支援對話頁的「‹ 設定」連到 /settings#contact
@@ -414,6 +417,7 @@ export default function SettingsPage() {
   const { startTour } = useCoach();
   const qc = useQueryClient();
   const { data: embedding, isLoading: embeddingLoading } = useEmbeddingStatus();
+  const { data: syncStatus } = useSyncStatus();
   /* Design prefs */
   const [theme, setTheme] = useState<Theme>("system");
   const [themeError, setThemeError] = useState("");
@@ -1363,6 +1367,11 @@ export default function SettingsPage() {
         <BackupCard />
       </SettingSection>
 
+      {/* ── 多台電腦同步 ── */}
+      <SettingSection title="多台電腦同步">
+        <LibrarySyncCard />
+      </SettingSection>
+
       {/* ── 整合服務 ── */}
       <SettingSection title="整合服務">
         <Link
@@ -1383,7 +1392,7 @@ export default function SettingsPage() {
         <div className="paper px-5 py-4 space-y-3">
           {[
             ["版本", `v${process.env.NEXT_PUBLIC_APP_VERSION}`],
-            ["儲存", "本機 · 不上傳雲端"],
+            ["儲存", syncStatus?.enabled ? "本機，另有一份在同步資料夾" : "本機 · 不上傳雲端"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between items-center text-sm">
               <span style={{ color: "var(--ap-text-2)" }}>{k}</span>

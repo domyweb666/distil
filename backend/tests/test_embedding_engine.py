@@ -456,7 +456,7 @@ def _import(monkeypatch, tmp_path, S, on_restore=lambda: None, fail=False):
     async def no_init():
         pass
 
-    def restore(_db, _uploads):
+    def restore(_db, _uploads, *_):
         on_restore()
         con = sqlite3.connect(tmp_path / "t.db", timeout=10)
         con.execute("UPDATE notes SET embedding = zeroblob(3072) WHERE embedding IS NOT NULL")

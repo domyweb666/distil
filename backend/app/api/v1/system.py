@@ -39,12 +39,19 @@ async def _queue_counts() -> dict:
 
 @router.get("/status")
 async def system_status():
+    from app import config as app_config
     from app.config import ai_backend_available, settings
     from app.services.ai import embedder
 
     reasons: list[dict] = []
 
-    if settings.processing_paused:
+    if app_config.sync_hold:
+        reasons.append({
+            "code": "sync_waiting",
+            "message": "另一台電腦有比較新的筆記庫，背景分析先等你決定要不要載入（設定頁的「多台電腦同步」）",
+            "recoverable": True,
+        })
+    elif settings.processing_paused:
         reasons.append({
             "code": "processing_paused",
             "message": "背景處理已暫停（processing_paused 旗標開啟），筆記不會被分析",
@@ -119,6 +126,12 @@ async def system_resume():
     if cfg.get("processing_paused"):
         await asyncio.to_thread(update_config, processing_paused=False)
         cleared.append("processing_paused")
+
+    from app import config as app_config
+    if app_config.sync_hold:
+        from app.services import library_sync
+        await library_sync.dismiss()
+        cleared.append("sync_waiting")
 
     if analysis_circuit.is_open():
         analysis_circuit.reset()

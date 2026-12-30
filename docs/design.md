@@ -282,6 +282,30 @@ Note → connections（圖的邊）→ Leiden 硬分割
 
 ---
 
+### 7.2 同步資料夾（2026-12-30）
+
+多台電腦輪流用同一個筆記庫。`services/library_sync.py` 是主體，`api/v1/sync.py` 是端點，`services/cloud_folders.py` 只負責認出各家雲端的資料夾位置，不接任何雲端 API。
+
+**現用的 `ainote.db` 永遠在本機**，資料夾裡只放寫好就不改的快照：`<id>.zip`（跟備份匯出同格式）加 `<id>.json`（說明，zip 寫完才寫）。不要改成把 `data_dir` 指進雲端資料夾：WAL 模式下 `-wal` 跟主檔分開傳，另一台會拿到壞的組合。
+
+每份快照帶 `ancestors`，`decide()` 靠它判斷：
+
+| 狀態 | 條件 | 動作 |
+|---|---|---|
+| `synced` | 最新那份就是這台的基準，這台沒改 | 無 |
+| `local_changed` | 只有這台改過 | 每 30 分鐘或關閉時寫一份 |
+| `remote_newer` | 對方從我的基準長出來，這台沒改 | 問要不要載入 |
+| `conflict` | 兩邊都改過、沒有共同來源，或這台的庫忽然空了 | 一定問，不自動合併，不寫出 |
+| `downloading` | zip 大小對不上 | 等 |
+
+- 「這台有沒有改」用內容指紋（`_CONTENT_TABLES`）。通知、trigram、向量、舊叢集、連結不算，因為開機整理就會動到它們。新增存放使用者內容的表，要加進 `_CONTENT_TABLES`，否則改了不會同步。
+- `remote_newer`／`downloading` 時 `config.sync_hold` 讓 `processing_paused` 為真，背景 worker 先停，免得先改動這台變成衝突。只放記憶體。
+- 桌面殼在關閉視窗時先藏視窗，打 `POST /sync/now`，回來才結束後端（最多等 180 秒）。
+- 整合服務的 token 不進快照，載入時保留這台自己的。
+- 這台的進度記在 `~/.ainote/sync-state.json`，不跟著庫搬。
+
+---
+
 ## 8. 前端（簡述）
 
 詳細前端架構待寫（若需要可新建 `docs/frontend.md`）。目前重點：

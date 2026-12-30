@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.db.session import init_db
-from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles, system, leiden, topic_writing, backup, books, embedding, support
+from app.api.v1 import notes, uploads, drafts, notifications, search, settings as settings_router, import_notes, export, tags, capture, chat, clusters, superclusters, integrations, writing_styles, system, leiden, topic_writing, backup, books, embedding, support, sync
 
 # 讓 app 所有模組的 log 都能顯示在 uvicorn 的 console
 logging.basicConfig(
@@ -47,6 +47,9 @@ async def lifespan(app: FastAPI):
     # 語意引擎以筆記庫現有向量為準；要在 worker 起跑前定案，免得寫進不同維度的向量
     from app.services.ai import embedding_switch
     await embedding_switch.sync_provider_with_library()
+    # 同步資料夾：worker 起跑前先看另一台有沒有新版
+    from app.services import library_sync
+    await library_sync.start()
     # 啟動背景佇列：重置卡住的筆記並開始處理 pending 佇列
     from app.workers.queue_manager import start as start_queue
     await start_queue()
@@ -114,6 +117,7 @@ app.include_router(backup.router,                 prefix="/api/v1/backup",      
 app.include_router(embedding.router,              prefix="/api/v1/embedding",      tags=["embedding"])
 app.include_router(books.router,                  prefix="/api/v1/books",          tags=["books"])
 app.include_router(support.router,                prefix="/api/v1/support",        tags=["support"])
+app.include_router(sync.router,                   prefix="/api/v1/sync",           tags=["sync"])
 
 
 @app.get("/health")
